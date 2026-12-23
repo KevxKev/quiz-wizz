@@ -30,6 +30,9 @@ export interface Room {
   phase_ends_at?: string | null;
   winner_name?: string | null;
   created_at?: string;
+  rounds_since_worthy?: number | null;
+  previous_entry_ids?: string[] | null;
+  last_active_at?: string | null;
 }
 
 export interface Player {
@@ -104,6 +107,8 @@ export interface LeaderboardEntry {
   answeredCount: number;
   avgAnswerMs?: number | null;
   lastRoundAnswerMs?: number | null;
+  /** Points earned in the round passed to buildLeaderboard as the current round. */
+  roundGain: number;
 }
 
 export interface PlayerSession {
@@ -112,4 +117,6 @@ export interface PlayerSession {
   playerId: string;
   roomPlayerId: string;
   nickname: string;
+  /** Given by the database when joining; proves this phone is this player. */
+  secret?: string;
 }

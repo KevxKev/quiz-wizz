@@ -265,7 +265,17 @@ export function getRoomStatusLabel(status: RoomStatus) {
   }
 }
 
-export function buildLeaderboard(players: RoomPlayer[], rounds: Round[], answers: RoundAnswer[]): LeaderboardEntry[] {
+/**
+ * The one ranking used by both the TV and the phones (and for the stored winner).
+ * Only revealed/closed rounds count. Ties go to the faster average correct answer,
+ * then alphabetical. `currentRoundId` fills `roundGain` with that round's points.
+ */
+export function buildLeaderboard(
+  players: RoomPlayer[],
+  rounds: Round[],
+  answers: RoundAnswer[],
+  currentRoundId?: string | null,
+): LeaderboardEntry[] {
   const roundById = new Map(rounds.map((round) => [round.id, round]));
   const entries = players
     .filter((player) => !player.is_host)
@@ -278,6 +288,7 @@ export function buildLeaderboard(players: RoomPlayer[], rounds: Round[], answers
       answeredCount: 0,
       avgAnswerMs: null,
       lastRoundAnswerMs: null,
+      roundGain: 0,
     }));
 
   const entryByPlayerId = new Map(entries.map((entry) => [entry.playerId, entry]));
@@ -311,6 +322,9 @@ export function buildLeaderboard(players: RoomPlayer[], rounds: Round[], answers
       const pts = Math.round(computeAnswerScore(answer.answered_after_ms ?? null, totalWindowMs));
       entry.score = entry.score + pts;
       entry.correctCount += 1;
+      if (currentRoundId && round.id === currentRoundId) {
+        entry.roundGain = pts;
+      }
 
       if (answer.answered_after_ms != null) {
         sumCorrectMsByPlayer.set(entry.playerId, (sumCorrectMsByPlayer.get(entry.playerId) ?? 0) + answer.answered_after_ms);

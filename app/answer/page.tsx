@@ -2,9 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { Avatar, Btn, G, OPTION_COLORS, Panel, Ring, TX } from "@/components/olympus";
-import { buildLeaderboard, buildRoundPayloadFromQuizEntry, computeAnswerScore, createPhaseDeadline, DEFAULT_ANSWERING_DURATION_SECONDS, getClipPlayDurationSeconds, getCountdownSeconds, getPhaseDurationSeconds, mergeQuizEntries, readStoredQuizEntries, selectQuizEntryForRound } from "@/lib/room";
-import { formatSupabaseErrorMessage, getSupabaseBrowserClient, getSupabaseSetupMessage } from "@/lib/supabase";
+import Link from "next/link";
+
+import { Avatar, G, OPTION_COLORS, Panel, Ring, TX } from "@/components/olympus";
+import { buildLeaderboard, getCountdownSeconds } from "@/lib/room";
+import { serverNow, useServerClockSync } from "@/lib/server-clock";
+import { formatSupabaseErrorMessage, getGameErrorCode, getSupabaseBrowserClient } from "@/lib/supabase";
 import type { LeaderboardEntry, PlayerSession, Room, RoomPlayer, Round, RoundAnswer } from "@/types/game";
 
 const SESSION_STORAGE_KEY = "quiz-wizz-player-session";
@@ -23,13 +26,6 @@ type RoundRow = {
   clip_end_seconds?: number | null;
 };
 
-function computeGain(isCorrect: boolean, answeredAfterMs: number | null, round: { clip_start_seconds?: number | null; clip_end_seconds?: number | null } | null) {
-  if (!isCorrect) return 0;
-  const clipDurationMs = getClipPlayDurationSeconds(round ?? {}) * 1000;
-  const totalWindowMs = clipDurationMs + DEFAULT_ANSWERING_DURATION_SECONDS * 1000;
-  return computeAnswerScore(answeredAfterMs, totalWindowMs);
-}
-
 export default function AnswerPage() {
   const supabase = useMemo(() => getSupabaseBrowserClient(), []);
 
@@ -39,24 +35,56 @@ export default function AnswerPage() {
   const [allRounds, setAllRounds] = useState<Round[]>([]);
   const [round, setRound] = useState<RoundRow | null>(null);
   const [answers, setAnswers] = useState<RoundAnswer[]>([]);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelectedState] = useState<string | null>(null);
+  // Mirror of `selected` readable inside loadBundle (which is created once).
+  const selectedRef = useRef<string | null>(null);
+  const setSelected = (value: string | null) => {
+    selectedRef.current = value;
+    setSelectedState(value);
+  };
   const [timer, setTimer] = useState(20);
   const [selectedTotalRounds, setSelectedTotalRounds] = useState<5 | 25 | 50>(5);
-  const clockOffsetMsRef = useRef(0); // server clock - local clock
   const [status, setStatus] = useState("Loading current phase...");
+  const [needsRejoin, setNeedsRejoin] = useState(false);
+  const [answerError, setAnswerError] = useState<string | null>(null);
+  const [rejoinCode, setRejoinCode] = useState<string | null>(null);
+
+  useServerClockSync(supabase);
 
   useEffect(() => {
     const raw = window.localStorage.getItem(SESSION_STORAGE_KEY);
     if (!raw) {
       setStatus("No phone session found. Join a room first.");
+      setNeedsRejoin(true);
       return;
     }
     try {
-      setSession(JSON.parse(raw) as PlayerSession);
+      const parsed = JSON.parse(raw) as PlayerSession;
+      setRejoinCode(parsed.roomCode ?? null);
+      if (!parsed.secret) {
+        // Sessions from before the security update can't act in the game any more.
+        setStatus("The game was updated. Please join the room again.");
+        setNeedsRejoin(true);
+        return;
+      }
+      setSession(parsed);
     } catch {
       setStatus("Session invalid. Re-join the room.");
+      setNeedsRejoin(true);
     }
   }, []);
+
+  // Fields every player action sends so the database knows it's really this phone.
+  const playerAuth = session
+    ? { p_room_player_id: session.roomPlayerId, p_secret: session.secret }
+    : null;
+
+  const handleActionError = (error: unknown, fallback: string) => {
+    if (getGameErrorCode(error) === "not_in_room") {
+      setNeedsRejoin(true);
+    }
+    setStatus(formatSupabaseErrorMessage(error, fallback));
+  };
 
   const loadBundle = useMemo(
     () => async (activeSession: PlayerSession) => {
@@ -70,7 +98,8 @@ export default function AnswerPage() {
           .maybeSingle();
         if (roomError) throw roomError;
         if (!roomData) {
-          setStatus("Room not found.");
+          setStatus("This room has closed. Join a new game with the code on the TV.");
+          setNeedsRejoin(true);
           return;
         }
         const currentRoom = roomData as Room;
@@ -136,6 +165,7 @@ export default function AnswerPage() {
             // Clear selection before setRound + await so no render frame shows
             // the new round with a stale answer highlighted.
             setSelected(null);
+            setAnswerError(null);
             console.debug('[AnswerPage] Round transition — selection cleared', {
               previousRoundId: prevRoundId,
               currentRoundId: roundData.id,
@@ -163,6 +193,21 @@ export default function AnswerPage() {
               roundId: roundData.id,
               answerText: mine.answer_text,
             });
+          } else if (
+            selectedRef.current === null &&
+            activeSession.secret &&
+            (currentRoom.status === "clip_playing" || currentRoom.status === "answering")
+          ) {
+            // Answers stay hidden until the reveal, so ask the database for our own
+            // (e.g. after the phone reloaded mid-round).
+            const { data: myAnswer } = await supabase.rpc("get_my_answer", {
+              p_room_player_id: activeSession.roomPlayerId,
+              p_secret: activeSession.secret,
+              p_round_id: roundData.id,
+            });
+            if (typeof myAnswer === "string" && myAnswer && prevRoundIdRef.current === roundData.id) {
+              setSelected(myAnswer);
+            }
           }
           // If mine is null: selection is either null (cleared above for a new
           // round) or an optimistic value from THIS round — both are correct.
@@ -247,117 +292,74 @@ export default function AnswerPage() {
 
   useEffect(() => {
     if (!room?.phase_ends_at) return;
-    // Calibrate server clock offset: phase_started_at is written by the server,
-    // so comparing it to Date.now() reveals how far the local clock is off.
-    if (room.phase_started_at) {
-      clockOffsetMsRef.current = new Date(room.phase_started_at).getTime() - Date.now();
-    }
-    const serverNow = () => Date.now() + clockOffsetMsRef.current;
-    // Set immediately so the display is correct from the first render
+    // Countdown by the database clock, so every phone and the TV agree.
     setTimer(getCountdownSeconds(room.phase_ends_at, serverNow()) ?? 0);
     const id = window.setInterval(() => {
-      const sec = getCountdownSeconds(room.phase_ends_at, serverNow()) ?? 0;
-      setTimer(sec);
+      setTimer(getCountdownSeconds(room.phase_ends_at, serverNow()) ?? 0);
     }, 1000);
     return () => window.clearInterval(id);
   }, [room?.phase_ends_at]);
 
   const submitAnswer = async (letter: string) => {
-    if (!supabase || !session || !round || selected) return;
+    if (!supabase || !session || !playerAuth || !round || selected) return;
 
     setSelected(letter);
     setStatus("Answer locked in.");
 
-    const startedAt = room?.phase_started_at ? new Date(room.phase_started_at).getTime() : Date.now();
-    const answeredAfterMs = Math.max(0, Date.now() - startedAt);
+    // The database times the answer and refuses it if the round is already closed.
+    const { data, error } = await supabase.rpc("submit_answer", {
+      ...playerAuth,
+      p_round_id: round.id,
+      p_answer: letter,
+    });
 
-    try {
-      const { error } = await supabase.from("answers").upsert(
-        {
-          room_id: session.roomId,
-          round_id: round.id,
-          player_id: session.playerId,
-          answer_text: letter,
-          answered_after_ms: answeredAfterMs,
-        },
-        { onConflict: "round_id,player_id" },
-      );
-      if (error) throw error;
-    } catch (error) {
-      setStatus(formatSupabaseErrorMessage(error, "Could not submit answer."));
+    if (error) {
       setSelected(null);
+      handleActionError(error, "Could not submit answer.");
+      setAnswerError(formatSupabaseErrorMessage(error, "Could not submit answer."));
+      return;
+    }
+    setAnswerError(null);
+
+    const stored = (data as { answer_text?: string } | null)?.answer_text;
+    if (stored && stored !== letter) {
+      // We had already answered this round (e.g. from before a reload): keep that one.
+      setSelected(stored);
     }
   };
 
   const voteWorthy = async (worthy: boolean) => {
-    if (!supabase || !session) return;
-
-    try {
-      const { error } = await supabase
-        .from("room_players")
-        .update({ worthy_vote: worthy })
-        .eq("id", session.roomPlayerId);
-      if (error) throw error;
-      setStatus(worthy ? "Vote recorded: worthy." : "Vote recorded: not worthy.");
-    } catch (error) {
-      setStatus(formatSupabaseErrorMessage(error, "Could not submit worthy vote."));
+    if (!supabase || !playerAuth) return;
+    const { error } = await supabase.rpc("player_vote_worthy", { ...playerAuth, p_worthy: worthy });
+    if (error) {
+      handleActionError(error, "Could not submit worthy vote.");
+      return;
     }
+    setStatus(worthy ? "Vote recorded: worthy." : "Vote recorded: not worthy.");
   };
 
   const handleReady = async () => {
-    if (!supabase || !session) return;
-    try {
-      const { error } = await supabase
-        .from("room_players")
-        .update({ is_ready: true })
-        .eq("id", session.roomPlayerId);
-      if (error) throw error;
-    } catch (error) {
-      setStatus(formatSupabaseErrorMessage(error, "Could not set ready."));
-    }
+    if (!supabase || !playerAuth) return;
+    const { error } = await supabase.rpc("player_set_ready", { ...playerAuth, p_ready: true });
+    if (error) handleActionError(error, "Could not set ready.");
   };
 
   const handleStartGame = async () => {
-    if (!supabase || !session || !room) return;
-    try {
-      // Load entries
-      const localEntries = readStoredQuizEntries().filter((e) => e.is_active !== false);
-      const { data: usedRoundsData } = await supabase.from("rounds").select("quiz_entry_id").eq("room_id", room.id);
-      const usedEntryIds = new Set(((usedRoundsData ?? []) as { quiz_entry_id: string | null }[]).map((r) => r.quiz_entry_id).filter(Boolean) as string[]);
-      const { data: remoteData } = await supabase.from("quiz_entries").select("*").eq("is_active", true).order("created_at", { ascending: false });
-      const remoteEntries = ((remoteData ?? []) as Parameters<typeof mergeQuizEntries>[0]).map((e) => ({ ...e, answer_options: Array.isArray(e.answer_options) ? e.answer_options : [] }));
-      const allEntries = mergeQuizEntries(remoteEntries, localEntries).filter((e) => e.is_active !== false);
-      if (allEntries.length === 0) { setStatus("No quiz entries found."); return; }
-      const fresh = allEntries.filter((e) => !usedEntryIds.has(e.id));
-      const pick = selectQuizEntryForRound(fresh.length > 0 ? fresh : allEntries, 1);
-      if (!pick) { setStatus("Could not select an entry."); return; }
-      const payload = buildRoundPayloadFromQuizEntry(1, pick, "clip_playing");
-      const { data: newRound, error: roundError } = await supabase.from("rounds").insert({ room_id: room.id, ...payload }).select("*").single();
-      if (roundError) throw roundError;
-      await supabase.from("room_players").update({ worthy_vote: null }).eq("room_id", room.id).eq("is_host", false);
-      const { error: roomError } = await supabase.from("rooms").update({
-        current_round_id: newRound.id,
-        current_round_number: 1,
-        total_rounds: room.total_rounds ?? selectedTotalRounds,
-        status: "playing",
-        phase_started_at: new Date().toISOString(),
-        phase_ends_at: createPhaseDeadline(getPhaseDurationSeconds("playing")),
-      }).eq("id", room.id);
-      if (roomError) throw roomError;
-    } catch (error) {
-      setStatus(formatSupabaseErrorMessage(error, "Could not start game."));
-    }
+    if (!supabase || !playerAuth || !room) return;
+    // Same start function as the TV: it picks the songs and clears any previous game.
+    const { error } = await supabase.rpc("start_game", {
+      p_room_id: room.id,
+      p_total_rounds: selectedTotalRounds,
+      ...playerAuth,
+    });
+    if (error) handleActionError(error, "Could not start game.");
   };
 
   const handleSelectTotalRounds = async (n: 5 | 25 | 50) => {
     setSelectedTotalRounds(n);
-    if (supabase && session && room) {
-      try {
-        await supabase.from("rooms").update({ total_rounds: n }).eq("id", room.id);
-      } catch {
-        // Non-critical — local selection still applied
-      }
-    }
+    if (!supabase || !playerAuth) return;
+    const { error } = await supabase.rpc("player_set_total_rounds", { ...playerAuth, p_total_rounds: n });
+    if (error) handleActionError(error, "Could not change the number of rounds.");
   };
 
   const myRoomPlayer = roomPlayers.find((p) => p.player_id === session?.playerId);
@@ -365,19 +367,18 @@ export default function AnswerPage() {
 
   const myAnswer = answers.find((a) => a.player_id === session?.playerId && a.round_id === round?.id) ?? null;
   const isCorrect = !!myAnswer && !!round?.correct_answer && myAnswer.answer_text === round.correct_answer;
-  const myGain = myAnswer ? computeGain(isCorrect, myAnswer.answered_after_ms ?? null, round) : 0;
 
-  const leaderboard = useMemo<LeaderboardEntry[]>(() => buildLeaderboard(roomPlayers, allRounds, answers), [allRounds, answers, roomPlayers]);
+  // Same ranking and points as the TV (lib/room.ts buildLeaderboard).
+  const leaderboard = useMemo<LeaderboardEntry[]>(
+    () => buildLeaderboard(roomPlayers, allRounds, answers, round?.id),
+    [allRounds, answers, roomPlayers, round?.id],
+  );
+  const myGain = leaderboard.find((entry) => entry.playerId === session?.playerId)?.roundGain ?? 0;
 
-  const currentRoundGainByPlayer = useMemo(() => {
-    const gainMap = new Map<string, number>();
-    for (const answer of answers) {
-      if (!round?.id || answer.round_id !== round.id) continue;
-          const correct = !!round.correct_answer && answer.answer_text === round.correct_answer;
-          gainMap.set(answer.player_id, computeGain(correct, answer.answered_after_ms ?? null, round));
-    }
-    return gainMap;
-  }, [answers, round?.correct_answer, round?.id]);
+  const currentRoundGainByPlayer = useMemo(
+    () => new Map(leaderboard.map((entry) => [entry.playerId, entry.roundGain])),
+    [leaderboard],
+  );
 
   const waitingDots = (
     <div style={{ display: "flex", gap: 6, justifyContent: "center", marginTop: 8 }}>
@@ -503,6 +504,9 @@ export default function AnswerPage() {
         <p style={{ textAlign: "center", fontSize: 12, letterSpacing: ".12em", fontWeight: 600, color: selected ? "#4CC870" : `${TX}55` }}>
           {selected ? "LOCKED IN" : "TAP YOUR ANSWER"}
         </p>
+        {answerError && !selected && (
+          <p style={{ textAlign: "center", fontSize: 12, color: "#E8A0A0", marginTop: -4 }}>{answerError}</p>
+        )}
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 9, flex: 1 }}>
           {options.map((opt, i) => {
@@ -721,12 +725,20 @@ export default function AnswerPage() {
 
   const renderFallback = () =>
     shell(
-      <div style={{ padding: "24px", textAlign: "center" }}>
+      <div style={{ padding: "24px", textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: 18 }}>
         <p style={{ color: `${TX}bb` }}>{status}</p>
+        {needsRejoin && (
+          <Link
+            href={rejoinCode ? `/join?room=${encodeURIComponent(rejoinCode)}` : "/join"}
+            style={{ padding: "14px 34px", borderRadius: 12, border: `2px solid ${G}`, color: G, fontFamily: "Cinzel,serif", fontWeight: 900, letterSpacing: ".1em", textDecoration: "none" }}
+          >
+            JOIN AGAIN
+          </Link>
+        )}
       </div>,
     );
 
-  if (!room) {
+  if (!room || needsRejoin) {
     return renderFallback();
   }
 

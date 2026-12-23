@@ -6,6 +6,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 
 import type { TimedYouTubePlayerHandle } from "@/components/host/TimedYouTubePlayer";
 
+import { AdminGate } from "@/components/AdminGate";
 import { Btn, G, ModeBadge, Panel, TX } from "@/components/olympus";
 import { TimedYouTubePlayer } from "@/components/host/TimedYouTubePlayer";
 import {
@@ -51,9 +52,12 @@ function toMMSS(seconds: number): string {
 
 export default function SubmitPage() {
   return (
-    <Suspense fallback={<main style={{ minHeight: "100vh", padding: "32px" }} />}>
-      <SubmitPageInner />
-    </Suspense>
+    // Only the signed-in host (Kevin) can add or edit songs.
+    <AdminGate>
+      <Suspense fallback={<main style={{ minHeight: "100vh", padding: "32px" }} />}>
+        <SubmitPageInner />
+      </Suspense>
+    </AdminGate>
   );
 }
 

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { AdminGate, SignOutButton } from "@/components/AdminGate";
 import { Btn, G, Meander, ModeBadge, Panel, TX } from "@/components/olympus";
 import { TimedYouTubePlayer } from "@/components/host/TimedYouTubePlayer";
 import type { TimedYouTubePlayerHandle } from "@/components/host/TimedYouTubePlayer";
@@ -13,6 +14,15 @@ import type { QuizEntry } from "@/types/game";
 type EntryRow = QuizEntry;
 
 export default function EntriesPage() {
+  // Only the signed-in host (Kevin) can see or change the song vault.
+  return (
+    <AdminGate>
+      <EntriesVault />
+    </AdminGate>
+  );
+}
+
+function EntriesVault() {
   const supabase = useMemo(() => getSupabaseBrowserClient(), []);
   const previewPlayerRef = useRef<TimedYouTubePlayerHandle>(null);
   const [entries, setEntries] = useState<EntryRow[]>([]);
@@ -63,6 +73,12 @@ export default function EntriesPage() {
   });
 
   const removeEntry = async (id: string) => {
+    const entry = entries.find((e) => e.id === id);
+    const label = entry ? `"${entry.title ?? "Untitled"}"${entry.artist ? ` by ${entry.artist}` : ""}` : "this song";
+    if (!window.confirm(`Delete ${label} from the vault? This can't be undone.`)) {
+      return;
+    }
+
     removeStoredQuizEntry(id);
 
     if (!supabase) {
@@ -98,6 +114,7 @@ export default function EntriesPage() {
           <p style={{ color: `${TX}44`, fontSize: 13, marginTop: 4 }}>{status}</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
+          <SignOutButton />
           <Link href="/" style={{ textDecoration: "none" }}>
             <Btn variant="ghost" size="sm">Home</Btn>
           </Link>

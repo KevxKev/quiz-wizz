@@ -18,27 +18,26 @@ import {
   StarField,
   TX,
 } from "@/components/olympus";
+import { AdminGate } from "@/components/AdminGate";
 import { initialStatus } from "@/lib/game-machine";
 import {
-  buildRoundPayloadFromQuizEntry,
-  computeAnswerScore,
-  createPhaseDeadline,
-  DEFAULT_ANSWERING_DURATION_SECONDS,
+  buildLeaderboard,
   DEFAULT_REVEALED_REPLAY_SECONDS,
-  DEFAULT_WORTHY_PLAYING_MAX_SECONDS,
   generateRoomCode,
-  getClipPlayDurationSeconds,
   getPhaseDurationSeconds,
-  mergeQuizEntries,
-  readStoredQuizEntries,
-  selectQuizEntryForRound,
 } from "@/lib/room";
+import { serverNow, useServerClockSync } from "@/lib/server-clock";
 import {
   formatSupabaseErrorMessage,
   getSupabaseBrowserClient,
   getSupabaseSetupMessage,
 } from "@/lib/supabase";
-import type { PlaybackMode, QuizEntry, Room, RoomPlayer, Round } from "@/types/game";
+import type { PlaybackMode, Room, RoomPlayer, RoundState } from "@/types/game";
+
+// The TV remembers its room so a refresh (or a closed tab) can pick the game back up.
+const HOST_ROOM_STORAGE_KEY = "olympus-night-host-room-id";
+// Rooms idle longer than this are not resumed; the TV offers a fresh room instead.
+const HOST_RESUME_MAX_IDLE_MS = 12 * 60 * 60 * 1000;
 
 type RoundRow = {
   id: string;
@@ -47,7 +46,7 @@ type RoundRow = {
   prompt_text: string;
   answer_options: string[];
   correct_answer: string | null;
-  state: string;
+  state: RoundState;
   youtube_video_id: string | null;
   playback_mode: "audio-only" | "video-only" | "audio-video";
   clip_start_seconds?: number | null;
@@ -65,27 +64,6 @@ type AnswerRow = {
   answered_after_ms: number | null;
 };
 
-type QuizEntryRow = {
-  id: string;
-  title: string | null;
-  artist: string | null;
-  prompt_text: string;
-  answer_options: string[];
-  correct_answer: string;
-  youtube_video_id: string;
-  clip_start_seconds: number;
-  clip_end_seconds: number;
-  playback_mode: "audio-only" | "video-only" | "audio-video";
-  category: string | null;
-};
-
-type LeaderRow = {
-  player_id: string;
-  nickname: string;
-  score: number;
-  gain: number;
-};
-
 function phaseSeconds(status: Room["status"], round: RoundRow | null) {
   if (!round) {
     return getPhaseDurationSeconds(status);
@@ -97,15 +75,18 @@ function phaseSeconds(status: Room["status"], round: RoundRow | null) {
   });
 }
 
-function computeGain(isCorrect: boolean, answeredAfterMs: number | null, round: { clip_start_seconds?: number | null; clip_end_seconds?: number | null } | null) {
-  if (!isCorrect) return 0;
-  const clipDurationMs = getClipPlayDurationSeconds(round ?? {}) * 1000;
-  const totalWindowMs = clipDurationMs + DEFAULT_ANSWERING_DURATION_SECONDS * 1000;
-  return computeAnswerScore(answeredAfterMs, totalWindowMs);
+export default function HostPage() {
+  // Only the signed-in host (Kevin) can run the TV screen.
+  return (
+    <AdminGate>
+      <HostScreen />
+    </AdminGate>
+  );
 }
 
-export default function HostPage() {
+function HostScreen() {
   const supabase = useMemo(() => getSupabaseBrowserClient(), []);
+  useServerClockSync(supabase);
   const clipPlayerRef = useRef<TimedYouTubePlayerHandle>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const soundtrackFadeRef = useRef<number | null>(null);
@@ -124,16 +105,15 @@ export default function HostPage() {
     playbackMode: "audio-video",
     autoPlayRequestKey: null,
   });
-  // Prevents the early worthy trigger from firing more than once per round
+  // Prevents the early worthy trigger from firing more than once per round.
+  // (The worthy streak and last game's songs are kept in the database, so a refresh
+  // doesn't lose them.)
   const worthyAutoTriggeredRef = useRef(false);
-  // Counts consecutive rounds that ended without a worthy play.
-  // When this reaches 7 (i.e. 7 non-worthy rounds have passed), the next
-  // revealed phase is forced into worthy_playing regardless of votes.
-  // Resets to 0 whenever a worthy play occurs (voted or forced).
-  const roundsSinceLastWorthyRef = useRef(0);
-  // Tracks quiz_entry_id values played in the previous game so they are
-  // excluded from the next game when players choose "Play Again".
-  const previousGameEntryIdsRef = useRef<Set<string>>(new Set());
+
+  // After a refresh mid-game the browser blocks sound until someone clicks.
+  const [needsResumeClick, setNeedsResumeClick] = useState(false);
+  const [resumeNonce, setResumeNonce] = useState(0);
+  const resumeCheckedRef = useRef(false);
 
   const [room, setRoom] = useState<Room | null>(null);
   const [players, setPlayers] = useState<RoomPlayer[]>([]);
@@ -276,6 +256,20 @@ export default function HostPage() {
       if (currentRound) {
         const normalized = currentRound as RoundRow;
         normalized.answer_options = Array.isArray(normalized.answer_options) ? normalized.answer_options : [];
+        if (!normalized.youtube_video_id) {
+          // Until the reveal, the video is hidden from phones in round_secrets;
+          // the signed-in host can read it there.
+          const { data: secret, error: secretError } = await supabase
+            .from("round_secrets")
+            .select("youtube_video_id")
+            .eq("round_id", normalized.id)
+            .maybeSingle();
+          if (secretError) {
+            setStatusMsg(formatSupabaseErrorMessage(secretError, "Could not load the round's video."));
+            return;
+          }
+          normalized.youtube_video_id = (secret?.youtube_video_id as string | null | undefined) ?? null;
+        }
         normalizedRound = normalized;
         roundAnswers = fetchedAllAnswers.filter((a) => a.round_id === normalized.id);
       }
@@ -304,14 +298,45 @@ export default function HostPage() {
       return;
     }
 
+    // Counted with the database clock, which stamped the phase deadline.
     const end = new Date(room.phase_ends_at).getTime();
-    const id = window.setInterval(() => {
-      const sec = Math.max(0, Math.ceil((end - Date.now()) / 1000));
-      setPhaseSecondsLeft(sec);
-    }, 1000);
+    const tick = () => setPhaseSecondsLeft(Math.max(0, Math.ceil((end - serverNow()) / 1000)));
+    tick();
+    const id = window.setInterval(tick, 1000);
 
     return () => window.clearInterval(id);
   }, [room?.phase_ends_at, room?.status, round]);
+
+  // New round → allow the early worthy trigger again.
+  useEffect(() => {
+    worthyAutoTriggeredRef.current = false;
+  }, [round?.id]);
+
+  // Resume the TV's room after a refresh (if it was used in the last 12 hours).
+  useEffect(() => {
+    if (!supabase || resumeCheckedRef.current) return;
+    resumeCheckedRef.current = true;
+
+    const savedRoomId = window.localStorage.getItem(HOST_ROOM_STORAGE_KEY);
+    if (!savedRoomId) return;
+
+    void (async () => {
+      const { data } = await supabase
+        .from("rooms")
+        .select("id, status, last_active_at, created_at")
+        .eq("id", savedRoomId)
+        .maybeSingle();
+      const lastActive = data ? new Date(data.last_active_at ?? data.created_at).getTime() : 0;
+      if (!data || Date.now() - lastActive > HOST_RESUME_MAX_IDLE_MS) {
+        window.localStorage.removeItem(HOST_ROOM_STORAGE_KEY);
+        return;
+      }
+      if (data.status !== "lobby" && data.status !== "finished") {
+        setNeedsResumeClick(true);
+      }
+      await loadBundle(data.id as string);
+    })();
+  }, [loadBundle, supabase]);
 
   useEffect(() => {
     if (!supabase || !room?.id) return;
@@ -422,7 +447,7 @@ export default function HostPage() {
     if (!room?.phase_ends_at || room.status === "lobby" || room.status === "finished") return;
     if (isAdvancingPhase) return;
 
-    const msRemaining = new Date(room.phase_ends_at).getTime() - Date.now();
+    const msRemaining = new Date(room.phase_ends_at).getTime() - serverNow();
     if (msRemaining <= 0) {
       void handleAdvance("auto-timer");
       return;
@@ -536,6 +561,8 @@ export default function HostPage() {
 
       if (hostLinkError) throw hostLinkError;
 
+      window.localStorage.setItem(HOST_ROOM_STORAGE_KEY, createdRoom.id);
+      setNeedsResumeClick(false);
       await loadBundle(createdRoom.id);
     } catch (error) {
       setStatusMsg(formatSupabaseErrorMessage(error, "Could not create room."));
@@ -544,139 +571,26 @@ export default function HostPage() {
     }
   };
 
-  const createRoundFromEntry = useCallback(
-    async (targetRoom: Room, nextRoundNumber: number) => {
-      if (!supabase) throw new Error("Supabase missing.");
-
-      const localEntries = readStoredQuizEntries().filter((entry) => entry.is_active !== false);
-
-      // Collect entry IDs already used in this game so we never repeat
-      const { data: usedRoundsData } = await supabase
-        .from("rounds")
-        .select("quiz_entry_id")
-        .eq("room_id", targetRoom.id);
-      const usedEntryIds = new Set(
-        ((usedRoundsData ?? []) as { quiz_entry_id: string | null }[])
-          .map((r) => r.quiz_entry_id)
-          .filter(Boolean) as string[],
-      );
-      // Also exclude songs from the previous game (play-again deduplication)
-      for (const id of previousGameEntryIdsRef.current) {
-        usedEntryIds.add(id);
-      }
-
-      const { data: entries, error: entriesError } = await supabase
-        .from("quiz_entries")
-        .select("*")
-        .eq("is_active", true)
-        .order("created_at", { ascending: false });
-
-      if (entriesError) {
-        const pool = localEntries.filter((e) => !usedEntryIds.has(e.id));
-        const fallbackEntry = selectQuizEntryForRound(pool.length > 0 ? pool : localEntries, nextRoundNumber);
-        if (!fallbackEntry) throw entriesError;
-
-        const fallbackPayload = buildRoundPayloadFromQuizEntry(nextRoundNumber, fallbackEntry, "clip_playing");
-        const { data: newRoundFallback, error: roundFallbackError } = await supabase
-          .from("rounds")
-          .insert({ room_id: targetRoom.id, ...fallbackPayload })
-          .select("*")
-          .single();
-
-        if (roundFallbackError) throw roundFallbackError;
-        return newRoundFallback as RoundRow;
-      }
-
-      const remoteEntries: QuizEntry[] = ((entries ?? []) as QuizEntry[]).map((entry) => ({
-        ...entry,
-        answer_options: Array.isArray(entry.answer_options) ? entry.answer_options : [],
-      }));
-      const allEntries = mergeQuizEntries(remoteEntries, localEntries).filter((entry) => entry.is_active !== false);
-      if (allEntries.length === 0) {
-        throw new Error("No active quiz entries found. Add entries first.");
-      }
-
-      // Prefer entries not yet played this game; fall back to full pool if exhausted
-      const freshEntries = allEntries.filter((e) => !usedEntryIds.has(e.id));
-      const pick = selectQuizEntryForRound(freshEntries.length > 0 ? freshEntries : allEntries, nextRoundNumber);
-      if (!pick) {
-        throw new Error("Could not select a quiz entry for the next round.");
-      }
-
-      const payload = buildRoundPayloadFromQuizEntry(nextRoundNumber, pick, "clip_playing");
-
-      const { data: newRound, error: roundError } = await supabase
-        .from("rounds")
-        .insert({ room_id: targetRoom.id, ...payload })
-        .select("*")
-        .single();
-
-      if (roundError) throw roundError;
-      return newRound as RoundRow;
-    },
-    [supabase, prepareRoundClip],
-  );
-
-  const setRoomPhase = async (nextStatus: Room["status"], secs: number, nextRoundId?: string) => {
-    if (!supabase || !room) return;
-
-    const startedAt = new Date();
-    const endsAt = secs > 0 ? createPhaseDeadline(secs, startedAt) : null;
-
-    const payload: Record<string, unknown> = {
-      status: nextStatus,
-      phase_started_at: startedAt.toISOString(),
-      phase_ends_at: endsAt,
-    };
-
-    if (nextRoundId) {
-      payload.current_round_id = nextRoundId;
-    }
-
-    const { error } = await supabase.from("rooms").update(payload).eq("id", room.id);
-    if (error) throw error;
-  };
-
   const TOTAL_ROUNDS = selectedTotalRounds;
 
   const handleSelectTotalRounds = async (n: 5 | 25 | 50) => {
     setSelectedTotalRounds(n);
-    if (supabase && room) {
-      try {
-        await supabase.from("rooms").update({ total_rounds: n }).eq("id", room.id);
-      } catch {
-        // Non-critical — local selection still applied
-      }
-    }
+    if (!supabase || !room) return;
+    const { error } = await supabase.from("rooms").update({ total_rounds: n }).eq("id", room.id);
+    if (error) setStatusMsg(formatSupabaseErrorMessage(error, "Could not change the number of rounds."));
   };
 
+  // Starts a game. The database picks the songs, clears any previous game in this
+  // room (so it also works after "Main menu") and ignores a second press.
   const handleStartGame = async () => {
     if (!supabase || !room) return;
 
     try {
-      const nextRoundNumber = 1;
-      const newRound = await createRoundFromEntry(room, nextRoundNumber);
-
-      // Reset all worthy votes before the first round
-      await supabase
-        .from("room_players")
-        .update({ worthy_vote: null })
-        .eq("room_id", room.id)
-        .eq("is_host", false);
-
-      const { error: roomError } = await supabase
-        .from("rooms")
-        .update({
-          current_round_id: newRound.id,
-          current_round_number: nextRoundNumber,
-          total_rounds: TOTAL_ROUNDS,
-          status: "playing",
-          phase_started_at: new Date().toISOString(),
-          phase_ends_at: createPhaseDeadline(getPhaseDurationSeconds("playing")),
-        })
-        .eq("id", room.id);
-
-      if (roomError) throw roomError;
+      const { error } = await supabase.rpc("start_game", {
+        p_room_id: room.id,
+        p_total_rounds: TOTAL_ROUNDS,
+      });
+      if (error) throw error;
       await loadBundle(room.id);
     } catch (error) {
       setStatusMsg(formatSupabaseErrorMessage(error, "Could not start game."));
@@ -689,163 +603,61 @@ export default function HostPage() {
     return m;
   }, [answers]);
 
-  const leaderboard = useMemo(() => {
-    // Build a lookup of round by id for correct_answer and clip timing
-    const roundById = new Map(allRounds.map((r) => [r.id, r]));
-
-    // Cumulative score across ALL rounds
-    const totalByPlayer = new Map<string, number>();
-    // Gain from CURRENT round only (for delta display)
-    const gainByPlayer = new Map<string, number>();
-
-    players.forEach((p) => {
-      totalByPlayer.set(p.player_id, 0);
-      gainByPlayer.set(p.player_id, 0);
-    });
-
-    for (const a of allAnswers) {
-      const r = roundById.get(a.round_id);
-      if (!r?.correct_answer) continue;
-      const correct = a.answer_text === r.correct_answer;
-      const pts = Math.round(computeGain(correct, a.answered_after_ms, r));
-      totalByPlayer.set(a.player_id, (totalByPlayer.get(a.player_id) ?? 0) + pts);
-      if (a.round_id === round?.id) {
-        gainByPlayer.set(a.player_id, pts);
-      }
-    }
-
-    const rows: LeaderRow[] = players.map((p) => ({
-      player_id: p.player_id,
-      nickname: p.nickname,
-      score: totalByPlayer.get(p.player_id) ?? 0,
-      gain: gainByPlayer.get(p.player_id) ?? 0,
-    }));
-
-    rows.sort((a, b) => b.score - a.score);
-    return rows;
-  }, [allAnswers, allRounds, players, round?.id]);
+  // Same ranking as the phones (lib/room.ts): only revealed rounds count, ties go to
+  // the faster average answer. Also decides the winner stored when the game ends.
+  const leaderboard = useMemo(
+    () => buildLeaderboard(players, allRounds, allAnswers, round?.id),
+    [allAnswers, allRounds, players, round?.id],
+  );
 
   const answeredCount = answers.length;
-  const worthyVotes = players.filter((p) => p.worthy_vote === true).length;
 
   // Central phase-advance function — called both by buttons (skip) and auto-timers.
-  const handleAdvance = useCallback(async (source = "manual") => {
+  // The database decides the next phase (worthy, next round or finished) and does
+  // nothing if the game already moved on, so double clicks or two timers are harmless.
+  const handleAdvance = useCallback(async (source: unknown = "manual") => {
+    // Buttons pass their click event; treat that as a manual advance.
+    const trigger = typeof source === "string" ? source : "manual";
     if (!supabase || !room) return;
     if (isAdvancingPhase) return; // block double-fire
     // Prevent auto-sources from firing without a deadline (except video-ended)
-    if (source !== "manual" && source !== "video-ended" && !room.phase_ends_at) return;
+    if (trigger !== "manual" && trigger !== "video-ended" && !room.phase_ends_at) return;
 
     setIsAdvancingPhase(true);
     try {
-      if (room.status === "playing") {
-        // Intro buffer expired — start the actual clip
-        if (round) await supabase.from("rounds").update({ state: "clip_playing" }).eq("id", round.id);
-        await setRoomPhase("clip_playing", getPhaseDurationSeconds("clip_playing", {
-          clip_start_seconds: round?.clip_start_seconds ?? 0,
-          clip_end_seconds: round?.clip_end_seconds ?? 15,
-        }));
-      } else if (room.status === "clip_playing" || room.status === "answering") {
-        // clip ended → go directly to revealed; video continues from clip_end_seconds
-        if (round) await supabase.from("rounds").update({ state: "revealed" }).eq("id", round.id);
-        await setRoomPhase("revealed", getPhaseDurationSeconds("revealed"));
-      } else if (room.status === "revealed") {
-        const nonHostPlayers = players.filter((p) => !p.is_host);
-        const worthyYes = nonHostPlayers.filter((p) => p.worthy_vote === true).length;
-        const worthyPct = nonHostPlayers.length > 0 ? (worthyYes / nonHostPlayers.length) * 100 : 0;
-
-        // Forced-worthy rule: if 7 consecutive rounds passed without a worthy play,
-        // this 8th revealed phase skips the vote and forces worthy_playing.
-        const forcedWorthy = roundsSinceLastWorthyRef.current >= 7;
-        const goWorthy = forcedWorthy || (worthyPct > 49 && nonHostPlayers.length > 0);
-
-        // Close current round
-        if (round) {
-          await supabase.from("rounds").update({ state: "closed" }).eq("id", round.id);
-        }
-
-        if (goWorthy) {
-          // Reset counter — a worthy play (voted or forced) breaks the streak
-          roundsSinceLastWorthyRef.current = 0;
-          await setRoomPhase("worthy_playing", DEFAULT_WORTHY_PLAYING_MAX_SECONDS); // 6-min fallback; also ends when video ends via onVideoEnded
-        } else {
-          // No worthy this round — increment the streak counter
-          roundsSinceLastWorthyRef.current += 1;
-          const totalRounds = room.total_rounds ?? TOTAL_ROUNDS;
-          if ((room.current_round_number ?? 0) >= totalRounds) {
-            // Finish game — reset is_ready so players can vote to play again
-            const winnerName = leaderboard[0]?.nickname ?? null;
-            await supabase
-              .from("rooms")
-              .update({ status: "finished", phase_started_at: new Date().toISOString(), phase_ends_at: null, winner_name: winnerName })
-              .eq("id", room.id);
-            await supabase.from("room_players").update({ is_ready: false }).eq("room_id", room.id).eq("is_host", false);
-          } else {
-            await startNextRound();
-          }
-        }
-      } else if (room.status === "worthy_playing") {
-        const totalRounds = room.total_rounds ?? TOTAL_ROUNDS;
-        if ((room.current_round_number ?? 0) >= totalRounds) {
-          const winnerName = leaderboard[0]?.nickname ?? null;
-          await supabase
-            .from("rooms")
-            .update({ status: "finished", phase_started_at: new Date().toISOString(), phase_ends_at: null, winner_name: winnerName })
-            .eq("id", room.id);
-          await supabase.from("room_players").update({ is_ready: false }).eq("room_id", room.id).eq("is_host", false);
-        } else {
-          await startNextRound();
-        }
-      }
-
+      const { error } = await supabase.rpc("advance_room", {
+        p_room_id: room.id,
+        p_from_status: room.status,
+        p_round_id: room.current_round_id ?? null,
+        p_winner_name: leaderboard[0]?.nickname ?? null,
+      });
+      if (error) throw error;
       await loadBundle(room.id);
     } catch (error) {
       setStatusMsg(formatSupabaseErrorMessage(error, "Could not advance phase."));
     } finally {
       setIsAdvancingPhase(false);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [room, round, players, leaderboard, supabase, isAdvancingPhase]);
+  }, [room, leaderboard, supabase, isAdvancingPhase, loadBundle]);
 
+  // Same start function as START GAME; the database avoids last game's songs.
   const handlePlayAgain = useCallback(async () => {
     if (!supabase || !room) return;
     setIsAdvancingPhase(true);
     try {
-      await supabase.from("room_players").update({ is_ready: false, worthy_vote: null }).eq("room_id", room.id).eq("is_host", false);
       worthyAutoTriggeredRef.current = false;
-      roundsSinceLastWorthyRef.current = 0;
-      // Remember which entries were played this game so the next game doesn't repeat them.
-      const { data: prevRoundsData } = await supabase
-        .from("rounds")
-        .select("quiz_entry_id")
-        .eq("room_id", room.id);
-      previousGameEntryIdsRef.current = new Set(
-        ((prevRoundsData ?? []) as { quiz_entry_id: string | null }[])
-          .map((r) => r.quiz_entry_id)
-          .filter(Boolean) as string[],
-      );
-      // Delete all existing rounds for this room — answers cascade automatically via FK.
-      // This clears the unique(room_id, round_number) constraint so we can start from 1 again.
-      await supabase.from("rounds").delete().eq("room_id", room.id);
-      const newRound = await createRoundFromEntry(room, 1);
-      await supabase
-        .from("rooms")
-        .update({
-          current_round_id: newRound.id,
-          current_round_number: 1,
-          total_rounds: room.total_rounds ?? TOTAL_ROUNDS,
-          status: "playing",
-          phase_started_at: new Date().toISOString(),
-          phase_ends_at: createPhaseDeadline(getPhaseDurationSeconds("playing")),
-        })
-        .eq("id", room.id);
+      const { error } = await supabase.rpc("start_game", {
+        p_room_id: room.id,
+        p_total_rounds: room.total_rounds ?? TOTAL_ROUNDS,
+      });
+      if (error) throw error;
       await loadBundle(room.id);
     } catch (error) {
       setStatusMsg(formatSupabaseErrorMessage(error, "Could not start new game."));
     } finally {
       setIsAdvancingPhase(false);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [createRoundFromEntry, room, supabase]);
+  }, [TOTAL_ROUNDS, loadBundle, room, supabase]);
 
   const handleReturnToMenu = useCallback(async () => {
     if (!supabase || !room) return;
@@ -868,34 +680,6 @@ export default function HostPage() {
     }
   }, [loadBundle, room, supabase]);
 
-  const startNextRound = useCallback(async () => {
-    if (!supabase || !room) return;
-    // Reset per-round refs
-    worthyAutoTriggeredRef.current = false;
-    const nextRoundNumber = (room.current_round_number ?? 0) + 1;
-    const newRound = await createRoundFromEntry(room, nextRoundNumber);
-
-    // Reset worthy votes for the new round
-    await supabase
-      .from("room_players")
-      .update({ worthy_vote: null })
-      .eq("room_id", room.id)
-      .eq("is_host", false);
-
-    const { error: roomError } = await supabase
-      .from("rooms")
-      .update({
-        current_round_id: newRound.id,
-        current_round_number: nextRoundNumber,
-        status: "playing",
-        phase_started_at: new Date().toISOString(),
-        phase_ends_at: createPhaseDeadline(getPhaseDurationSeconds("playing")),
-      })
-      .eq("id", room.id);
-
-    if (roomError) throw roomError;
-  }, [createRoundFromEntry, room, supabase]);
-
   const configuredSiteUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? "").trim().replace(/\/$/, "");
   const [runtimeOrigin, setRuntimeOrigin] = useState("");
   useEffect(() => { setRuntimeOrigin(window.location.origin.replace(/\/$/, "")); }, []);
@@ -904,6 +688,17 @@ export default function HostPage() {
   const joinPageUrl = `${siteUrl}/join`;
   const qrTarget = room ? `${joinPageUrl}?room=${room.code}` : joinPageUrl;
   const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(qrTarget)}`;
+
+  // Changing this key makes the player (re)start the current clip; the resume click
+  // bumps it so sound starts again after a refresh.
+  const playRequestKey = preparedClip.autoPlayRequestKey
+    ? `${preparedClip.autoPlayRequestKey}#${resumeNonce}`
+    : null;
+
+  const handleResumeClick = () => {
+    setNeedsResumeClick(false);
+    setResumeNonce((n) => n + 1);
+  };
 
   const renderLobby = () => (
     <div style={{
@@ -962,6 +757,9 @@ export default function HostPage() {
                 </div>
                 <p style={{ color: `${TX}44`, fontSize: 10, letterSpacing: ".2em" }}>SCAN TO JOIN</p>
               </div>
+              <Btn onClick={() => void handleCreateRoom()} disabled={isCreatingRoom} variant="ghost" size="sm">
+                {isCreatingRoom ? "SUMMONING" : "NEW ROOM"}
+              </Btn>
             </>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}>
@@ -1117,7 +915,7 @@ export default function HostPage() {
                 startSeconds={preparedClip.startSeconds}
                 endSeconds={preparedClip.endSeconds}
                 playbackMode={preparedClip.playbackMode}
-                autoPlayRequestKey={preparedClip.autoPlayRequestKey}
+                autoPlayRequestKey={playRequestKey}
                 spoilerGuard
                 highlighted
               />
@@ -1231,7 +1029,7 @@ export default function HostPage() {
                 startSeconds={preparedClip.startSeconds}
                 endSeconds={preparedClip.endSeconds}
                 playbackMode="audio-video"
-                autoPlayRequestKey={preparedClip.autoPlayRequestKey}
+                autoPlayRequestKey={playRequestKey}
                 naked
               />
             </div>
@@ -1243,11 +1041,11 @@ export default function HostPage() {
 
             <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 6, overflowY: "auto" }}>
               {leaderboard.map((p, i) => {
-                const ans = answersByPlayer.get(p.player_id);
+                const ans = answersByPlayer.get(p.playerId);
                 const correct = !!round?.correct_answer && ans?.answer_text === round.correct_answer;
                 const answered = ans !== undefined;
                 return (
-                  <Panel key={p.player_id} style={{ padding: "9px 14px", display: "flex", alignItems: "center", gap: 8, background: i === 0 ? "rgba(201,151,58,.1)" : "rgba(13,10,40,.8)" }}>
+                  <Panel key={p.playerId} style={{ padding: "9px 14px", display: "flex", alignItems: "center", gap: 8, background: i === 0 ? "rgba(201,151,58,.1)" : "rgba(13,10,40,.8)" }}>
                     <span style={{ width: 20, textAlign: "center", fontSize: i < 3 ? 15 : 11, fontFamily: "Cinzel,serif", color: G, flexShrink: 0 }}>{i + 1}</span>
                     <Avatar name={p.nickname} size={26} />
                     <div style={{ flex: 1, minWidth: 0 }}>
@@ -1258,7 +1056,7 @@ export default function HostPage() {
                         {correct ? "✓" : "✗"}
                       </div>
                     )}
-                    {p.gain > 0 && <span style={{ color: "#4CC870", fontSize: 11, fontWeight: 600, flexShrink: 0 }}>+{p.gain}</span>}
+                    {p.roundGain > 0 && <span style={{ color: "#4CC870", fontSize: 11, fontWeight: 600, flexShrink: 0 }}>+{p.roundGain}</span>}
                     <div style={{ fontFamily: "Cinzel,serif", fontSize: i === 0 ? 16 : 13, fontWeight: 900, color: i === 0 ? G : TX, minWidth: 44, textAlign: "right", flexShrink: 0 }}>{p.score.toLocaleString()}</div>
                   </Panel>
                 );
@@ -1290,13 +1088,13 @@ export default function HostPage() {
     <div style={{ position: "relative", width: "100%", height: "100%", overflow: "hidden", background: "#000", zIndex: 2 }}>
       <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "stretch" }}>
         <TimedYouTubePlayer
-          key={preparedClip.autoPlayRequestKey ?? "worthy"}
+          key={playRequestKey ?? "worthy"}
           ref={clipPlayerRef}
           videoId={preparedClip.videoId}
           startSeconds={preparedClip.startSeconds}
           endSeconds={preparedClip.endSeconds}
           playbackMode={preparedClip.playbackMode}
-          autoPlayRequestKey={preparedClip.autoPlayRequestKey}
+          autoPlayRequestKey={playRequestKey}
           onVideoEnded={() => void handleAdvance("video-ended")}
           naked
         />
@@ -1326,13 +1124,13 @@ export default function HostPage() {
         <div style={{ display: "flex", gap: 24, flex: 1, marginTop: 20 }}>
           <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 9 }}>
             {leaderboard.map((p, i) => (
-              <Panel key={p.player_id} style={{ padding: "13px 22px", display: "flex", alignItems: "center", gap: 18, background: i === 0 ? "rgba(201,151,58,.1)" : "rgba(13,10,40,.8)" }}>
+              <Panel key={p.playerId} style={{ padding: "13px 22px", display: "flex", alignItems: "center", gap: 18, background: i === 0 ? "rgba(201,151,58,.1)" : "rgba(13,10,40,.8)" }}>
                 <span style={{ fontSize: i < 3 ? 28 : 18, width: 50, textAlign: "center", lineHeight: 1 }}>{i + 1}</span>
                 <Avatar name={p.nickname} size={i === 0 ? 48 : 36} />
                 <div style={{ flex: 1 }}>
                   <div style={{ fontFamily: "Cinzel,serif", fontSize: i === 0 ? 26 : 20, fontWeight: 700, color: i === 0 ? G : TX }}>{p.nickname}</div>
                 </div>
-                {p.gain > 0 && <span style={{ color: "#4CC870", fontSize: 14, fontWeight: 600 }}>+{p.gain}</span>}
+                {p.roundGain > 0 && <span style={{ color: "#4CC870", fontSize: 14, fontWeight: 600 }}>+{p.roundGain}</span>}
                 <div style={{ fontFamily: "Cinzel,serif", fontSize: i === 0 ? 32 : 22, fontWeight: 900, color: i === 0 ? G : TX, minWidth: 110, textAlign: "right" }}>{p.score.toLocaleString()}</div>
               </Panel>
             ))}
@@ -1354,7 +1152,7 @@ export default function HostPage() {
   );
 
   const renderWinner = () => {
-    const sorted = [...leaderboard].sort((a, b) => b.score - a.score);
+    const sorted = leaderboard; // already ranked (score, then faster average answer)
     const winner = sorted[0];
     const nonHostPlayers = players.filter((p) => !p.is_host);
     const playAgainVotes = nonHostPlayers.filter((p) => p.is_ready).length;
@@ -1385,7 +1183,7 @@ export default function HostPage() {
           <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 10, overflow: "visible", padding: "4px 10px", minHeight: 0 }}>
             {sorted.map((p, i) => (
               <div
-                key={p.player_id}
+                key={p.playerId}
                 className={i === 0 ? "winner-row-glow" : ""}
                 style={{
                   borderRadius: 16,
@@ -1456,6 +1254,20 @@ export default function HostPage() {
         <div style={{ position: "absolute", bottom: 10, left: "50%", transform: "translateX(-50%)", zIndex: 100, borderRadius: 8, border: "1px solid rgba(255,255,255,.2)", background: "rgba(0,0,0,.45)", padding: "6px 10px", fontSize: 12, color: `${TX}cc` }}>
           {statusMsg}
         </div>
+      )}
+
+      {needsResumeClick && room && (
+        <button
+          type="button"
+          onClick={handleResumeClick}
+          style={{ position: "absolute", inset: 0, zIndex: 200, border: "none", background: "rgba(7,5,26,.88)", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}
+        >
+          <Panel glow style={{ padding: "34px 54px", textAlign: "center" }}>
+            <p style={{ color: `${TX}55`, fontSize: 12, letterSpacing: ".3em", marginBottom: 10 }}>ROOM {room.code} · GAME IN PROGRESS</p>
+            <p className="gold-shimmer" style={{ fontFamily: "Cinzel,serif", fontSize: 44, fontWeight: 900, letterSpacing: ".1em", lineHeight: 1.1 }}>CLICK TO RESUME</p>
+            <p style={{ color: `${TX}55`, fontSize: 13, marginTop: 12 }}>The game kept going. The click lets the browser play sound again.</p>
+          </Panel>
+        </button>
       )}
     </div>
   );

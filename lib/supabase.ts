@@ -78,6 +78,25 @@ export function isSupabaseSchemaError(error: unknown) {
   );
 }
 
+// Error codes raised by the database functions (see supabase/2026-12-23_secure_game.sql).
+const GAME_ERROR_MESSAGES: Record<string, string> = {
+  room_not_found: "Room not found. Check the code on the TV.",
+  nickname_taken: "Nickname already taken in this room.",
+  nickname_invalid: "Name must be 2 to 16 characters.",
+  not_in_room: "Your game session has expired. Please join the room again.",
+  not_allowed: "Only the host can do that.",
+  round_closed: "Too late: this round is closed.",
+  vote_closed: "Voting is closed for this round.",
+  answer_invalid: "That answer isn't valid.",
+  rounds_invalid: "Pick 5, 25 or 50 rounds.",
+  no_songs: "No active songs in the vault. Add songs first.",
+};
+
+export function getGameErrorCode(error: unknown): string | null {
+  const message = extractSupabaseErrorText(error, "");
+  return Object.keys(GAME_ERROR_MESSAGES).find((code) => message.includes(code)) ?? null;
+}
+
 export function formatSupabaseErrorMessage(error: unknown, fallback = "Supabase request failed.") {
   if (!error) {
     return fallback;
@@ -90,8 +109,17 @@ export function formatSupabaseErrorMessage(error: unknown, fallback = "Supabase 
     return getSupabaseSetupMessage();
   }
 
+  const gameErrorCode = getGameErrorCode(error);
+  if (gameErrorCode) {
+    return GAME_ERROR_MESSAGES[gameErrorCode];
+  }
+
+  if (normalizedMessage.includes("permission denied") || normalizedMessage.includes("row-level security")) {
+    return "Not allowed. If you are the host, sign in again.";
+  }
+
   if (isSupabaseSchemaError(error)) {
-    return "Supabase tables are not set up yet. Run the SQL from `supabase/schema.sql` in the Supabase SQL Editor, then refresh the app.";
+    return "The database is missing tables or functions. Run `supabase/2026-12-23_secure_game.sql` in the Supabase SQL Editor, then refresh the app.";
   }
 
   if (

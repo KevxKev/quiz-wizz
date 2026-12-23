@@ -6,6 +6,7 @@ import { Suspense, useMemo, useState } from "react";
 import { Btn, G, Meander, Panel, TX } from "@/components/olympus";
 import {
   formatSupabaseErrorMessage,
+  getGameErrorCode,
   getSupabaseBrowserClient,
   getSupabaseSetupMessage,
 } from "@/lib/supabase";
@@ -47,56 +48,37 @@ function JoinPageInner() {
     setStatus("Joining room...");
 
     try {
-      const { data: room, error: roomError } = await supabase
-        .from("rooms")
-        .select("*")
-        .eq("code", normalizedCode)
-        .maybeSingle();
+      // The database checks the code and name, and returns a secret that proves
+      // this phone is this player for every later action.
+      const { data, error } = await supabase.rpc("join_room", {
+        p_code: normalizedCode,
+        p_nickname: trimmedNickname,
+      });
 
-      if (roomError) {
-        throw roomError;
-      }
-
-      if (!room) {
-        setStatus(`Room ${normalizedCode} not found.`);
-        return;
-      }
-
-      const { data: player, error: playerError } = await supabase
-        .from("players")
-        .insert({ nickname: trimmedNickname })
-        .select("*")
-        .single();
-
-      if (playerError) {
-        throw playerError;
-      }
-
-      const { data: roomPlayer, error: roomPlayerError } = await supabase
-        .from("room_players")
-        .insert({
-          room_id: room.id,
-          player_id: player.id,
-          nickname: trimmedNickname,
-          is_host: false,
-        })
-        .select("*")
-        .single();
-
-      if (roomPlayerError) {
-        if (roomPlayerError.code === "23505") {
-          setStatus("Nickname already taken in this room.");
+      if (error) {
+        if (getGameErrorCode(error) === "room_not_found") {
+          setStatus(`Room ${normalizedCode} not found.`);
           return;
         }
-        throw roomPlayerError;
+        throw error;
       }
 
+      const joined = data as {
+        room_id: string;
+        room_code: string;
+        player_id: string;
+        room_player_id: string;
+        nickname: string;
+        secret: string;
+      };
+
       const session: PlayerSession = {
-        roomId: room.id,
-        roomCode: room.code,
-        playerId: player.id,
-        roomPlayerId: roomPlayer.id,
-        nickname: trimmedNickname,
+        roomId: joined.room_id,
+        roomCode: joined.room_code,
+        playerId: joined.player_id,
+        roomPlayerId: joined.room_player_id,
+        nickname: joined.nickname,
+        secret: joined.secret,
       };
 
       window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
