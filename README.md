@@ -14,9 +14,9 @@ Clean integration project: Olympus Night visual direction + Quiz Wizz game engin
 
    npm install
 
-2. Configure env:
+2. Start the local database (Docker Desktop must be running):
 
-   copy .env.local.example to .env.local and fill Supabase values
+   npm run db:start
 
 3. Start dev server:
 
@@ -24,5 +24,9 @@ Clean integration project: Olympus Night visual direction + Quiz Wizz game engin
 
 4. Open:
 
-   - Host: http://localhost:3002/host
-   - Phone join: http://localhost:3002/join
+   - Host: http://localhost:4100/host
+   - Phone join: http://localhost:4100/join
+
+5. Stop: Ctrl+C, then `npm run db:stop`
+
+Details, host login and the automated game test: [supabase/README.md](supabase/README.md)

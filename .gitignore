@@ -2,11 +2,8 @@ node_modules
 .next/
 out/
 dist/
-.env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
+.env*
+!.env.local.example
 .DS_Store
 *.pem
 npm-debug.log*
@@ -15,3 +12,4 @@ yarn-error.log*
 .vercel
 *.tsbuildinfo
 next-env.d.ts
+test-results/

@@ -3,10 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --port 3002",
+    "dev": "next dev --port 4100",
     "build": "next build",
-    "start": "next start --port 3002",
-    "lint": "eslint"
+    "start": "next start --port 4100",
+    "lint": "eslint",
+    "db:start": "node scripts/dev-db.mjs start",
+    "db:stop": "supabase stop",
+    "db:reset": "node scripts/dev-db.mjs reset",
+    "test:game": "node scripts/test-game.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",
@@ -27,6 +31,8 @@
     "@types/three": "^0.187.0",
     "eslint": "^9",
     "eslint-config-next": "^16.5.3",
+    "playwright-core": "^1.66.1",
+    "supabase": "^3.8.0",
     "tailwindcss": "^4",
     "typescript": "^5"
   }
