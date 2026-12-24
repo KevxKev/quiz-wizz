@@ -2,6 +2,9 @@
 .stage { position: absolute; inset: 0; transition: opacity 0.9s ease; }
 .stage[data-arriving][data-scene="ready"] { animation: arrive 1.2s ease 1.5s both; }
 .stage[data-arriving="far"][data-scene="ready"] { animation-delay: 2.7s; }
+.stage[data-away] { opacity: 0; pointer-events: none; }
+.skip { position: absolute; z-index: 4; right: calc(40 * var(--u)); bottom: calc(34 * var(--u)); padding: calc(12 * var(--u)) calc(22 * var(--u)); border: 1px solid rgba(185, 196, 234, 0.4); background: rgba(9, 13, 40, 0.6); color: var(--mist); font-size: calc(16 * var(--u)); letter-spacing: 0.1em; transition: opacity 0.4s, visibility 0.4s; animation: arrive 1s ease 1s both; }
+.skip[data-gone] { opacity: 0; visibility: hidden; animation: none; }
 .stage[data-leaving] { opacity: 0; pointer-events: none; }
 
 /* Quiet sky behind the join column, without drawing a box around it. */

@@ -152,11 +152,12 @@ function Rehearsal({ places, place, extra, urgent, onDone }: { places: Places; p
     const turn = async () => { do await nextFrame(); while (!cancelled && !hurry.current && get().camera.userData.busy); return !cancelled; };
     /** Swaps the places for one moment, between two frames. */
     const swap = () => {
+      const within: THREE.Object3D[] = [];
+      extra?.current?.traverse((o) => { if (!o.visible && !(o instanceof THREE.Bone)) within.push(o); });
       const groups = Object.entries(places).map(([name, ref]) => ({ name, group: ref.current, shown: ref.current?.visible ?? false }));
       for (const g of groups) if (g.group) g.group.visible = g.name === place;
-      const inside = extra?.current, was = inside?.visible ?? false;
-      if (inside) inside.visible = true;
-      return () => { for (const g of groups) if (g.group) g.group.visible = g.shown; if (inside) inside.visible = was; };
+      for (const o of within) o.visible = true;
+      return () => { for (const g of groups) if (g.group) g.group.visible = g.shown; for (const o of within) o.visible = false; };
     };
     inLine(async () => {
       const what = (extra ?? places[place]).current;
@@ -329,7 +330,8 @@ export default function OlympusScene({ show, flames, power, encores, listening, 
   const calling = crossing || (show.place === "realm" && show.focus === "host") ? 0.9 : 0;
   const [visited, setVisited] = useState({ realm: false, sanctuary: false, theatre: false, hall: false, library: false });
   const wanted = {
-    realm: visited.realm || outside,
+    // After a refresh in the middle of a game: for the flight back to the lobby.
+    realm: visited.realm || outside || settled,
     sanctuary: visited.sanctuary || outside || show.place === "sanctuary" || show.place === "opening" || settled || (begun && start === "hall"),
     theatre: visited.theatre || (begun && near) || show.place === "opening" || show.place === "theatre",
     hall: visited.hall || settled || show.place === "hall",
@@ -351,6 +353,8 @@ export default function OlympusScene({ show, flames, power, encores, listening, 
   const library = useRef<THREE.Group>(null);
   const [inner, setInner] = useState(start === "library");
   const openLibrary = useCallback(() => setInner(true), []);
+  const [realmReady, setRealmReady] = useState(fromAfar);
+  const prepareRealm = useCallback(() => setRealmReady(true), []);
   const [resting, setResting] = useState(false);
   const slow = resting && show.place === "library" && inner;
   const [needs] = useState(() => (start === "library" ? [sanctuary, realm, library] : start === "realm" ? [sanctuary, realm] : start === "theatre" ? [theatre] : start === "hall" ? [hall] : [sanctuary]));
@@ -375,7 +379,7 @@ export default function OlympusScene({ show, flames, power, encores, listening, 
       <ContextGuard onFail={onFail} />
       <fogExp2 attach="fog" args={[LIGHT.fog, LIGHT.haze]} />
       <Suspense fallback={null}>
-        <CameraRig show={show} calm={calm} begun={running} inner={inner} stride={profile.stride} board={board} onPlace={setPlace} onRest={setResting} />
+        <CameraRig show={show} calm={calm} begun={running} round={realmReady} inner={inner} stride={profile.stride} board={board} onPlace={setPlace} onRest={setResting} />
         <Sky calm={calm} moon={place !== "hall"} />
         <Clouds share={profile.particles} />
         <Motes share={profile.particles} />
@@ -394,6 +398,7 @@ export default function OlympusScene({ show, flames, power, encores, listening, 
           <Suspense fallback={null}>
             <group ref={realm}><Realm show={show} calm={calm} begun={running} share={profile.particles} inner={inner} /></group>
             <SignTracker signs={signs} />
+            {!fromAfar && <Rehearsal places={places} place="sanctuary" extra={realm} urgent={outside} onDone={prepareRealm} />}
           </Suspense>
         )}
         {wanted.library && (

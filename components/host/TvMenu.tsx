@@ -13,6 +13,7 @@ import { useCameraPlace } from "@/lib/camera-place";
 import { savedRoom } from "@/lib/host-room";
 import { enterOlympus, leaveOpening, useOpening } from "@/lib/opening";
 import { useInBrowser } from "@/lib/player-session";
+import { useHurry } from "@/lib/use-hurry";
 import { LyreMark } from "@/components/LyreMark";
 import { HostSettings } from "./HostSettings";
 import css from "./TvMenu.module.css";
@@ -47,14 +48,7 @@ export function TvMenu({ onChoose }: { onChoose?: (destination: Destination) => 
   const opening = useOpening();
   useEffect(() => leaveOpening, []);
   const flat = scene === "flat", begun = flat || (opening !== "waiting" && scene === "ready");
-  const [hurry, setHurry] = useState(false);
-  useEffect(() => {
-    if (!begun) return;
-    const go = (event: Event) => { if (!(event as globalThis.KeyboardEvent).repeat) setHurry(true); };
-    window.addEventListener("pointerdown", go);
-    window.addEventListener("keydown", go);
-    return () => { window.removeEventListener("pointerdown", go); window.removeEventListener("keydown", go); };
-  }, [begun]);
+  const hurry = useHurry(begun);
   // The flight is over, and the menu has come to rest.
   const [rested, setRested] = useState(false);
   useEffect(() => {

@@ -1,11 +1,12 @@
 "use client";
 
 import { LyreMark } from "@/components/LyreMark";
-import { useContext, useEffect, useRef, type CSSProperties } from "react";
+import { useContext, useEffect, useRef, useState, type CSSProperties } from "react";
 
 import type { FlameState } from "@/components/olympus3d/Flames";
 import { PLACES } from "@/components/olympus3d/layout";
 
+import { useCameraPlace } from "@/lib/camera-place";
 import { MAX_PLAYERS } from "@/lib/room";
 
 import { QrCode } from "./QrCode";
@@ -30,8 +31,9 @@ export type TvLobbyProps = {
   /** The game has started: the lobby fades while the camera sets off. */
   leaving?: boolean;
   /** From the altar or the Hall of Champions, or from the main menu to a room that is there
-      already ("far"): the lobby appears once the camera is on its way. */
-  arriving?: boolean | "far";
+      already ("far"): the lobby appears once the camera is on its way. After a game ("aerial")
+      the camera first flies round Olympus, and the lobby waits until it has landed. */
+  arriving?: boolean | "far" | "aerial";
   onCreateRoom: () => void;
   /** Back to the main menu; the room stays open. */
   onMenu?: () => void;
@@ -66,16 +68,35 @@ function useLobbySounds(room: string, players: TvLobbyPlayer[], over: boolean) {
   }, [room, players, over]);
 }
 
+/** Longer than the flight takes: whatever happens to it, the lobby appears. */
+const LANDED_AT_LAST = 24_000;
+/** False while the camera still flies round Olympus. */
+function useLanded(aerial: boolean) {
+  const { scene, calm } = useContext(TvWorldContext), at = useCameraPlace();
+  const [landed, setLanded] = useState(!aerial);
+  if (!landed && (at === "lobby" || calm || scene === "flat")) setLanded(true);
+  useEffect(() => {
+    if (landed) return;
+    const timer = window.setTimeout(() => setLanded(true), LANDED_AT_LAST);
+    return () => window.clearTimeout(timer);
+  }, [landed]);
+  return landed;
+}
+
 export function TvLobby({ roomCode, joinUrl, qrText, players, totalRounds, creatingRoom, leaving = false, arriving = false, onCreateRoom, onMenu, onSelectRounds, onStart }: TvLobbyProps) {
   const { scene, plates } = useContext(TvWorldContext);
   useLobbySounds(roomCode, players, leaving);
+  const landed = useLanded(arriving === "aerial");
   const seated = players.slice(0, PLACES);
   const readyCount = players.filter((p) => p.is_ready).length;
   const everyoneReady = players.length > 0 && readyCount === players.length;
   const shortUrl = joinUrl.replace(/^https?:\/\//, "");
 
   return (
-    <div className={css.stage} data-scene={scene} data-leaving={leaving ? "" : undefined} data-arriving={arriving ? (arriving === "far" ? "far" : "") : undefined} inert={leaving}>
+    <>
+    {/* Any click or key takes the camera to the lobby; the button says so. */}
+    {arriving === "aerial" && <button type="button" className={css.skip} data-gone={landed ? "" : undefined} inert={landed}>SKIP</button>}
+    <div className={css.stage} data-scene={scene} data-leaving={leaving ? "" : undefined} data-away={landed ? undefined : ""} data-arriving={arriving && arriving !== "aerial" ? (arriving === "far" ? "far" : "") : undefined} inert={leaving || !landed}>
       <div className={css.scrim} aria-hidden />
 
       {/* ── Left: who we are and how to join ── */}
@@ -137,5 +158,6 @@ export function TvLobby({ roomCode, joinUrl, qrText, players, totalRounds, creat
         </Frame>
       </section>
     </div>
+    </>
   );
 }

@@ -16,6 +16,7 @@ import { TvWorld } from "@/components/host/TvWorld";
 import { useLobbyMusic } from "@/components/host/useLobbyMusic";
 import { useBackGuard } from "@/lib/back-guard";
 import { rememberRoom, savedRoom } from "@/lib/host-room";
+import { useHurry } from "@/lib/use-hurry";
 import { useSecondsLeft } from "@/lib/use-seconds-left";
 
 import {
@@ -86,7 +87,7 @@ function HostScreen() {
   const [needsResumeClick, setNeedsResumeClick] = useState(false);
   const [resumeNonce, setResumeNonce] = useState(0);
   const savedRef = useRef(savedRoom());
-  const [arriving, setArriving] = useState<boolean | "far">(false); // the camera is on its way to the lobby, from the hall or the altar
+  const [arriving, setArriving] = useState<boolean | "far" | "aerial">(false); // the camera is on its way to the lobby, from the altar or, after a game, round Olympus
   // The room this TV follows, and the newest picture of it. Until it is known whether the TV
   // still has a room, the gate stays closed.
   const [roomId, setRoomId] = useState<string | null>(savedRoom);
@@ -623,7 +624,7 @@ function HostScreen() {
       startedAt={hallSince}
       onSkip={skippedCeremony === phaseStartedAt ? undefined : handleSkipCeremony}
       onPlayAgain={() => void handlePlayAgain()}
-      onLobby={() => { setArriving(true); void handleReturnToMenu(); }}
+      onLobby={() => { setArriving("aerial"); void handleReturnToMenu(); }}
     />
   );
 
@@ -631,13 +632,14 @@ function HostScreen() {
   const inTemple = room?.status === "playing" || room?.status === "clip_playing" || room?.status === "answering" || room?.status === "revealed" || room?.status === "worthy_playing";
   const view = room?.status === "revealed" ? "reveal" : room?.status === "worthy_playing" ? "worthy" : "question";
 
+  const aerial = inLobby && arriving === "aerial", hurry = useHurry(aerial);
   const show = useMemo<Show>(() => {
     if (!room) return resuming ? { place: "realm", view: "gate" } : { place: "realm", view: "altar", charging: isCreatingRoom };
-    if (inLobby) return { place: "sanctuary" };
+    if (inLobby) return { place: "sanctuary", aerial, hurry };
     if (opening && phaseStartedAt && phaseEndsAt) return { place: "opening", startsAt: phaseStartedAt, endsAt: phaseEndsAt };
     if (finished) return { place: "hall", since: hallSince ?? 0, players: ranked.length };
     return { place: "theatre", view, since: phaseStartedAt ?? 0 };
-  }, [inLobby, opening, finished, view, phaseStartedAt, phaseEndsAt, hallSince, ranked.length, room, resuming, isCreatingRoom]);
+  }, [inLobby, aerial, hurry, opening, finished, view, phaseStartedAt, phaseEndsAt, hallSince, ranked.length, room, resuming, isCreatingRoom]);
   const worthyYes = players.filter((p) => p.worthy_vote === true).length;
   const stage: Scene = {
     cheers: room?.status === "clip_playing" ? answersByPlayer.size : 0,

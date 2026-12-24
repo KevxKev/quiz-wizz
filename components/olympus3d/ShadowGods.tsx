@@ -117,8 +117,12 @@ export function restWhileHidden(object: THREE.Object3D) {
 }
 const body = new THREE.Sphere();
 
-/** How a god on the move turns away from the camera and leans into the way, in radians. */
-export type Gait = { turn: number; lean: number };
+/** A god on the move: how much of the dance has given way to travelling steps (0–1), the direction
+    he goes in (a turn about the vertical axis), and how many rounds of steps he has made. The steps
+    follow the ground he covers, so his feet do not slide. */
+export type Gait = { moving: number; heading: number; rounds: number };
+/** Puts a motion at this part of itself (0–1). */
+function windTo(action: THREE.AnimationAction, part: number) { action.time = part * action.getClip().duration; }
 /** One dancer, feet at `at`, always turned to the camera so the dance reads. `aside` makes
     the god dance that far to the right. */
 export function ShadowGod({ god, at, aside = 0, scale = 1, calm, material = SHADOW, gait }: { god: God; at: Vec3; aside?: number; scale?: number; calm: boolean; material?: THREE.Material; gait?: RefObject<Gait> }) {
@@ -127,7 +131,8 @@ export function ShadowGod({ god, at, aside = 0, scale = 1, calm, material = SHAD
   const root = useRef<THREE.Group>(null);
   const spot = useRef(new THREE.Vector3());
   const mixer = useRef<THREE.AnimationMixer>(null);
-  const saved = useRef({ frame: Math.floor(at[0] * 7) & 1, time: 0 });
+  const saved = useRef({ frame: Math.floor(at[0] * 7) & 1, time: 0, turn: 0 });
+  const moves = useRef<{ dance: THREE.AnimationAction; steps: THREE.AnimationAction | null }>(null);
 
   useLayoutEffect(() => {
     restWhileHidden(scene);
@@ -140,8 +145,10 @@ export function ShadowGod({ god, at, aside = 0, scale = 1, calm, material = SHAD
       part.frustumCulled = false; // the dance moves outside the resting outline
     });
     const player = new THREE.AnimationMixer(scene);
-    const dance = animations[0];
-    player.clipAction(dance).play();
+    const dance = animations.find((clip) => clip.name === "dance") ?? animations[0], skip = animations.find((clip) => clip.name === "skip");
+    const steps = skip && !calm ? player.clipAction(skip) : null;
+    steps?.play().setEffectiveTimeScale(0).setEffectiveWeight(0);
+    moves.current = { dance: player.clipAction(dance).play(), steps };
     if (calm) player.setTime(dance.duration * STILL[god]);
     mixer.current = player;
     return () => { player.stopAllAction(); };
@@ -157,19 +164,30 @@ export function ShadowGod({ god, at, aside = 0, scale = 1, calm, material = SHAD
     const seen = !sight || sight.intersectsSphere(body), [figure] = root.current.children;
     figure.visible = seen;
     // The dance begins with the picture. On weak computers it moves with every other one.
+    const s = saved.current, moving = gait?.current.moving ?? 0;
     if (!calm) {
-      const s = saved.current;
+      const { dance, steps } = moves.current ?? {};
+      if (gait && dance && steps) {
+        dance.setEffectiveWeight(1 - moving);
+        steps.setEffectiveWeight(moving);
+        windTo(steps, gait.current.rounds % 1);
+      }
       s.time += camera.userData.waiting ? 0 : Math.min(dt, 0.1);
       s.frame += 1;
       if (seen && s.frame % ((camera.userData.stride as number | undefined) ?? 1) === 0) { mixer.current?.update(s.time); s.time = 0; }
     }
     root.current.position.x = THREE.MathUtils.damp(root.current.position.x, at[0] + aside, 2.2, Math.min(dt, 0.1));
-    root.current.rotation.y = Math.atan2(camera.position.x - spot.current.x, camera.position.z - spot.current.z) + (gait?.current.turn ?? 0);
-    root.current.rotation.x = gait?.current.lean ?? 0;
+    const facing = Math.atan2(camera.position.x - spot.current.x, camera.position.z - spot.current.z);
+    if (gait && moving > 0.001) {
+      // Always round the same way as in the picture before, even as the camera flies past behind him.
+      const turn = gait.current.heading - facing;
+      s.turn = turn + Math.round((s.turn - turn) / (2 * Math.PI)) * 2 * Math.PI;
+    } else s.turn = 0;
+    root.current.rotation.y = facing + s.turn * moving;
   });
 
   return (
-    <group ref={root} position={at} rotation-order="YXZ" scale={scale * SIZE}>
+    <group ref={root} position={at} scale={scale * SIZE}>
       <primitive object={scene} />
     </group>
   );

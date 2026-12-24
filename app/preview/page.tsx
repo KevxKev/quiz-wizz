@@ -17,6 +17,7 @@ import { TvSummoning } from "@/components/host/TvSummoning";
 import { TvWorld } from "@/components/host/TvWorld";
 import { WorldStage } from "@/components/host/WorldStage";
 import { ClosedGate } from "@/components/HostGate";
+import { useHurry } from "@/lib/use-hurry";
 import { useSecondsLeft } from "@/lib/use-seconds-left";
 import type { Show } from "@/components/olympus3d/CameraRig";
 import type { PlaybackMode } from "@/types/game";
@@ -116,12 +117,13 @@ function WorldWithMockPlayers({ start, at }: { start: PreviewPhase; at: number }
     const timer = window.setTimeout(() => setPart({ phase: "question", startedAt: endsAt }), endsAt - Date.now());
     return () => window.clearTimeout(timer);
   }, [phase, endsAt]);
+  const hurry = useHurry(phase === "lobby" && fromHall);
   const show = useMemo<Show>(() => {
-    if (phase === "lobby") return { place: "sanctuary" };
+    if (phase === "lobby") return { place: "sanctuary", aerial: fromHall, hurry };
     if (phase === "opening") return { place: "opening", startsAt: startedAt, endsAt };
     if (phase === "hall") return { place: "hall", since: startedAt, players: joined };
     return { place: "theatre", view: phase === "reveal" || phase === "worthy" ? phase : "question", since: startedAt };
-  }, [phase, startedAt, endsAt, joined]);
+  }, [phase, startedAt, endsAt, joined, fromHall, hurry]);
   const long = params.get("text") === "long";
   const names = (long ? MANY_NAMES.map((n, i) => (i % 2 ? n : `${n} the Great`.padEnd(16, "W").slice(0, 16))) : MANY_NAMES).slice(0, Math.max(0, joined));
   const players = names.map((nickname, i) => ({ id: nickname, nickname, is_ready: phase !== "lobby" || i < ready, answered: phase === "question" && i < answered }));
@@ -153,7 +155,7 @@ function WorldWithMockPlayers({ start, at }: { start: PreviewPhase; at: number }
             totalRounds={rounds}
             creatingRoom={false}
             leaving={phase === "opening"}
-            arriving={fromHall}
+            arriving={fromHall && "aerial"}
             onCreateRoom={() => setJoined(0)}
             onSelectRounds={setRounds}
             onStart={() => go("opening")}

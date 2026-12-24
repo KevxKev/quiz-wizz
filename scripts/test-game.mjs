@@ -445,6 +445,9 @@ try {
   await late.page.context().close();
   await tv.page.getByRole("button", { name: "BACK TO THE LOBBY" }).click();
   check("BACK TO THE LOBBY leads there with everyone in it", await sees(tv, "0 of 4 ready") && (await room()).status === "lobby" && (await sees(zeus, /I.M READY/)));
+  await tv.page.waitForTimeout(1000);
+  await tv.page.keyboard.press("Shift");
+  check("any key cuts the flight round Olympus short", await tv.page.waitForFunction(() => { const el = document.querySelector("[class*=stage]:has(ul[aria-label=Players])"); return el && !el.inert && Number(getComputedStyle(el).opacity) > 0.9; }, null, { timeout: 7000 }).then(() => true, () => false));
 
   console.log("\nLive sync and isolation");
   [tv, ...phones].forEach((screen, i) => {

@@ -37,6 +37,8 @@ DANCE = {
     "poseidon": ("103_03", (12, 34), (88, 108), 55, .2),
     "athena": ("55_01", (5, 110), (320, 448), 0, .12),
 }[GOD]
+# Steps to get about with, for the one who changes places: skipping, straight ahead
+SKIP = {"poseidon": ("56_06", (333, 362), (378, 410), 0, .05)}.get(GOD)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -447,8 +449,8 @@ mine = {b.name: b.matrix_local.to_3x3() for b in arm.bones}
 PARENT = {b[0]: b[1] for b in BONES}
 
 
-def captured():
-    clip, start, end, face, room = DANCE
+def captured(motion):
+    clip, start, end, face, room = motion
     before = set(bpy.data.objects)
     bpy.ops.wm.fbx_import(filepath=os.path.join(HERE, "sources", f"cmu_{clip}.fbx"))
     src = next(o for o in set(bpy.data.objects) - before if o.type == "ARMATURE")
@@ -579,133 +581,151 @@ def captured():
     return frames, N
 
 
-frames, N = captured()
+def perform(label, motion, wind=0.0):
+    """One motion of the god with his clothes and what he carries, as an action. `wind` blows
+    from the front, for someone on the move."""
+    RAISED.clear()
+    frames, N = captured(motion)
 
-for k, f in enumerate(frames):
-    if GOD == "zeus":
-        fist = f["rHand"] @ Vector((0, arm.bones["rHand"].length * .6, 0))
-        aside = abs(fist.x - f["head"].translation.x)
-        f["prop"] = Matrix.Translation(fist) @ mine["prop"].to_4x4()
-        RAISED.append(fist.z > f["head"].translation.z + .05 and aside > .2)
-    elif PROP is not None:
-        hand = f["rHand"] @ arm.bones["rHand"].matrix_local.inverted()
-        q = Quaternion().slerp(hand.to_quaternion(), PROP)
-        f["prop"] = Matrix.Translation(hand @ HAND) @ (q.to_matrix() @ mine["prop"]).to_4x4()
-
-if RAISED:  # the bolt floats around him, flies into the fist when that stays up, and floats back
-    held = [any(all(RAISED[(k + a + b) % N] for b in range(5)) for a in range(-4, 1)) for k in range(N)]
-    FLY = 10  # frames on the way
     for k, f in enumerate(frames):
-        near = max([1 - min((k - j) % N, (j - k) % N) / FLY for j in range(N) if held[j]] + [0])
-        near = near * near * (3 - 2 * near)
-        t = math.tau * k / N
-        # A slow arc from one side over his head to the other, twice per dance; it is on the
-        # side of the raised fist when he needs it.
-        way = 2 * math.tau * (k - 28) / N
-        x, z = -.50 * math.cos(way), 1.80 + .40 * math.sin(way) ** 2
-        beside = Vector((x + .03 * math.sin(5 * t), -.05, z + .05 * math.sin(7 * t)))
-        lean = Matrix.Rotation((.38 * math.sin(way) + .10 * math.sin(6 * t)) * (1 - near), 4, "Y")
-        f["prop"] = Matrix.Translation(beside.lerp(f["prop"].translation, near)) @ lean @ mine["prop"].to_4x4()
+        if GOD == "zeus":
+            fist = f["rHand"] @ Vector((0, arm.bones["rHand"].length * .6, 0))
+            aside = abs(fist.x - f["head"].translation.x)
+            f["prop"] = Matrix.Translation(fist) @ mine["prop"].to_4x4()
+            RAISED.append(fist.z > f["head"].translation.z + .05 and aside > .2)
+        elif PROP is not None:
+            hand = f["rHand"] @ arm.bones["rHand"].matrix_local.inverted()
+            q = Quaternion().slerp(hand.to_quaternion(), PROP)
+            f["prop"] = Matrix.Translation(hand @ HAND) @ (q.to_matrix() @ mine["prop"]).to_4x4()
 
-# Cloth: chains of points hanging from the body, pushed out by the legs and torso.
-SUB = 6
-DT = 1 / FPS / SUB
+    if RAISED:  # the bolt floats around him, flies into the fist when that stays up, and floats back
+        held = [any(all(RAISED[(k + a + b) % N] for b in range(5)) for a in range(-4, 1)) for k in range(N)]
+        FLY = 10  # frames on the way
+        for k, f in enumerate(frames):
+            near = max([1 - min((k - j) % N, (j - k) % N) / FLY for j in range(N) if held[j]] + [0])
+            near = near * near * (3 - 2 * near)
+            t = math.tau * k / N
+            # A slow arc from one side over his head to the other, twice per dance; it is on the
+            # side of the raised fist when he needs it.
+            way = 2 * math.tau * (k - 28) / N
+            x, z = -.50 * math.cos(way), 1.80 + .40 * math.sin(way) ** 2
+            beside = Vector((x + .03 * math.sin(5 * t), -.05, z + .05 * math.sin(7 * t)))
+            lean = Matrix.Rotation((.38 * math.sin(way) + .10 * math.sin(6 * t)) * (1 - near), 4, "Y")
+            f["prop"] = Matrix.Translation(beside.lerp(f["prop"].translation, near)) @ lean @ mine["prop"].to_4x4()
+
+    # Cloth: chains of points hanging from the body, pushed out by the legs and torso.
+    SUB = 6
+    DT = 1 / FPS / SUB
 
 
-def lerp_m(a, b, t):
-    return Matrix.LocRotScale(a.translation.lerp(b.translation, t), a.to_quaternion().slerp(b.to_quaternion(), t), None)
+    def lerp_m(a, b, t):
+        return Matrix.LocRotScale(a.translation.lerp(b.translation, t), a.to_quaternion().slerp(b.to_quaternion(), t), None)
 
 
-for name, anchor, rest, closed in CLOTHS:
-    cols, rows = len(rest), len(rest[0]) - 1
-    X = np.array([[p[:] for p in line] for line in rest])
-    inv = np.array(arm.bones[anchor].matrix_local.inverted())
-    local = np.einsum("ij,crj->cri", inv[:3, :3], X) + inv[:3, 3]
-    down = np.linalg.norm(X[:, 1:] - X[:, :-1], axis=2)
-    pair = [(c, (c + 1) % cols) for c in range(cols if closed else cols - 1)]
-    across = np.array([np.linalg.norm(X[a] - X[b], axis=1) for a, b in pair])
-    limbs = [(s + n, r0, r1) for s in "lr" for n, r0, r1 in (("Thigh", .095, .07), ("Shin", .068, .05))]
-    limbs += [("chest", .13, .12), ("abdomen", .13, .13), ("hips", .13, .13)] if not closed else [("hips", .12, .12)]
-    if GOD == "dionysus":
-        limbs.append(("abdomen", .19, .19))
+    for name, anchor, rest, closed in CLOTHS:
+        cols, rows = len(rest), len(rest[0]) - 1
+        X = np.array([[p[:] for p in line] for line in rest])
+        inv = np.array(arm.bones[anchor].matrix_local.inverted())
+        local = np.einsum("ij,crj->cri", inv[:3, :3], X) + inv[:3, 3]
+        down = np.linalg.norm(X[:, 1:] - X[:, :-1], axis=2)
+        pair = [(c, (c + 1) % cols) for c in range(cols if closed else cols - 1)]
+        across = np.array([np.linalg.norm(X[a] - X[b], axis=1) for a, b in pair])
+        limbs = [(s + n, r0, r1) for s in "lr" for n, r0, r1 in (("Thigh", .095, .07), ("Shin", .068, .05))]
+        limbs += [("chest", .13, .12), ("abdomen", .13, .13), ("hips", .13, .13)] if not closed else [("hips", .12, .12)]
+        if GOD == "dionysus":
+            limbs.append(("abdomen", .19, .19))
 
-    def goal(m):
-        m = np.array(m)
-        return np.einsum("ij,crj->cri", m[:3, :3], local) + m[:3, 3]
+        def goal(m):
+            m = np.array(m)
+            return np.einsum("ij,crj->cri", m[:3, :3], local) + m[:3, 3]
 
-    pos = goal(frames[0][anchor])
-    old = pos.copy()
-    stiff = np.linspace(1, 0, rows + 1)[None, :, None] ** 2 * .10 + .006
-    saved = [None] * N
-    for step in range(3 * N * SUB):  # the third round is kept: by then the loop repeats itself
-        k, t = (step // SUB) % N, (step % SUB) / SUB
-        fa, fb = frames[k], frames[(k + 1) % N]
-        if step % SUB == 0:
-            saved[k] = pos.copy()
-        want = goal(lerp_m(fa[anchor], fb[anchor], t))
-        caps = []
-        for b, r0, r1 in limbs:
-            m = lerp_m(fa[b], fb[b], t)
-            caps.append((np.array(m.translation), np.array(m @ Vector((0, arm.bones[b].length, 0))), r0, r1))
-        vel = np.clip((pos - old) * .965, -.022, .022)
+        pos = goal(frames[0][anchor])
         old = pos.copy()
-        pos = pos + vel + np.array([0, 0, -14.0]) * DT * DT
-        pos += (want - pos) * stiff
-        for _ in range(5):
-            pos[:, 0] = want[:, 0]
-            for a, b, r0, r1 in caps:
-                ab = b - a
-                u = np.clip(((pos - a) @ ab) / (ab @ ab), 0, 1)
-                away = pos - (a + u[..., None] * ab)
-                d = np.linalg.norm(away, axis=2) + 1e-9
-                push = np.maximum(0, r0 + (r1 - r0) * u + .012 - d)
-                pos += away / d[..., None] * push[..., None]
-            for i, (a, b) in enumerate(pair):
-                e = pos[b] - pos[a]
-                d = np.linalg.norm(e, axis=1) + 1e-9
-                c = (e * ((d - np.clip(d, across[i] * .55, across[i] * 1.15)) / d * .5)[:, None])
-                pos[a] += c
-                pos[b] -= c
-            for r in range(rows):
-                e = pos[:, r + 1] - pos[:, r]
-                d = np.linalg.norm(e, axis=1) + 1e-9
-                pos[:, r + 1] -= e * ((d - down[:, r]) / d)[:, None]
-            pos[..., 2] = np.maximum(pos[..., 2], .015)
-    for k, f in enumerate(frames):
-        turn = f[anchor].to_quaternion() @ mine[anchor].to_quaternion().inverted()
-        for c in range(cols):
-            head = f[anchor] @ (arm.bones[anchor].matrix_local.inverted() @ Vector(rest[c][0]))
-            for r in range(rows):
-                b = f"{name}{c}_{r}"
-                d = Vector(saved[k][c, r + 1] - saved[k][c, r]).normalized()
-                was = turn @ (REST[b][1] - REST[b][0]).normalized()
-                q = was.rotation_difference(d) @ turn
-                f[b] = Matrix.Translation(head) @ (q.to_matrix() @ mine[b]).to_4x4()
-                head = head + d * (REST[b][1] - REST[b][0]).length
+        stiff = np.linspace(1, 0, rows + 1)[None, :, None] ** 2 * .10 + .006
+        saved = [None] * N
+        for step in range(3 * N * SUB):  # the third round is kept: by then the loop repeats itself
+            k, t = (step // SUB) % N, (step % SUB) / SUB
+            fa, fb = frames[k], frames[(k + 1) % N]
+            if step % SUB == 0:
+                saved[k] = pos.copy()
+            want = goal(lerp_m(fa[anchor], fb[anchor], t))
+            caps = []
+            for b, r0, r1 in limbs:
+                m = lerp_m(fa[b], fb[b], t)
+                caps.append((np.array(m.translation), np.array(m @ Vector((0, arm.bones[b].length, 0))), r0, r1))
+            vel = np.clip((pos - old) * .965, -.022, .022)
+            old = pos.copy()
+            pos = pos + vel + np.array([0, wind, -14.0]) * DT * DT
+            pos += (want - pos) * stiff
+            for _ in range(5):
+                pos[:, 0] = want[:, 0]
+                for a, b, r0, r1 in caps:
+                    ab = b - a
+                    u = np.clip(((pos - a) @ ab) / (ab @ ab), 0, 1)
+                    away = pos - (a + u[..., None] * ab)
+                    d = np.linalg.norm(away, axis=2) + 1e-9
+                    push = np.maximum(0, r0 + (r1 - r0) * u + .012 - d)
+                    pos += away / d[..., None] * push[..., None]
+                for i, (a, b) in enumerate(pair):
+                    e = pos[b] - pos[a]
+                    d = np.linalg.norm(e, axis=1) + 1e-9
+                    c = (e * ((d - np.clip(d, across[i] * .55, across[i] * 1.15)) / d * .5)[:, None])
+                    pos[a] += c
+                    pos[b] -= c
+                for r in range(rows):
+                    e = pos[:, r + 1] - pos[:, r]
+                    d = np.linalg.norm(e, axis=1) + 1e-9
+                    pos[:, r + 1] -= e * ((d - down[:, r]) / d)[:, None]
+                pos[..., 2] = np.maximum(pos[..., 2], .015)
+        for k, f in enumerate(frames):
+            turn = f[anchor].to_quaternion() @ mine[anchor].to_quaternion().inverted()
+            for c in range(cols):
+                head = f[anchor] @ (arm.bones[anchor].matrix_local.inverted() @ Vector(rest[c][0]))
+                for r in range(rows):
+                    b = f"{name}{c}_{r}"
+                    d = Vector(saved[k][c, r + 1] - saved[k][c, r]).normalized()
+                    was = turn @ (REST[b][1] - REST[b][0]).normalized()
+                    q = was.rotation_difference(d) @ turn
+                    f[b] = Matrix.Translation(head) @ (q.to_matrix() @ mine[b]).to_4x4()
+                    head = head + d * (REST[b][1] - REST[b][0]).length
 
-# ── Write the dance on the skeleton ────────────────────────────────────────
+    # Write it on the skeleton.
+    rig.animation_data_clear()
+    last = {}
+    for k in range(N + 1):
+        f = frames[k % N]
+        for name, parent, *_ in BONES:
+            pb = rig.pose.bones[name]
+            r = arm.bones[name].matrix_local
+            if parent:
+                basis = (arm.bones[parent].matrix_local.inverted() @ r).inverted() @ f[parent].inverted() @ f[name]
+            else:
+                basis = r.inverted() @ f[name]
+            q = basis.to_quaternion()
+            if name in last and last[name].dot(q) < 0:
+                q.negate()
+            last[name] = q
+            pb.rotation_quaternion = q
+            pb.keyframe_insert("rotation_quaternion", frame=k)
+            if not parent or name == "prop":
+                pb.location = basis.translation
+                pb.keyframe_insert("location", frame=k)
+    action = rig.animation_data.action
+    action.name = label
+    return action, N
+
+
+# What the captures brought along goes first; then the god's own motions.
+steps = perform("skip", SKIP, 7.0)[0] if SKIP else None
+dance, N = perform("dance", DANCE)
 for a in list(bpy.data.actions):
-    bpy.data.actions.remove(a)
-last = {}
-for k in range(N + 1):
-    f = frames[k % N]
-    for name, parent, *_ in BONES:
-        pb = rig.pose.bones[name]
-        r = arm.bones[name].matrix_local
-        if parent:
-            basis = (arm.bones[parent].matrix_local.inverted() @ r).inverted() @ f[parent].inverted() @ f[name]
-        else:
-            basis = r.inverted() @ f[name]
-        q = basis.to_quaternion()
-        if name in last and last[name].dot(q) < 0:
-            q.negate()
-        last[name] = q
-        pb.rotation_quaternion = q
-        pb.keyframe_insert("rotation_quaternion", frame=k)
-        if not parent or name == "prop":
-            pb.location = basis.translation
-            pb.keyframe_insert("location", frame=k)
-rig.animation_data.action.name = "dance"
+    if a not in (dance, steps):
+        bpy.data.actions.remove(a)
+if steps:
+    track = rig.animation_data.nla_tracks.new()
+    track.name = "skip"
+    track.strips.new("skip", 0, steps)
+    track.mute = True
 scene.frame_start, scene.frame_end = 0, N
 
 mat = bpy.data.materials.new("Shadow")
@@ -721,6 +741,8 @@ bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", use_selection=True,
 print("DONE", GOD, os.path.getsize(OUT) // 1024, "kB", len(body.data.vertices), "vertices", len(BONES), "bones")
 
 if PREVIEW:
+    if "--skip" in ARGS:
+        rig.animation_data.action, N = steps, int(steps.frame_range[1])
     scene.render.engine = "BLENDER_WORKBENCH"
     scene.display.shading.light = "FLAT"
     scene.display.shading.color_type = "SINGLE"
@@ -732,6 +754,8 @@ if PREVIEW:
     scene.collection.objects.link(cam)
     cam.data.type, cam.data.ortho_scale = "ORTHO", 2.25
     cam.location, cam.rotation_euler = (0, -8, 1.05), (math.pi / 2, 0, 0)
+    if "--skip" in ARGS:  # from the side
+        cam.location, cam.rotation_euler = (8, 0, 1.05), (math.pi / 2, 0, math.pi / 2)
     scene.camera = cam
     for i in range(12):
         scene.frame_set(int(N * i / 12))

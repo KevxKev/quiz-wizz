@@ -95,18 +95,19 @@ const onRoof = (out: THREE.Vector3, side: number, way: number) => {
   const angle = ROOF.front + way / ROOF.radius;
   return out.set((side ? 1 : -1) * Math.cos(angle) * ROOF.radius, ROOF.y, ROOF.middle - Math.sin(angle) * ROOF.radius);
 };
-const PACE = 7.5, HOP = 3.4, TALL = 6, WIDE = 5;
+/** `ROUND`: the ground he covers with one round of his skipping steps, left and right. */
+const PACE = 7.5, ROUND = 6.4, TALL = 6, WIDE = 5;
 /** Where he may come out on the other arm: far enough to be seen arriving while the camera
     comes to rest, which takes it longer in the main menu; else further back. */
 const ENTRANCES = [[25, 29, ROOF.length], [15, 21, 27, ROOF.length]];
 const feet = new THREE.Vector3(), there = new THREE.Vector3();
 /** Poseidon stands on the left arm for the main menu and on the right one for the Summoning and the
-    lobby. When the camera sets off he dances away towards the back of the temple. The whole way
-    round would take him too long, so he crosses over while marble hides him, and comes dancing
+    lobby. When the camera sets off he skips away towards the back of the temple. The whole way
+    round would take him too long, so he crosses over while marble hides him, and comes skipping
     round to his place as the camera arrives. */
 function Poseidon({ show, calm }: { show: Show; calm: boolean }) {
   const group = useRef<THREE.Group>(null);
-  const gait = useRef<Gait>({ turn: 0, lean: 0 });
+  const gait = useRef<Gait>({ moving: 0, heading: 0, rounds: 0 });
   /** `way`: how far he is from his place on this arm; `speed` along it, backwards when he returns. */
   const walk = useRef({ side: -1, way: 0, speed: 0, goal: 0, doubt: 0 });
   useFrame(({ camera }, raw) => {
@@ -129,12 +130,14 @@ function Poseidon({ show, calm }: { show: Show; calm: boolean }) {
     w.speed = damp(w.speed, clamp(left * 1.5, -PACE, PACE), 5, dt);
     w.way = clamp(w.way + w.speed * dt, 0, ROOF.length);
     onRoof(group.current.position, w.side, w.way);
-    // Light hops, one per few steps of the way, turned and leaning to where he goes.
-    const quick = Math.min(1, Math.abs(w.speed) / PACE);
-    group.current.position.y += Math.abs(Math.sin((w.way / HOP) * Math.PI)) * 0.8 * quick;
-    // Towards the back is to the right of the picture on the left arm, and to the left on the right one.
-    gait.current.turn = (w.speed / PACE) * (w.side ? -1 : 1) * 0.95;
-    gait.current.lean = quick * 0.12;
+    // He turns to where he goes and skips; the dance takes over again as he slows down.
+    const step = gait.current, going = Math.sign(w.speed), quick = Math.abs(w.speed) / PACE;
+    step.moving = damp(step.moving, THREE.MathUtils.smoothstep(quick, 0.12, 0.5), 7, dt);
+    step.rounds += (Math.abs(w.speed) * dt) / ROUND;
+    if (quick > 0.02) {
+      onRoof(there, w.side, w.way + going * 0.1).sub(group.current.position);
+      step.heading = Math.atan2(there.x, there.z);
+    }
   });
   return <group ref={group}><ShadowGod god="poseidon" at={[0, 0, 0]} scale={1.3} calm={calm} gait={gait} /></group>;
 }

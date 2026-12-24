@@ -1,6 +1,6 @@
 // Travels through Olympus in every direction: harbour, library, Scriptorium, lobby, game and hall, with
 // the buttons and with the browser's own, again and again. Runs on the LOCAL database in about a
-// minute and a half and needs a graphics card.
+// minute and three quarters and needs a graphics card.
 //   npm run test:world                            the address in .env.local
 //   npm run test:world -- http://localhost:4101   another one; a production build is best
 import { execSync } from "node:child_process";
@@ -152,8 +152,10 @@ async function game(browser) {
   const players = [];
   for (const name of ["Achilles", "Circe"]) players.push(await rpc("enter_room", { p_code: room.code, p_nickname: name }));
   for (const p of players) await rpc("player_set_ready", { p_room_player_id: p.room_player_id, p_secret: p.secret, p_ready: true });
+  await page.evaluate(() => { window.__stumbles = 1; });
   await page.getByRole("button", { name: "START GAME" }).click();
   await within(20000, async () => (await room.read()).status === "clip_playing");
+  check("a clip that YouTube refuses once (error 5) is asked for again and plays", await within(5000, () => page.evaluate(() => window.__stumbles === 0 && window.__video.state === 1)) && (await page.getByText(/YouTube is not sending/).count()) === 0);
   await page.goBack();
   const question = page.getByText("Leave the game?");
   check("the browser's Back asks before it leaves a running game", await seen(question, 3000) && at(page, "/host"));
@@ -171,10 +173,14 @@ async function game(browser) {
   await db(`rooms?id=eq.${room.id}`, { method: "PATCH", body: JSON.stringify({ status: "finished", phase_started_at: new Date().toISOString(), phase_ends_at: null }) });
   const lobby = page.getByRole("button", { name: "BACK TO THE LOBBY" });
   await seen(lobby);
-  await sleep(2500);
+  await sleep(14000); // this TV was refreshed: the islands round the sanctuary load again before it can fly past them
   await lobby.click();
-  check("from the hall down to the lobby, with everybody still there", await seen(page.getByText(/0 of 2 ready/), 12000) && (await room.read()).status === "lobby");
-  await sleep(3500);
+  const landed = () => page.locator("[class*=stage]:has(ul[aria-label=Players])").evaluate((el) => !el.inert && Number(getComputedStyle(el).opacity) > 0.9);
+  await seen(page.getByRole("button", { name: "SKIP", exact: true }));
+  await sleep(6000);
+  check("after a game the camera flies round Olympus before the lobby appears", !(await landed()) && await oneWorld(page));
+  check("and lands in the lobby, with everybody still there", await within(14000, landed) && await page.getByText(/0 of 2 ready/).isVisible() && (await room.read()).status === "lobby");
+  await sleep(1500);
   await menu.click();
   check("with players in the room, MAIN MENU asks first", await seen(page.getByText("Go to the main menu?"), 3000) && at(page, "/host"));
   await menu.last().click();

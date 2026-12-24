@@ -69,12 +69,12 @@ Pure black figures, in the spirit of Greek vase painting: sculpted bodies with s
 | God | Recognised by | Place | Dance |
 |---|---|---|---|
 | Zeus | Broad shoulders, laurel wreath, beard, thunderbolt that floats around him | The glowing doorway | Medley: the Swim (the thunderbolt flies into his raised fist), the Twist, the Cabbage Patch, free steps |
-| Poseidon | Trident, crown of pearls | Left end of the colonnade in the main menu, right end for the Summoning and the lobby | Charleston |
+| Poseidon | Trident, crown of pearls | Left end of the colonnade in the main menu, right end for the Summoning and the lobby | Charleston; skips when he changes sides |
 | Dionysus | Belly, vine wreath, cup | Right islet | The Twist |
 | Athena | Crested helmet, long dress | Always on the landing of the harbour, wherever that is (see "The travelling harbour") | Whirling dance |
 | Hermes | Winged hat and ankles | Right islet | Russian squat kicks |
 
-**Poseidon changes sides.** When the camera sets off he dances along the colonnade towards the back of the temple. He crosses over while the gate's marble hides both places, and comes dancing round to his place as the camera comes to rest (`Poseidon` in `Sanctuary.tsx`, `hides` in `unseen.ts`). The same happens the other way round.
+**Poseidon changes sides.** When the camera sets off he turns and skips along the colonnade towards the back of the temple; the steps are a recording of their own (`skip` in `build_gods.py`) and follow the ground he covers, so his feet do not slide. He crosses over while the gate's marble hides both places, and comes skipping round to his place, where the dance takes over, as the camera comes to rest (`Poseidon` in `Sanctuary.tsx`, `hides` in `unseen.ts`). The same happens the other way round.
 
 **A thin edge of moonlight** follows each figure where it turns towards the moon. The rest stays black; it must never look like a lit statue.
 
@@ -188,7 +188,7 @@ One quiet hall for the host's work. The Library (`/entries`) is where songs are 
 
 ## Moving through the world
 
-- **The game opens with one flight round all of Olympus:** from the dancers' islet behind the temple, past the vault and the altar, over the Divine Gate to the main menu (`PANORAMA` in `CameraRig.tsx`). It plays once per browser session, after ENTER OLYMPUS, never on the way back and never before the lobby. Any click or key takes the camera to the menu in about two seconds.
+- **The game opens with one flight round all of Olympus:** from the dancers' islet behind the temple, past the vault and the altar, over the Divine Gate to the main menu (`PANORAMA` in `CameraRig.tsx`). It plays once per browser session, after ENTER OLYMPUS, never on the way back. After a game, BACK TO THE LOBBY flies the same round once more, from the stars to the lobby (`planReturn`); its panels wait until the camera has landed. Any click or key takes the camera to its goal in two to three seconds.
 - **No sound when a destination of the menu is highlighted;** only choosing one is heard.
 - **One floor.** The forecourt with its star belongs to the sanctuary, so it is the same on arrival and in the lobby. Nothing in view may appear or vanish when a flight ends.
 - **Every flight is one movement** (`flight.ts`). The way and the direction of view are rounded off beforehand, and time runs by how much the picture changes, so the camera never jerks or hurries a turn. A flight that gets a new destination keeps its momentum. Fly straight to where the next page leads: from HOST A GAME the camera goes directly through the gate to the altar.

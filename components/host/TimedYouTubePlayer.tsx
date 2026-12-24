@@ -236,6 +236,8 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
     const stopMonitorRef = useRef<number | null>(null);
     const timePollerRef = useRef<number | null>(null);
     const playbackSequenceTimeoutRef = useRef<number | null>(null);
+    /** This player has already had its second chance. */
+    const retriedRef = useRef(false);
     const pendingAutoPlayRef = useRef(false);
     // Tracks the startSeconds for the active clip so onStateChange can verify the seek.
     const activeStartSecondsRef = useRef<number>(0);
@@ -635,8 +637,17 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
             const errorCode = typeof event.data === "number" ? event.data : null;
             const errorMessage = getYouTubeErrorMessage(errorCode);
 
-            if (process.env.NODE_ENV !== "production") console.error("[Olympus Night][YouTube] Player error", { errorCode });
+            // A warning, not an error: the game goes on and shows its own message on the TV.
+            if (process.env.NODE_ENV !== "production") console.warn(`[Olympus Night][YouTube] Player error ${errorCode} for ${videoId}`);
             clearStopMonitor();
+            // 5: the browser stumbled over this video. That can pass, so it is asked for once more.
+            if (errorCode === 5 && !retriedRef.current) {
+              retriedRef.current = true;
+              runningVideoRef.current = null;
+              clearPlaybackSequenceTimer();
+              playbackSequenceTimeoutRef.current = window.setTimeout(() => runPlaybackSequence("retry"), 600);
+              return;
+            }
             updateDebugState((current) => ({
               ...current,
               errorFired: true,
@@ -692,6 +703,7 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
       }, 0);
     }, [
       applyPlaybackMode,
+      clearPlaybackSequenceTimer,
       clearStopMonitor,
       debugState.apiStatus,
       endSeconds,

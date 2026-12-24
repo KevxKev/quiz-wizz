@@ -407,8 +407,9 @@ const GOING = 7, COMING = 4; // seconds
     drawn: nothing may vanish in front of the players. `way`: where to, from their own place. */
 export function floatAway(island: THREE.Group, way: Vec3, gone: { current: number }, show: Show, camera: THREE.Camera, dt: number, calm: boolean) {
   const lobby = show.place === "sanctuary", outside = Boolean(camera.userData.outside);
-  if (!lobby && show.place !== "realm" && show.place !== "library") gone.current = 0;
-  else if (calm || (lobby && !outside && !island.visible)) gone.current = lobby ? 1 : 0;
+  if (lobby && camera.userData.aerial) gone.current = 0; // the camera is about to pass it
+  else if (!lobby && show.place !== "realm" && show.place !== "library") gone.current = 0;
+  else if (calm || (lobby && !outside && (!island.visible || gone.current === 0))) gone.current = lobby ? 1 : 0;
   else gone.current = THREE.MathUtils.clamp(gone.current + (lobby ? dt / GOING : -dt / COMING), 0, 1);
   island.position.set(...way).multiplyScalar(THREE.MathUtils.smootherstep(gone.current, 0, 1));
   island.visible = lobby ? gone.current < 1 : outside;
