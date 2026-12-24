@@ -19,8 +19,8 @@ http://localhost:4100/entries for the songs.
 |---|---|
 | `npm run db:reset` | Deletes local data and starts over with the sample data |
 | `npm run test:game` | Plays a full game with one TV and three phones (needs steps 1–3). Add `-- --show` to watch |
-| `npm run test:rooms` | 24 players, removing and returning, votes, privacy, late network answers, new rooms (about a minute) |
-| `npm run test:rooms -- --marathon` | 24 players × 50 rounds; every score is calculated a second time and compared on the TV and all phones |
+| `npm run test:rooms` | 8 players, removing and returning, votes, privacy, late network answers, new rooms (about a minute) |
+| `npm run test:rooms -- --marathon` | 8 players × 50 rounds; every score is calculated a second time and compared on the TV and all phones |
 | `npm run test:rooms -- --marathon --lifelike` | The same with answers and votes spread over time, for a true picture of the network use (5 minutes) |
 | `npm run test:graphics` | ENTER OLYMPUS, the graphics levels, 4K, the 2D version, and that phones download no 3D (about a minute, needs a graphics card) |
 | `npm run test:songs` | The Library and the Scriptorium |
@@ -41,44 +41,29 @@ Browse the local data at http://127.0.0.1:54323 while the database is running.
 - "permission denied" on a port after a restart: Windows reserved it. Run
   `npm run dev -- --port 4200`, or restart Windows.
 
-## Putting the login-free TV live
+## Going live
 
-The TV signs in as an anonymous guest by itself, and each guest controls only the rooms they
-created. Before this version goes live, the live project needs these, in this order:
+Follow [docs/GO-LIVE.md](../docs/GO-LIVE.md), step by step. The live database gets the migrations in a
+different order than their names suggest: `private_rooms` comes last, because the old version of the game
+stops working with it. `release-status.sql` shows how far a database is.
 
-1. Supabase dashboard → Authentication → allow **anonymous sign-ins**.
-2. Run `migrations/20261223180000_host_without_login.sql` in the SQL editor.
+**The open library:** `migrations/20261224200000_open_library.sql` opens the songs to everyone, as the
+library has no login. On a public site **anyone can then read all answers, and change or delete every
+song**, without leaving a name. The protection for now is a recent [song backup](../docs/SONG-BACKUP.md);
+`rollback/close_library.sql` closes it again.
 
-The current live site keeps working after both.
+### Possible later: accounts for the library
 
-The rest belongs to the moment the new version goes live. Choose a time when nobody is playing.
+Not built, and nothing depends on it. If the library should ever be safe on a public site:
 
-3. Just before: `migrations/20261223200000_opening_cinematic.sql`, then
-   `migrations/20261224120000_reliable_rooms.sql`, then
-   `migrations/20261224180000_lighter_readings.sql`. The first makes the introduction of the first
-   round 12 seconds long instead of 1. The second adds the limit of 24 players, removing and
-   returning, closed rooms, and one numbered picture of the game for each screen. The
-   third lets screens skip finished rounds they already have; **without it the new version cannot
-   read a room**. The old version keeps working after all three, only with the longer introduction.
-4. Put the new version live and play one short round.
-5. Then `migrations/20261224130000_private_rooms.sql`. It closes the tables to the public, so
-   room codes can no longer be listed. **The old version stops working at this point**; going
-   back to it means restoring those permissions first.
-
-**Decide before going live:** `migrations/20261224200000_open_library.sql` opens the songs to everyone, as
-the library has no login. Without it the library is empty on the live site. With it, **anyone who
-finds the site can read the answers, and change or delete every song.** Make a backup first, or
-bring in profiles before.
-
-Also check in the dashboard:
-
-- **Authentication → Rate limits:** each new TV browser, and each browser that opens the library, uses one anonymous sign-in, by default 30 an
-  hour from one network. Phones need none.
-- **Realtime → Settings:** private channels must be allowed. Without live messages the game still
-  works, but reacts up to five seconds later.
+- accounts with a profile (playing and hosting stay without a login)
+- a personal song library for each account
+- a shared mainstream library that everyone can play from
+- an owner for every song, and rules for who may edit or delete it
 
 ## Files
 
 - `migrations/`: the database structure. Put future changes in new files here.
+- `rollback/`: undoes single release steps. `release-status.sql`: shows which steps a database has.
 - `seed.sql`: sample songs, players and games.
 - `2026-12-23_secure_game.sql`: the update already applied to the live database (for reference).

@@ -1,0 +1,12 @@
+-- Which release steps this database already has. Only reads; run it as often as you like.
+select step, case when done then 'yes' else 'NOT YET' end as done from (values
+  (0, 'Secured database (the state before the release)', to_regclass('public.app_admins') is not null and to_regclass('public.round_secrets') is not null),
+  (1, '20261223180000_host_without_login', to_regprocedure('public.hosts_room(uuid)') is not null),
+  (2, '20261223200000_opening_cinematic', coalesce((select prosrc like '%12 seconds%' from pg_proc where oid = to_regprocedure('public.start_game(uuid,integer,uuid,uuid)')), false)),
+  (3, '20261224120000_reliable_rooms', to_regclass('public.return_requests') is not null),
+  (4, '20261224180000_lighter_readings', to_regprocedure('public.host_state(uuid,bigint,uuid,text)') is not null),
+  (5, '20261224210000_eight_players', coalesce((select prosrc like '%>= 8 then%' from pg_proc where oid = to_regprocedure('public.keep_room_size()')), false)),
+  (6, '20261224200000_open_library', exists (select 1 from pg_policies where schemaname = 'public' and policyname = 'quiz_entries_open')),
+  (7, '20261224130000_private_rooms', to_regclass('public.return_requests') is not null and not exists (select 1 from pg_policies where schemaname = 'public' and policyname = 'rooms_public_read')),
+  (8, 'Songs in the collection: ' || (select count(*) from public.quiz_entries), true)
+) as steps (number, step, done) order by number;

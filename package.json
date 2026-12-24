@@ -14,7 +14,8 @@
     "test:graphics": "node scripts/test-graphics.mjs",
     "test:rooms": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-rooms.mjs",
     "test:songs": "node scripts/test-songs.mjs",
-    "test:world": "node scripts/test-world.mjs"
+    "test:world": "node scripts/test-world.mjs",
+    "backup:songs": "node scripts/backup-songs.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",

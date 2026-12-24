@@ -95,7 +95,7 @@ export function createLocalQuizEntry(entry: Omit<QuizEntry, "id"> & { id?: strin
 }
 
 /** The database refuses the 25th (see supabase/migrations). */
-export const MAX_PLAYERS = 24;
+export const MAX_PLAYERS = 8;
 
 export function generateRoomCode(length = 5): string {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";

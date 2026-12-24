@@ -60,7 +60,7 @@ The signs are ordinary links: mouse, touch, Tab, arrow keys and Enter all work.
 
 **Reduced motion:** no flights; the next place is simply there. **Phones:** the menu is flat, silent and loads nothing of the 3D world.
 
-**Sounds:** four more from `build_sounds.py`, all in D: moving between choices, choosing, the gate, the summoning. Dionysos After Dark starts with the first click or key when the browser blocks it before.
+**Sounds:** three from `build_sounds.py`, all in D: choosing (one soft string, quieter than the music), the gate, the summoning. Dionysos After Dark starts with the first click or key when the browser blocks it before.
 
 ## The party: five shadow gods
 
@@ -69,10 +69,14 @@ Pure black figures, in the spirit of Greek vase painting: sculpted bodies with s
 | God | Recognised by | Place | Dance |
 |---|---|---|---|
 | Zeus | Broad shoulders, laurel wreath, beard, thunderbolt that floats around him | The glowing doorway | Medley: the Swim (the thunderbolt flies into his raised fist), the Twist, the Cabbage Patch, free steps |
-| Poseidon | Trident, crown of pearls | End of the right colonnade | Charleston |
+| Poseidon | Trident, crown of pearls | Left end of the colonnade in the main menu, right end for the Summoning and the lobby | Charleston |
 | Dionysus | Belly, vine wreath, cup | Right islet | The Twist |
 | Athena | Crested helmet, long dress | Always on the landing of the harbour, wherever that is (see "The travelling harbour") | Whirling dance |
 | Hermes | Winged hat and ankles | Right islet | Russian squat kicks |
+
+**Poseidon changes sides.** When the camera sets off he dances along the colonnade towards the back of the temple. He crosses over while the gate's marble hides both places, and comes dancing round to his place as the camera comes to rest (`Poseidon` in `Sanctuary.tsx`, `hides` in `unseen.ts`). The same happens the other way round.
+
+**A thin edge of moonlight** follows each figure where it turns towards the moon. The rest stays black; it must never look like a lit statue.
 
 In the temple they dance on the roof during the opening only, so the great frame has the room it needs. Dionysus, Zeus and Poseidon return for the first five seconds of a Worthy song. They gather from glowing embers and scatter into them on the spot; they never sink through the marble or the video.
 
@@ -126,7 +130,7 @@ Later rounds have a one-second introduction. With reduced motion, the camera is 
 
 After a refresh, each phase appears in the state it should have reached. With reduced motion there is no travel, burst or embers.
 
-**Sounds.** Original effects, all in D, made by `build_sounds.py`: reveal, places changing, vote (each one higher), Worthy, and for the results a drum roll per block and the victory fanfare. While a clip runs they drop to a whisper (`stage-sounds.ts`). Phones stay silent.
+**Sounds.** Original effects, all in D, made by `build_sounds.py`: reveal, places changing, vote (each one higher), Worthy, and for the results a drum roll per block and the victory fanfare. The lobby adds a warm string when a player joins and two when one is ready, higher with each player; then a cue for START GAME and one for three, two, one. How loud each is stands in one table (`LOUD`). While a clip runs they drop to a whisper (`stage-sounds.ts`). SOUND, in the main menu and in the PLAYERS drawer, sets music and effects separately and is remembered on that computer (`lib/sound.ts`). Phones stay silent.
 
 ## The Hall of Champions
 
@@ -205,7 +209,7 @@ One quiet hall for the host's work. The Library (`/entries`) is where songs are 
 
 - **Three levels** (`lib/quality.ts`): High (up to 2560 × 1440 pixels), Medium (1920 × 1080) and Low (1280 × 720, light pictures at half width, gods moving with every second picture). All keep every building, god and flame; text is always as sharp as the screen. Without a graphics card the flat version appears by itself.
 - **Automatic** starts with a guess and changes only after five bad seconds. If a lower level does not help, the better one returns. The host can choose by hand: GRAPHICS in the main menu and in the PLAYERS list.
-- **Baked light is KTX2.** The originals are in `art/olympus/light/`; after baking, run `pack_light.mjs`. The marble stays an ordinary picture, for its fine veins.
+- **Baked light is KTX2.** The originals are in `art/olympus/light/`; after baking, run `pack_light.mjs` **at once**: a new model with the old light looks as if it were covered in tar. The marble stays an ordinary picture, for its fine veins.
 - **One of everything:** `textures.ts` and `stone.ts` share pictures and materials. A new material costs a shader and a pause; reuse one.
 - **Whatever nobody sees rests:** hidden places and gods outside the view are not calculated.
 
@@ -231,12 +235,12 @@ One quiet hall for the host's work. The Library (`/entries`) is where songs are 
 
 ## Confirmed decisions (24 December 2026)
 
-1. **At most 24 players** in a room. Done.
+1. **At most 8 players** in a room: a party game, one flame for each. Done (first 24, then 8).
 2. **ENTER OLYMPUS:** a first click before the opening flight, so that its music may play. Done.
 3. **Only the host removes a player**, by hand. Nobody is removed or left out for being inactive. Done.
 4. **The song administration is called LIBRARY OF THE MUSES** everywhere, also in the main menu. Done.
 5. **The Worthy celebration after seven rounds without one stays.**
-6. **The gods get a subtle moonlit outline** and stay mysterious silhouettes. Later.
+6. **The gods get a subtle moonlit outline** and stay mysterious silhouettes. Done.
 7. **A real, light 3D Library of the Muses.** Done.
 8. **One Athena:** her harbour travels with the camera. Nothing stands on the library's dome. Done.
 9. **No username or password anywhere**, also not for the library. Profiles may come later. Done.
@@ -245,7 +249,6 @@ One quiet hall for the host's work. The Library (`/entries`) is where songs are 
 
 The host's controls (`HostDesk.tsx`) stay out of the show: one quiet PLAYERS button at the bottom left, in every part of the game. Nothing serious happens without a question, and the first, golden button always leaves everything as it is. Whoever lost their phone shows a two-digit number; the TV shows the same number beside LET IN and REFUSE. Messages say what happens to the game, never why in technical terms.
 
-## Still to do, on request
+## Still to do
 
-1. Artistic quality and sound design (next).
-2. Final polish.
+The release: `docs/GO-LIVE.md`. Everything else is a possible later update.

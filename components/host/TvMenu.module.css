@@ -105,7 +105,7 @@
 .place[data-place="host"] { --tone: var(--gold); --reach-x: calc(520 * var(--u)); --reach-y: calc(430 * var(--u)); }
 .place[data-place="entry"] { --tone: #c79bff; --reach-x: calc(330 * var(--u)); --reach-y: calc(330 * var(--u)); }
 .place strong { font-family: var(--display); font-size: calc(27 * var(--u)); font-weight: 700; letter-spacing: 0.08em; line-height: 1.2; }
-.place span { font-size: calc(16.5 * var(--u)); font-weight: 500; color: var(--mist); }
+.place span { font-size: calc(18 * var(--u)); font-weight: 500; color: var(--mist); }
 .place[data-place="host"] strong { font-size: calc(36 * var(--u)); color: #ffe7ad; }
 .place[data-place="host"] a { padding: calc(15 * var(--u)) calc(38 * var(--u)) calc(17 * var(--u)); }
 /* The glow is always there, all but invisible, so that it appears without a pause. */

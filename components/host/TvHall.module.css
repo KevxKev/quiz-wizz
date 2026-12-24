@@ -65,7 +65,7 @@
 .points { font-size: calc(19 * var(--u)); font-weight: 600; line-height: 1.2; color: var(--mist); }
 .number { font-size: calc(26 * var(--u)); font-weight: 800; font-variant-numeric: tabular-nums; color: #fff; }
 .first .number { font-size: calc(40 * var(--u)); color: #ffe6a6; }
-.podium em { font-style: normal; font-size: calc(15 * var(--u)); font-weight: 600; color: var(--mist); }
+.podium em { font-style: normal; font-size: calc(18 * var(--u)); font-weight: 600; color: var(--mist); }
 
 /* ── The two steles ──────────────────────────────────────── */
 .stele {
@@ -81,7 +81,7 @@
 .votes { left: calc(44 * var(--u)); text-align: center; }
 .ranking { left: calc(1196 * var(--u)); }
 .stele h2 { margin: 0; height: calc(56 * var(--u)); display: flex; align-items: center; justify-content: center; gap: 0.7em; font-family: var(--display); font-size: calc(25 * var(--u)); font-weight: 700; letter-spacing: 0.12em; color: #ffe3a3; white-space: nowrap; }
-.stele h2 small { font-family: var(--font-plus-jakarta), sans-serif; font-size: calc(17 * var(--u)); letter-spacing: 0; color: var(--mist); }
+.stele h2 small { font-family: var(--font-plus-jakarta), sans-serif; font-size: calc(19 * var(--u)); letter-spacing: 0; color: var(--mist); }
 .ranking ol { list-style: none; margin: 0; padding: 0; }
 .ranking li {
   height: calc(var(--row) * var(--u));

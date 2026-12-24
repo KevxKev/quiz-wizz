@@ -5,7 +5,7 @@ import { Component, createContext, useCallback, useEffect, useMemo, useRef, useS
 import { createPortal } from "react-dom";
 
 import type { OlympusSceneProps } from "@/components/olympus3d/OlympusScene";
-import { askGraphicsCard } from "@/lib/graphics-card";
+import { askGraphicsCard, lateAnswer, type Card } from "@/lib/graphics-card";
 import { skipOpening } from "@/lib/opening";
 import { adaptQuality, isSoftware, PROFILES, startQuality, useQuality } from "@/lib/quality";
 
@@ -110,10 +110,13 @@ export function WorldStage({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!asked) return;
     let gone = false;
+    const enough = (found: Card) => found !== null && (startQuality(found.card).choice !== "auto" || !isSoftware(found.card));
     void askGraphicsCard().then((found) => {
       if (gone) return;
-      if (found && (startQuality(found.card).choice !== "auto" || !isSoftware(found.card))) setCard(true); else setProgress("failed");
+      if (enough(found)) setCard(true); else setProgress("failed");
     });
+    // A slow computer may say only later that it has no graphics card.
+    void lateAnswer().then((found) => { if (!gone && !enough(found)) setProgress("failed"); });
     return () => { gone = true; };
   }, [asked]);
   // At rest the world is kept for a while after the last screen that showed it, on a good computer

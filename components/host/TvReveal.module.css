@@ -13,7 +13,7 @@
   will-change: transform;
 }
 .tablet h2 { margin: 0; height: calc(46 * var(--u)); display: flex; align-items: center; justify-content: center; gap: 0.6em; font-family: var(--display); font-size: calc(25 * var(--u)); font-weight: 700; letter-spacing: 0.18em; color: #ffe3a3; }
-.tablet small { font-family: var(--font-plus-jakarta), sans-serif; font-size: calc(15 * var(--u)); letter-spacing: 0.06em; color: var(--mist); }
+.tablet small { font-family: var(--font-plus-jakarta), sans-serif; font-size: calc(18 * var(--u)); letter-spacing: 0.06em; color: var(--mist); }
 .tablet ol { position: relative; list-style: none; margin: 0; padding: 0; height: calc(424 * var(--u)); }
 .tablet li {
   position: absolute;
@@ -90,13 +90,13 @@
 .wine { transition: transform 0.8s; }
 .count { margin: calc(4 * var(--u)) 0 0; font-family: var(--display); font-size: calc(32 * var(--u)); font-weight: 700; line-height: 1; color: var(--mist); }
 .count strong { font-size: calc(54 * var(--u)); font-weight: 800; color: #ead4ff; }
-.hint { margin: calc(4 * var(--u)) 0 0; font-size: calc(17 * var(--u)); font-weight: 600; color: var(--mist); white-space: nowrap; }
+.hint { margin: calc(4 * var(--u)) 0 0; font-size: calc(19 * var(--u)); font-weight: 600; color: var(--mist); white-space: nowrap; }
 .voters { list-style: none; margin: calc(8 * var(--u)) 0 0; padding: 0; width: 100%; display: flex; flex-flow: row wrap !important; flex: none !important; justify-content: center; gap: calc(3 * var(--u)) !important; max-height: calc(64 * var(--u)); overflow: hidden; }
 .voters li::after { content: none !important; }
 .voters svg { width: calc(26 * var(--u)); height: calc(29 * var(--u)); display: block; }
 .voters li[data-no] { opacity: 0.35; }
 .next { position: relative; margin-top: auto; width: 100%; padding: 0 calc(6 * var(--u)) calc(10 * var(--u)); display: flex; align-items: baseline; justify-content: space-between; }
-.next span { font-size: calc(16 * var(--u)); font-weight: 700; letter-spacing: 0.06em; color: var(--mist); }
+.next span { font-size: calc(18.5 * var(--u)); font-weight: 700; letter-spacing: 0.06em; color: var(--mist); }
 .next strong { font-family: var(--display); font-size: calc(40 * var(--u)); font-weight: 800; line-height: 1; color: #fff6de; }
 .next i { position: absolute; left: 0; right: 0; bottom: 0; height: calc(5 * var(--u)); background: var(--gold); transform-origin: left; transition: transform 1s linear; }
 

@@ -70,7 +70,8 @@ come up twice in one game; phones no longer use their own locally saved songs.
 
 - Room codes of rooms active in the last 24 h are readable, so a stranger who finds the site
   could join a running party. Fix: anonymous sign-in for phones, or a room PIN.
-- Supabase still allows new sign-ups (they get no rights, but turn it off:
+- **No longer valid:** the TV now signs in anonymously, which needs new sign-ups to stay ON.
+  Supabase still allows new sign-ups (they get no rights, but turn it off:
   Authentication → Sign In / Providers → "Allow new users to sign up").
 - Kevin's login uses a made-up address (kevin@olympus-night.invalid), so there is no
   "forgot password" email. To reset: run the login SQL again with a new password.

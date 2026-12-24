@@ -1,7 +1,7 @@
 "use client";
 
 import { LyreMark } from "@/components/LyreMark";
-import { useContext, type CSSProperties } from "react";
+import { useContext, useEffect, useRef, type CSSProperties } from "react";
 
 import type { FlameState } from "@/components/olympus3d/Flames";
 import { PLACES } from "@/components/olympus3d/layout";
@@ -9,6 +9,7 @@ import { PLACES } from "@/components/olympus3d/layout";
 import { MAX_PLAYERS } from "@/lib/room";
 
 import { QrCode } from "./QrCode";
+import { LOBBY, playSound, prepareSounds } from "./stage-sounds";
 import css from "./TvLobby.module.css";
 import { Frame, TvWorldContext } from "./TvWorld";
 import ui from "./TvWorld.module.css";
@@ -47,10 +48,28 @@ export function lobbyLight(players: TvLobbyPlayer[]): { flames: FlameState[]; po
   };
 }
 
+/** Steps of a scale for the first, second … eighth player. */
+const SCALE = [0, 2, 4, 7, 9, 12, 14, 16];
+/** A string for whoever joins and a brighter one for whoever is ready. Whoever was there already
+    when the lobby appeared makes no sound, and neither does the start of the game. */
+function useLobbySounds(room: string, players: TvLobbyPlayer[], over: boolean) {
+  useEffect(() => { if (room) prepareSounds(LOBBY); }, [room]);
+  const known = useRef<{ room: string; ready: Map<string, boolean> } | null>(null);
+  useEffect(() => {
+    if (over) return;
+    const before = known.current?.room === room ? known.current.ready : null;
+    known.current = { room, ready: new Map(players.map((p) => [p.id, Boolean(p.is_ready)])) };
+    if (!before || !room) return;
+    const readyNow = players.filter((p) => p.is_ready).length;
+    if (players.some((p) => p.is_ready && !before.get(p.id))) playSound("ready", SCALE[Math.min(readyNow, SCALE.length) - 1]);
+    else if (players.some((p) => !before.has(p.id))) playSound("join", SCALE[Math.min(players.length, SCALE.length) - 1]);
+  }, [room, players, over]);
+}
+
 export function TvLobby({ roomCode, joinUrl, qrText, players, totalRounds, creatingRoom, leaving = false, arriving = false, onCreateRoom, onMenu, onSelectRounds, onStart }: TvLobbyProps) {
   const { scene, plates } = useContext(TvWorldContext);
+  useLobbySounds(roomCode, players, leaving);
   const seated = players.slice(0, PLACES);
-  const extra = players.slice(PLACES);
   const readyCount = players.filter((p) => p.is_ready).length;
   const everyoneReady = players.length > 0 && readyCount === players.length;
   const shortUrl = joinUrl.replace(/^https?:\/\//, "");
@@ -103,13 +122,6 @@ export function TvLobby({ roomCode, joinUrl, qrText, players, totalRounds, creat
 
       {/* ── Bottom: the state of the room and the start ── */}
       <section className={css.dock}>
-        {extra.length > 0 && (
-          <ul className={css.extra} aria-label="More players">
-            {extra.map((p) => (
-              <li key={p.id} data-ready={p.is_ready ? "" : undefined}>{p.nickname}{p.is_ready ? " ✓" : ""}</li>
-            ))}
-          </ul>
-        )}
         <Frame className={css.dockFrame}>
           <div className={css.count}>
             <strong>{players.length} / {MAX_PLAYERS}</strong>

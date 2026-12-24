@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef } from "react";
 
 import { serverNow } from "@/lib/server-clock";
+import { gainOf, onLoudness } from "@/lib/sound";
 import type { RoomStatus } from "@/types/game";
 
 const FULL = 0.35;
@@ -19,13 +20,22 @@ let shared: HTMLAudioElement | null = null;
 let listeners = 0;
 let leaving: number | undefined;
 
+/** How loud the music is meant to be at this moment, 0 to FULL. What is heard also follows the
+    host's own volume; muted, the song goes on silently and keeps its place. */
+let level = 0;
+function setLevel(audio: HTMLAudioElement, to: number) {
+  level = to;
+  audio.volume = Math.min(1, to * gainOf("music"));
+}
+
 /** It waits, silently, for the opening flight to begin with its first bar. */
 let primed = false;
 
 function make(anywhere: boolean) {
   const audio = shared = new Audio("/dionysos-after-dark.mp3");
   audio.loop = true;
-  audio.volume = 0;
+  setLevel(audio, 0);
+  onLoudness(() => setLevel(audio, level));
   if (anywhere) audio.addEventListener("loadedmetadata", () => {
     if (Number.isFinite(audio.duration)) audio.currentTime = Math.random() * audio.duration;
   }, { once: true });
@@ -55,8 +65,8 @@ function giveBack(audio: HTMLAudioElement) {
   window.clearInterval(leaving);
   leaving = window.setInterval(() => {
     if (patience > 0) { patience -= 1; return; }
-    audio.volume = Math.max(0, audio.volume - FULL * (STEP_MS / 900));
-    if (audio.volume > 0) return;
+    setLevel(audio, Math.max(0, level - FULL * (STEP_MS / 900)));
+    if (level > 0) return;
     audio.pause();
     window.clearInterval(leaving);
   }, STEP_MS);
@@ -93,7 +103,7 @@ export function useLobbyMusic(status: RoomStatus | undefined, openingEndsAt: num
     const returning = quiet();
     wantedRef.current = (resting || openingEndsAt !== null) && !returning;
     if (!wantedRef.current) {
-      audio.volume = 0;
+      setLevel(audio, 0);
       audio.pause();
       if (!returning) return;
     } else if (audio.paused) void audio.play().catch(() => {});
@@ -106,8 +116,8 @@ export function useLobbyMusic(status: RoomStatus | undefined, openingEndsAt: num
       const left = openingEndsAt === null ? Infinity : openingEndsAt - serverNow() - SILENCE_MS;
       const target = hushRef.current ? 0 : FULL * Math.min(1, Math.max(0, left / FADE_MS));
       const step = FULL * (STEP_MS / (hushRef.current ? 300 : returning ? RETURN_MS : 700));
-      audio.volume = target < audio.volume ? Math.max(target, audio.volume - step) : Math.min(target, audio.volume + step);
-      if (target === 0 && audio.volume === 0 && !audio.paused) {
+      setLevel(audio, target < level ? Math.max(target, level - step) : Math.min(target, level + step));
+      if (target === 0 && level === 0 && !audio.paused) {
         wantedRef.current = false;
         audio.pause();
       }

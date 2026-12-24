@@ -11,10 +11,14 @@ Run from the repo root:
   worthy   the gods have spoken: horns, frame drums and a sweep of the lyre
   podium   a block of the podium rises: a short drum roll, horns and strings
   victory  the champion: a drum roll, a brass fanfare, and a sweep of the lyre for the crown
-  enter    a destination is chosen: a rising fifth with a low drum
+  enter    a destination is chosen: one soft string, under the music
   gate     the golden doors of the Divine Gate: a heavy bolt, bronze and stone, then light
   summon   a room is created: the star of the altar gathers, rises, and opens the way
   page     from the song library to the writing desk and back: a leaf of papyrus turns
+  join     a player lights a flame: a breath of fire and one warm string (higher for each player)
+  ready    a flame turns to gold: two strings and a small bell (higher for each player)
+  start    the game begins: one deep drum, horns that open, a sweep towards the temple
+  count    three, two, one: a frame drum and a string (the game raises the pitch)
   mark     the right answer is chosen in the editor: a stylus on wax, one string
   seal     a song is saved: the seal is pressed, and the lyre answers
 All are in D, the key they share so they never clash with one another.
@@ -113,13 +117,40 @@ def hall(track, amount, seconds):
     return out
 
 
-def save(name, track, peak):
+# How loud each sound is: the loudest 0.4 seconds, in decibels below full scale. Small gestures
+# whisper, the great moments of the evening are twice as loud, and nothing stands out by accident.
+LOUD = {
+    "page": -29, "enter": -29, "mark": -26, "join": -24, "rise": -22, "vote": -21, "count": -20.5, "ready": -21,
+    "seal": -19, "reveal": -18, "podium": -16.5, "start": -16, "gate": -15.5, "summon": -15.5, "worthy": -14.5, "victory": -14,
+}
+PEAK = .84                            # room for what the MP3 adds
+
+
+def without_end(path, frames=4):
+    """Blender's encoder fills the last frame with noise, which cracked after every sound."""
+    data = open(path, "rb").read()
+    rates = (0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320)
+    at = data.find(b"\xff\xfb")
+    starts = []
+    while 0 <= at < len(data) - 4 and data[at] == 0xff and data[at + 1] & 0xe0 == 0xe0:
+        starts.append(at)
+        at += 144000 * rates[data[at + 2] >> 4] // RATE + (data[at + 2] >> 1 & 1)
+    open(path, "wb").write(data[:starts[-frames]])
+
+
+def save(name, track):
     n = len(track)
     track = track * np.minimum(1, (n - np.arange(n)) / (.12 * RATE))[:, None]
-    track = track / np.abs(track).max() * peak
+    m = int(.4 * RATE)
+    power = np.concatenate([[0], np.cumsum((track ** 2).mean(1))])
+    track = track * 10 ** (LOUD[name] / 20) / np.sqrt((power[m:] - power[:-m]).max() / m)
+    over = np.abs(track) > PEAK * .7      # rounds off the few highest peaks
+    track[over] = np.sign(track[over]) * PEAK * (.7 + .3 * np.tanh((np.abs(track[over]) / PEAK - .7) / .3))
+    track = np.vstack([track, np.zeros((int(.15 * RATE), 2))])
     path = os.path.join(OUT, name + ".mp3")
     aud.Sound.buffer(track.astype(np.float32), RATE).write(path, RATE, aud.CHANNELS_STEREO, aud.FORMAT_S16, aud.CONTAINER_MP3, aud.CODEC_MP3, 128000)
-    print("SOUND", name, f"{n / RATE:.2f}s peak {peak} rms {np.sqrt((track ** 2).mean()):.3f}", os.path.getsize(path))
+    without_end(path)
+    print("SOUND", name, f"{n / RATE:.2f}s peak {np.abs(track).max():.2f}", os.path.getsize(path))
 
 
 s = silence(1.9)
@@ -127,18 +158,18 @@ for i, note in enumerate((50, 57, 62, 66, 69, 74)):
     put(s, pluck(note, 1.5, .55), .02 + i * .055, .8, (i - 2.5) * .22)
 put(s, bell(86, 1.4), .36, .16)
 put(s, bell(93, 1.1), .42, .07, .4)
-save("reveal", hall(s, .35, 1.3), .72)
+save("reveal", hall(s, .35, 1.3))
 
 s = silence(.75)
 put(s, pluck(69, .6, .5), .0, .7, -.2)
 put(s, pluck(74, .6, .5), .085, .8, .2)
-save("rise", hall(s, .22, .7), .5)
+save("rise", hall(s, .22, .7))
 
 s = silence(.95)
 t = np.arange(int(.09 * RATE)) / RATE
 put(s, np.sin(2 * np.pi * np.cumsum(500 + 900 * (t / .09) ** 2) / RATE) * np.sin(np.pi * t / .09), 0, .3)
 put(s, bell(74, .85, ((1, 1, 1), (2.76, .3, .5), (5.4, .1, .25))), .05, .5)
-save("vote", hall(s, .25, .8), .5)
+save("vote", hall(s, .25, .8))
 
 s = silence(4.2)
 for note, gain in ((43, .8), (50, .8), (55, .7), (59, .55), (62, .5)):            # IV: the horns call
@@ -152,7 +183,7 @@ for i in range(18):
     put(s, pluck(scale[i % 7] + 12 * (i // 7), 1.6, .6), .52 + i * .042, .5, -0.8 + i * .09)
 for i in range(10):
     put(s, bell(int(rng.choice([86, 90, 93, 98])), 1.2), 1.2 + i * .13, .09, float(rng.uniform(-.9, .9)))
-save("worthy", hall(s, .42, 2.2), .85)
+save("worthy", hall(s, .42, 2.2))
 
 
 # ── The Hall of Champions ──────────────────────────────────────────────────
@@ -178,7 +209,7 @@ for note, gain in ((50, .8), (57, .7), (62, .65), (69, .4)):
     put(s, horn(note, 1.5, .05, .9), HIT, gain, (note - 59) * .03)
 for i, note in enumerate((62, 69, 74)):
     put(s, pluck(note + 12, 1.3, .6), HIT + .02 + i * .06, .35, (i - 1) * .5)
-save("podium", hall(s, .38, 1.8), .6)
+save("podium", hall(s, .38, 1.8))
 
 CALL = 2.8                            # the longest wait of all, then the champion
 s = silence(CALL + 7.9)
@@ -204,16 +235,13 @@ for i in range(22):                    # the lyre sweeps up as the crown comes d
     put(s, pluck((62, 66, 69, 74, 76)[i % 5] + 12 * (i // 5) - 12 * (i // 15), 1.8, .6), GRAND + i * .045, .4, -.85 + i * .077)
 for i in range(16):
     put(s, bell(int(rng.choice([86, 90, 93, 98])), 1.5), GRAND + .35 + i * .17, .085, float(rng.uniform(-.9, .9)))
-save("victory", hall(s, .40, 2.4), .8)
+save("victory", hall(s, .40, 2.4))
 
 
 # ── The way to Olympus: menu, gate and altar ───────────────────────────────
-s = silence(1.7)
-for i, note in enumerate((50, 57, 62, 69)):
-    put(s, pluck(note, 1.4, .5), i * .07, .7, (i - 1.5) * .25)
-put(s, bell(81, 1.3), .24, .14)
-put(s, drum(1.0, 50), 0, .7)
-save("enter", hall(s, .35, 1.2), .5)
+s = silence(1.5)
+put(s, pluck(62, 1.4, .35), 0, .7)
+save("enter", hall(s, .3, 1.1))
 
 
 def breath(seconds, low, high, shape):
@@ -241,7 +269,7 @@ for i, note in enumerate((62, 66, 69, 74, 78, 81)):
     put(s, bell(note, 2.0), 1.0 + i * .11, .16, (i - 2.5) * .28)
 for note, gain in ((50, .4), (57, .35), (62, .3), (66, .22)):
     put(s, horn(note, 2.4, .7, .6), 1.1, gain, (note - 58) * .04)
-save("gate", hall(s, .5, 2.2), .62)
+save("gate", hall(s, .5, 2.2))
 
 s = silence(5.0)                      # the star gathers, then opens the way to the temple
 put(s, breath(1.25, lambda t: 200 + 900 * t ** 2, lambda t: 700 + 5200 * t ** 2, lambda t: t ** 2.2 * np.minimum(1, (1 - t) * 14)), 0, .32)
@@ -254,20 +282,20 @@ for note, gain in ((38, .7), (50, .65), (57, .55), (62, .5), (66, .42), (69, .34
     put(s, horn(note, 3.3, .22, .8), 1.22, gain, (note - 57) * .03)
 for i in range(20):
     put(s, bell((74, 78, 81, 86, 90, 93)[i % 6], 1.8), 1.3 + i * .085, .10 * (1 - i / 30), np.sin(i * 2.4) * .9)
-save("summon", hall(s, .48, 2.4), .68)
+save("summon", hall(s, .48, 2.4))
 
 
 # ── The Library of the Muses ───────────────────────────────────────────────
 s = silence(.8)
 put(s, breath(.42, lambda t: 900 + 1500 * t, lambda t: 3200 + 4200 * np.sin(np.pi * t), lambda t: np.sin(np.pi * t) ** 1.6 * (.6 + .4 * np.sin(2 * np.pi * 23 * t ** 1.4))), 0, .8, -.2)
 put(s, breath(.16, lambda t: 500 + 200 * t, lambda t: 2400 - 900 * t, lambda t: (1 - t) ** 2), .36, .5, .25)
-save("page", hall(s, .2, .6), .13)
+save("page", hall(s, .2, .6))
 
 s = silence(.9)
 put(s, breath(.07, lambda t: 1500 + 0 * t, lambda t: 6000 + 0 * t, lambda t: (1 - t) ** 2), 0, .25)
 put(s, pluck(74, .8, .55), .03, .6, -.1)
 put(s, bell(86, .7), .05, .16, .1)
-save("mark", hall(s, .28, .8), .26)
+save("mark", hall(s, .28, .8))
 
 s = silence(2.6)
 put(s, drum(.7, 62), .0, 1.1)
@@ -276,4 +304,34 @@ for i, note in enumerate((50, 57, 62, 66, 69, 74, 78)):
     put(s, pluck(note, 2.0, .5), .16 + i * .06, .6, (i - 3) * .2)
 for i, note in enumerate((81, 86, 90)):
     put(s, bell(note, 1.6), .55 + i * .09, .12, (i - 1) * .4)
-save("seal", hall(s, .4, 1.6), .42)
+save("seal", hall(s, .4, 1.6))
+
+
+# ── The lobby, and the way into the game ───────────────────────────────────
+s = silence(1.2)
+put(s, breath(.42, lambda t: 260 + 200 * t, lambda t: 1500 + 900 * np.sin(np.pi * t), lambda t: np.sin(np.pi * t ** .55) ** 1.5), 0, .16)
+put(s, pluck(57, 1.1, .35), .05, .8, -.1)
+put(s, pluck(62, 1.0, .4), .11, .35, .15)
+save("join", hall(s, .32, 1.0))
+
+s = silence(1.5)
+put(s, pluck(62, 1.2, .5), 0, .65, -.2)
+put(s, pluck(69, 1.3, .5), .10, .75, .2)
+put(s, bell(81, 1.1), .12, .13)
+save("ready", hall(s, .34, 1.1))
+
+s = silence(4.4)                      # the music sinks away underneath, so this may bloom slowly
+put(s, drum(1.4, 46), 0, 1.7)
+for note, gain in ((38, .5), (50, .5), (57, .45), (62, .36)):
+    put(s, horn(note, 2.0, .5, .7), .05, gain, (note - 52) * .03)
+for note, gain in ((43, .5), (55, .45), (59, .38), (62, .34), (67, .25)):      # up to the open chord of G ...
+    put(s, horn(note, 2.6, .55, .75), 1.35, gain, (note - 57) * .03)
+for i, note in enumerate((50, 57, 62, 66, 69, 74, 78, 81, 86)):                 # ... that leaves the question open
+    put(s, pluck(note, 1.8, .5), 1.2 + i * .085, .36, (i - 4) * .18)
+save("start", hall(s, .5, 2.2))
+
+s = silence(.85)
+put(s, drum(.6, 62), 0, 1.0)
+put(s, pluck(62, .7, .5), .01, .7)
+put(s, pluck(50, .7, .4), .01, .4)
+save("count", hall(s, .22, .7))

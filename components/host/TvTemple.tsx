@@ -114,14 +114,17 @@ const VOTE_NOTES = [0, 2, 4, 7, 9, 12];
 const place = ({ zoom, x, y }: Framing) => `scale(${zoom}) translate(calc(${800 - x} * var(--u)), calc(${450 - y} * var(--u)))`;
 
 /** Plays each effect at its moment, once, and never after a refresh in the middle of a phase. */
-function useStageSounds(phase: TemplePhase, startedAt: number | null, votes: number, overtaking: boolean, clipAudible: boolean) {
-  useEffect(prepareSounds, []);
+function useStageSounds(phase: TemplePhase, startedAt: number | null, countdown: number, votes: number, overtaking: boolean, clipAudible: boolean) {
+  useEffect(() => prepareSounds(), []);
   useEffect(() => setClipAudible(clipAudible), [clipAudible]);
   useEffect(() => {
     if (startedAt === null || serverNow() - startedAt > 1200) return;
+    if (phase === "opening") playSound("start");
     if (phase === "reveal") playSound("reveal");
     if (phase === "worthy") playSound("worthy");
   }, [phase, startedAt]);
+  // Three, two, one: the last beat has faded before the clip begins.
+  useEffect(() => { if (countdown > 0) playSound("count", [7, 4, 0][countdown - 1]); }, [countdown]);
   const counted = useRef<number | null>(null);
   useEffect(() => {
     if (phase === "reveal" && counted.current !== null && votes > counted.current) playSound("vote", VOTE_NOTES[Math.min(votes, VOTE_NOTES.length) - 1]);
@@ -156,7 +159,7 @@ export function TvTemple({ phase, startedAt, endsAt = null, secondsLeft, totalSe
   // Appears once the doorway's light has faded, and leaves before the numbers.
   const titled = phase === "opening" && !counting && secondsLeft <= OPENING.countdown + 3;
   const showsPicture = pictureOn && (revealing || worthy || (asking && mode !== "audio-only"));
-  useStageSounds(phase, startedAt, votes, overtaking, pictureOn);
+  useStageSounds(phase, startedAt, counting && secondsLeft <= 3 ? secondsLeft : 0, votes, overtaking, pictureOn);
   const flat = scene === "ready" ? undefined : place(FRAMINGS[revealing ? "reveal" : film ? "film" : "question"]);
 
   return (

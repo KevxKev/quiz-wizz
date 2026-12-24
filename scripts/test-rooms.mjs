@@ -1,8 +1,8 @@
-// Checks rooms on the LOCAL database: 24 players, joining at the same moment, removing, coming
+// Checks rooms on the LOCAL database: eight players, joining at the same moment, removing, coming
 // back, voting, privacy, late answers from the network, and the screens that belong to them.
 // Needs `npm run db:start` and `npm run dev` running first.
 //   npm run test:rooms                 everything except the marathon (about a minute)
-//   npm run test:rooms -- --marathon   24 players × 50 rounds, every score calculated twice (a minute)
+//   npm run test:rooms -- --marathon   8 players × 50 rounds, every score calculated twice (a minute)
 //   npm run test:rooms -- --marathon --lifelike   the same as people play it: answers and votes one
 //                                      after the other, for a true picture of the network use (5 minutes)
 // Another address: npm run test:rooms -- http://localhost:4101. Not at the same time as the other tests.
@@ -117,9 +117,9 @@ async function roomRules() {
 
   const crowd = await Promise.all(Array.from({ length: 40 }, (_, i) => enter(code, `Guest ${i + 1}`)));
   const inside = crowd.filter((p) => !p.error);
-  check("40 phones join at the same moment: exactly 24 get in, the others hear that it is full", inside.length === 24 && crowd.filter((p) => p.error === "room_full").length === 16 && (await db(`room_players?room_id=eq.${id}&is_host=eq.false`)).length === 24, `${inside.length} in`);
-  check("everyone got an identity of their own", new Set(inside.map((p) => p.secret)).size === 24 && new Set(inside.map((p) => p.player_id)).size === 24);
-  const direct = await fetch(`${API}/rest/v1/room_players`, { method: "POST", headers: { apikey: secretKey, "Content-Type": "application/json" }, body: JSON.stringify({ room_id: id, player_id: inside[0].player_id, nickname: "Number 25" }) });
+  check("40 phones join at the same moment: exactly 8 get in, the others hear that it is full", inside.length === 8 && crowd.filter((p) => p.error === "room_full").length === 32 && (await db(`room_players?room_id=eq.${id}&is_host=eq.false`)).length === 8, `${inside.length} in`);
+  check("everyone got an identity of their own", new Set(inside.map((p) => p.secret)).size === 8 && new Set(inside.map((p) => p.player_id)).size === 8);
+  const direct = await fetch(`${API}/rest/v1/room_players`, { method: "POST", headers: { apikey: secretKey, "Content-Type": "application/json" }, body: JSON.stringify({ room_id: id, player_id: inside[0].player_id, nickname: "Number 9" }) });
   check("the limit also holds for a row written straight into the table", !direct.ok);
   const [ann, ben, cid, dan, eve] = inside;
 
@@ -134,6 +134,19 @@ async function roomRules() {
   check("removing a player tells their phone and frees one place", (await picture(cid)).gone === "removed" && !(await enter(code, "Newcomer")).error && (await enter(code, "One more")).error === "room_full");
   const noRoom = await comeBack(code, cid.nickname, id, pass);
   check("a removed player cannot return while the room is full; the request stays open", noRoom.answered.error === "room_full" && noRoom.after.status === "pending");
+
+  // Two old players are let back in while ten new phones try for the same two places.
+  const race = await openRoom(pass), first = await Promise.all(Array.from({ length: 8 }, (_, i) => enter(race.code, `Early ${i + 1}`)));
+  const [gone1, gone2] = first, back = [];
+  for (const p of [gone1, gone2]) { await rpc("remove_player", { p_room_id: race.id, p_room_player_id: p.room_player_id }, pass); back.push((await rpc("request_return", { p_code: race.code, p_nickname: p.nickname })).data); }
+  const [returned, late] = await Promise.all([
+    Promise.all(back.map((q) => rpc("answer_return", { p_room_id: race.id, p_request_id: q.request_id, p_allow: true }, pass))),
+    Promise.all(Array.from({ length: 10 }, (_, i) => enter(race.code, `Late ${i + 1}`))),
+  ]);
+  const present = await db(`room_players?room_id=eq.${race.id}&is_host=eq.false&removed_at=is.null`), came = returned.filter((a) => !a.error).length + late.filter((p) => !p.error).length;
+  check("two returning and ten new players at the same moment: never more than eight", present.length === 8 && came === 2, `${present.length} in, ${came} let in`);
+  const again = await Promise.all(first.slice(2).map((p) => comeBack(race.code, p.nickname, race.id, pass)));
+  check("six lost phones come back at the same moment, each as itself, with nobody added", again.every((a, i) => a.after.session?.player_id === first[i + 2].player_id) && (await db(`room_players?room_id=eq.${race.id}&is_host=eq.false&removed_at=is.null`)).length === 8);
 
   console.log("\nWho may do what");
   const asked = (await rpc("request_return", { p_code: code, p_nickname: ann.nickname })).data;
@@ -463,28 +476,28 @@ const rpcAsTv = async (tv, name, body) => rpc(name, body, await tv.evaluate(() =
 async function fullHouse() {
   const tv = await openScreen({ width: 1280, height: 720 });
   const { code, id } = await createRoom(tv);
-  const crowd = await Promise.all(Array.from({ length: 23 }, (_, i) => enter(code, `Maximilian XX ${i + 10}`)));
+  const crowd = await Promise.all(Array.from({ length: 7 }, (_, i) => enter(code, `Maximilian XX ${i + 10}`)));
   const phone = await openScreen({ width: 360, height: 640 }, { phone: true }), late = await openScreen({ width: 360, height: 640 }, { phone: true });
   await join(phone, code, "Last one");
   await phone.waitForURL("**/answer");
-  check("the TV counts 24 / 24", await until(async () => /24\s*\/\s*24/.test(await tv.locator("body").innerText())), crowd.filter((p) => p.error).length);
-  await tv.screenshot({ path: `${SCREENSHOTS}/lobby-24.png` });
+  check("the TV counts 8 / 8", await until(async () => /\b8\s*\/\s*8\b/.test(await tv.locator("body").innerText())), crowd.filter((p) => p.error).length);
+  await tv.screenshot({ path: `${SCREENSHOTS}/lobby-8.png` });
   await join(late, code, "Too many");
-  check("player 25 reads that Olympus is full", await sees(late, /Olympus is full/));
+  check("player 9 reads that Olympus is full", await sees(late, /Olympus is full/));
   await late.screenshot({ path: `${SCREENSHOTS}/full-phone.png` });
   await phone.reload();
   check("a reload in a full room needs nobody's help", await sees(phone, /I.M READY/));
   await phone.goto(`${BASE_URL}/join?room=${code}`);
   await press(phone, /enter olympus/i);
   await phone.waitForURL("**/answer");
-  check("scanning the code again leads back in as the same player", await sees(phone, "Last one") && (await db(`room_players?room_id=eq.${id}&is_host=eq.false`)).length === 24);
+  check("scanning the code again leads back in as the same player", await sees(phone, "Last one") && (await db(`room_players?room_id=eq.${id}&is_host=eq.false`)).length === 8);
   await press(tv, "PLAYERS");
   const buttons = tv.getByRole("button", { name: /^Remove / });
-  check("all 24 can be removed from the list", (await buttons.count()) === 24 && await buttons.last().scrollIntoViewIfNeeded().then(() => true));
-  await tv.screenshot({ path: `${SCREENSHOTS}/players-24.png` });
+  check("all 8 can be removed from the list", (await buttons.count()) === 8 && await buttons.last().scrollIntoViewIfNeeded().then(() => true));
+  await tv.screenshot({ path: `${SCREENSHOTS}/players-8.png` });
   await press(tv, "CLOSE");
   await press(tv, "START GAME");
-  check("the game starts with 24", await until(async () => (await roomNow(id)).status !== "lobby", 6000));
+  check("the game starts with 8", await until(async () => (await roomNow(id)).status !== "lobby", 6000));
 }
 
 // ── 4. The marathon ─────────────────────────────────────────────────────────
@@ -492,7 +505,7 @@ const LIFELIKE = process.argv.includes("--lifelike");
 async function marathon() {
   const tv = await openScreen({ width: 1600, height: 900 }), small = { width: 390, height: 844 };
   const { code, id } = await createRoom(tv);
-  const people = await Promise.all(Array.from({ length: 22 }, (_, i) => enter(code, `Bot ${i + 1}`)));
+  const people = await Promise.all(Array.from({ length: 6 }, (_, i) => enter(code, `Bot ${i + 1}`)));
   const phones = [await openScreen(small, { phone: true }), await openScreen(small, { phone: true })];
   for (const [i, phone] of phones.entries()) { await join(phone, code, `Human ${i + 1}`); await phone.waitForURL("**/answer"); people.push(null); }
   // What the TV and one phone download from the database (uncompressed) and by live connection.
@@ -511,7 +524,7 @@ async function marathon() {
     if (!r) throw new Error(`round ${number} did not start`);
     const right = (await db(`round_secrets?round_id=eq.${r.current_round_id}`))[0].correct_answer, wrong = right === "A" ? "B" : "A";
     // The better the bot's number, the more often it is right; all at the same moment.
-    const sent = Promise.all(people.filter(Boolean).map(async (p, i) => { await sleep(LIFELIKE ? ((i * 7 + number * 5) % 22) * 130 : (i * 7 + number * 13) % 160); return rpc("submit_answer", { ...proof(p), p_round_id: r.current_round_id, p_answer: (i * 31 + number * 17) % 24 >= i * 0.7 ? right : wrong }); }));
+    const sent = Promise.all(people.filter(Boolean).map(async (p, i) => { await sleep(LIFELIKE ? ((i * 7 + number * 5) % 22) * 130 : (i * 7 + number * 13) % 160); return rpc("submit_answer", { ...proof(p), p_round_id: r.current_round_id, p_answer: (i * 31 + number * 17) % 24 >= i * 2.8 ? right : wrong }); }));
     await Promise.all(phones.map((phone, i) => phone.getByRole("button", { name: new RegExp(`^${(number + i) % 5 ? right : wrong}\\s`) }).click({ timeout: 8000 })));
     if ((await sent).some((a) => a.error)) check(`round ${number}: every answer accepted`, false, JSON.stringify((await sent).find((a) => a.error)));
     const since = Date.now();
@@ -519,38 +532,38 @@ async function marathon() {
     slowest = Math.max(slowest, Date.now() - since);
     const truth = await trueRanking(id);
     const pictures = await Promise.all([...readers, ...humans].map(async (read) => rankingIn((await read()).state)));
-    if (truth.answers !== number * 24 || !pictures.every((list) => same(list, truth.list))) { wrongRounds += 1; check(`round ${number}: TV and all 24 phones have the true scores`, false, `${truth.answers} answers; ${pictures.map((l) => l.findIndex((x, i) => x !== truth.list[i])).join()}; ${JSON.stringify(pictures[0].filter((x, i) => x !== truth.list[i]).slice(0, 3))} instead of ${JSON.stringify(truth.list.filter((x, i) => x !== pictures[0][i]).slice(0, 3))}`); }
+    if (truth.answers !== number * 8 || !pictures.every((list) => same(list, truth.list))) { wrongRounds += 1; check(`round ${number}: TV and all 8 phones have the true scores`, false, `${truth.answers} answers; ${pictures.map((l) => l.findIndex((x, i) => x !== truth.list[i])).join()}; ${JSON.stringify(pictures[0].filter((x, i) => x !== truth.list[i]).slice(0, 3))} instead of ${JSON.stringify(truth.list.filter((x, i) => x !== pictures[0][i]).slice(0, 3))}`); }
     if (number === 50) await until(async () => (await tv.locator("[aria-label=Standings]").innerText().catch(() => "")).length > 0, 4000);
     if (number % 10 === 0) console.log(`       round ${number}: ${truth.answers} answers, leader ${truth.list[0]}`);
     // The TV itself decides that the round is over; the marathon only shortens the reveal.
     await until(async () => (await roomNow(id)).status === "revealed", 3000);
-    // Six of them vote for hearing the whole song: not enough for it.
-    if (LIFELIKE) for (const p of people.slice(0, 6)) { await rpc("player_vote_worthy", { ...proof(p), p_worthy: true }); await sleep(180); }
+    // Three of them vote for hearing the whole song: not enough for it.
+    if (LIFELIKE) for (const p of people.slice(0, 3)) { await rpc("player_vote_worthy", { ...proof(p), p_worthy: true }); await sleep(180); }
     await advanceNaming(id, token);
     if ((await roomNow(id)).status === "worthy_playing") { worthies += 1; await advanceNaming(id, token); }
   }
   for (const [i, name] of ["TV", "one phone"].entries()) console.log(`       network, ${name}: ${traffic[i].requests} readings, ${(traffic[i].bytes / 1e6).toFixed(2)} MB; live messages ${(traffic[i].live / 1e6).toFixed(2)} MB`);
   const truth = await trueRanking(id);
-  check("50 rounds with 24 players: 1,200 answers stored", truth.answers === 1200, truth.answers);
-  check("after every single round, TV and all 24 phones had the true scores and ranking", wrongRounds === 0);
+  check("50 rounds with 8 players: 400 answers stored", truth.answers === 400, truth.answers);
+  check("after every single round, TV and all 8 phones had the true scores and ranking", wrongRounds === 0);
   check("rounds close at once when the last answer is in", slowest < 1500, `slowest ${slowest} ms`);
   check("the Worthy celebration came by itself after every seven rounds without", worthies === 6, worthies);
   const room = await until(async () => { const r = await roomNow(id); return r.status === "finished" && r; }, 5000);
   check("the stored champion is the true champion", room?.winner_name === truth.list[0].replace(/ \d+$/, ""), room?.winner_name);
   const shownOn = async (page) => (await page.locator("body").innerText()).replace(/,/g, "").replace(/\s+/g, " ");
   await tv.locator("[aria-label='Final ranking'][data-shown]").waitFor({ timeout: 45000 }).catch(() => {});
-  // First to third stand on the podium; the others follow on two pages that take turns.
+  // First to third stand on the podium; the others stand in the list beside it.
   const listed = new Map();
-  await until(async () => { for (const row of await tv.locator("[aria-label='Final ranking'] li, [aria-label=Podium] > *").allInnerTexts()) { const text = row.replace(/,/g, "").replace(/\s+/g, " ").trim(), at = text.match(/^(\d+) /)?.[1]; if (at) listed.set(Number(at), text); } return listed.size >= 21; }, 30000);
+  await until(async () => { for (const row of await tv.locator("[aria-label='Final ranking'] li, [aria-label=Podium] > *").allInnerTexts()) { const text = row.replace(/,/g, "").replace(/\s+/g, " ").trim(), at = text.match(/^(\d+) /)?.[1]; if (at) listed.set(Number(at), text); } return listed.size >= 5; }, 30000);
   const podium = (await tv.locator("[aria-label=Podium]").innerText()).replace(/,/g, "").replace(/\s+/g, " ");
-  check("the TV's final ranking lists all 24, in the true order with the true scores", truth.list.every((line, i) => (i < 3 ? podium.includes(line) : listed.get(i + 1) === `${i + 1} ${line}`)), `${listed.size} rows and the podium`);
+  check("the TV's final ranking lists all 8, in the true order with the true scores", truth.list.every((line, i) => (i < 3 ? podium.includes(line) : listed.get(i + 1) === `${i + 1} ${line}`)), `${listed.size} rows and the podium`);
   for (const [i, phone] of phones.entries()) {
     const place = truth.list.findIndex((line) => line.startsWith(`Human ${i + 1} `)), score = truth.list[place].split(" ").pop();
-    const good = await until(async () => { const text = await shownOn(phone); return text.includes(`${score} pts`) && (place === 0 ? /You are the champion/.test(text) : text.includes(`${place + 1} of 24`)); }, 8000);
+    const good = await until(async () => { const text = await shownOn(phone); return text.includes(`${score} pts`) && (place === 0 ? /You are the champion/.test(text) : text.includes(`${place + 1} of 8`)); }, 8000);
     check(`Human ${i + 1}'s phone shows their true place and score`, good, `${place + 1}, ${score}`);
   }
-  await tv.screenshot({ path: `${SCREENSHOTS}/hall-24.png` });
-  await phones[0].screenshot({ path: `${SCREENSHOTS}/hall-24-phone.png` });
+  await tv.screenshot({ path: `${SCREENSHOTS}/hall-8.png` });
+  await phones[0].screenshot({ path: `${SCREENSHOTS}/hall-8-phone.png` });
   check("no screen had an error", [tv, ...phones].every((p) => p.problems.length === 0), [tv, ...phones].flatMap((p) => p.problems)[0]);
 }
 /** Goes on like the TV does: with the champion's name as this ranking has it. */

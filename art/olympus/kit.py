@@ -148,6 +148,7 @@ stone = Builder()   # everything pale: baked
 gold = Builder()    # gilding: lit live by reflections and flames
 path = Builder()    # glowing processional line
 grapes = Builder()  # amethyst grapes
+vines = Builder()   # golden stems, leaves and tendrils: a softer gold of their own
 
 
 # ── Building blocks ────────────────────────────────────────────────────────
@@ -252,34 +253,66 @@ def inlay(rect, y=0.0):
 
 
 # ── The golden vine ────────────────────────────────────────────────────────
-LEAF_SHAPE = [(0, -.10), (.22, -.30), (.44, -.14), (.44, .04), (.62, .20), (.50, .32), (.50, .54), (.29, .56), (0, .90)]
-LEAF_SHAPE += [(-x, y) for x, y in LEAF_SHAPE[-2:0:-1]]
+# How far the edge of a grape leaf is from its stalk, every ten degrees from the tip round to the notch.
+LEAF_EDGE = (.92, .80, .68, .64, .70, .76, .70, .62, .56, .57, .60, .62, .59, .54, .50, .46, .38, .26, .10)
+VEINS = (0, 5, 11)                    # where on that edge the five lobes end
+
+
+def tint(b, faces, tone, shade):
+    """Per piece a tone, per corner a shade (0 in the folds, 1 on the edges), kept as UVs."""
+    uv = b.bm.loops.layers.uv.verify()
+    for f in faces:
+        f.smooth = True
+        for loop in f.loops:
+            loop[uv].uv = (tone, shade(loop.vert) if callable(shade) else shade)
 
 
 def leaf(at, tip, out, size):
-    """A grape leaf: five lobes, folded along its middle."""
+    """A grape leaf: five rounded lobes, veins that sink in and flesh that swells between them."""
     tip = Vector(tip).normalized()
     out = (Vector(out) - tip * tip.dot(Vector(out))).normalized()
     side = tip.cross(out)
-    at = Vector(at)
-    mid = gold.bm.verts.new(at + (tip * .22 + out * .14) * size)
-    rim = [gold.bm.verts.new(at + (side * x + tip * y - out * (.10 * abs(x) + .10 * max(0, y - .3))) * size) for x, y in LEAF_SHAPE]
-    for a, b in zip(rim, rim[1:] + rim[:1]):
-        f = gold.bm.faces.new((mid, a, b))
-        f.smooth = False
+    at = Vector(at) + tip * .12 * size
+    turn, curl, tone = random.uniform(0, 6.28), random.uniform(.7, 1.5), random.random()
+    shades = {}
+    mid = vines.bm.verts.new(at + out * .10 * size)
+    shades[mid] = .0
+    rows = []
+    for q in (.45, .8, 1):
+        row = []
+        for i in range(36):
+            k = min(i, 36 - i)
+            a = math.radians(i * 10)
+            r = LEAF_EDGE[k] * q * (1 if q < 1 or k in VEINS or k % 2 else .94)
+            near = min(abs(k - v) for v in VEINS)
+            swell = min(1, near / 2.2)
+            lift = .10 + .085 * swell * (1 - q * .75) * 1.6 - .30 * curl * (r ** 2) + .05 * math.sin(a * 2 + turn) * q
+            v = vines.bm.verts.new(at + (side * math.sin(a) * r + tip * math.cos(a) * r + out * lift) * size)
+            shades[v] = min(1, .25 + .45 * swell + .3 * q) if near else .12 + .3 * q
+            row.append(v)
+        rows.append(row)
+    new = vines.bm.faces.new
+    faces = [new((mid, rows[0][i], rows[0][(i + 1) % 36])) for i in range(36)]
+    for p, q in zip(rows, rows[1:]):
+        faces += [new((p[i], q[i], q[(i + 1) % 36], p[(i + 1) % 36])) for i in range(36)]
+    tint(vines, faces, tone, lambda v: shades[v])
 
 
-def bunch(at, size, n=34):
-    """Amethyst grapes hanging from `at`."""
+def bunch(at, size, n=38):
+    """Amethyst grapes hanging from `at`: round, of slightly different sizes and ripeness."""
     at = Vector(at)
-    gold.tube([at + Vector((0, 0, .12 * size)), at + Vector((.03, 0, -.05 * size)), at + Vector((0, 0, -.25 * size))], .03 * size, seg=5)
+    known = len(vines.bm.faces)
+    vines.tube([at + Vector((0, 0, .12 * size)), at + Vector((.03, 0, -.05 * size)), at + Vector((0, 0, -.25 * size))], .03 * size, seg=5)
+    vines.bm.faces.ensure_lookup_table()
+    tint(vines, vines.bm.faces[known:], .5, .6)
     for k in range(n):
         t = (k + .5) / n
-        r = size * (.42 * (1 - t) ** .75 + .04)
+        r = size * (.42 * (1 - t) ** .75 * min(1, .62 + t * 3) + .03)
         a = k * 2.39996
-        c = at + Vector((math.cos(a) * r, math.sin(a) * r * .75 - .1 * size, -size * (.16 + 1.15 * t)))
-        s = size * random.uniform(.125, .15)
-        grapes.lathe([(.001, -s), (s * .7, -s * .7), (s, 0), (s * .7, s * .7), (.001, s)], tuple(c), seg=9)
+        c = at + Vector((math.cos(a) * r, math.sin(a) * r * .75 - .1 * size, -size * (.16 + 1.13 * t)))
+        s = size * random.uniform(.118, .15)
+        ball = bmesh.ops.create_icosphere(grapes.bm, subdivisions=2, radius=s, matrix=Matrix.Translation(c) @ Matrix.Scale(1.12, 4, (0, 0, 1)))["verts"]
+        tint(grapes, {f for v in ball for f in v.link_faces}, random.random(), lambda v: .5 + .5 * (v.co.z - c.z) / (s * 1.12))
 
 
 def tendril(at, out, size):
@@ -289,14 +322,20 @@ def tendril(at, out, size):
         a = t * 11
         r = .16 * (1 - t * .75)
         pts.append(Vector(at) + Vector((out * (t * .55 + r * math.sin(a)), -.05, .1 + t * .4 + r * math.cos(a) - .12)) * size)
-    gold.tube(pts, lambda t: size * (.022 - .014 * t), seg=5)
+    known = len(vines.bm.faces)
+    vines.tube(pts, lambda t: size * (.022 - .014 * t), seg=5)
+    vines.bm.faces.ensure_lookup_table()
+    tint(vines, vines.bm.faces[known:], .7, .8)
 
 
 def vine(pts, thick, spacing, size, normal, bunches=(), ripe=1.25, hang=.12):
     """Stem through `pts` with leaves on alternating sides. `normal(p)` points off the wall.
     A bunch is `ripe` leaves big (it reaches 1.43 times that far down) and hangs `hang` off the stem."""
     pts = [Vector(p) for p in pts]
-    gold.tube(pts, lambda t: thick * (1.15 - .45 * t), seg=7)
+    known = len(vines.bm.faces)
+    vines.tube(pts, lambda t: thick * (1.15 - .45 * t), seg=7)
+    vines.bm.faces.ensure_lookup_table()
+    tint(vines, vines.bm.faces[known:], .3, .35)
     walked, k = spacing * .5, 0
     for a, b in zip(pts, pts[1:]):
         step = (b - a).length
@@ -379,11 +418,32 @@ def hoop(b, r, w, t, seg=144):
 
 # ── Nature ─────────────────────────────────────────────────────────────────
 def cypress(b, x, y, z, h):
-    prof = [(.1, 0), (.12, .06 * h)]
-    for i in range(1, 31):
-        t = i / 30
-        prof.append((max(.02, h * .125 * math.sin(math.pi * (t * .9 + .1)) ** .75 * (1 - .35 * t)), h * (.05 + .95 * t)))
-    b.lathe(prof, (x, y, z), seg=40, mat=2, jitter=.34)
+    """A slender tree, slightly crooked, whose foliage rises in long uneven flames."""
+    seg, rows = 44, 38
+    own = Vector((x * .37, y * .53, h))
+    lean = Vector((noise.noise(own), noise.noise(own + Vector((9, 0, 0))), 0)) * .045 * h
+    rings = []
+    for i in range(rows + 1):
+        t = i / rows
+        r = h * .128 * math.sin(math.pi * (t * .87 + .13) ** .9) ** .7 * (1 - .32 * t) + .004 * h
+        if i == 0:
+            r *= .45
+        ring = []
+        for k in range(seg):
+            a = 2 * math.pi * k / seg
+            way = Vector((math.cos(a), math.sin(a), 0))
+            # Tall folds that twist a little on their way up, then small tufts.
+            folds = 1 - abs(noise.noise(way * 2.6 + own + Vector((t * .8, 0, t * 2.4)))) * 2.2
+            tufts = noise.noise(way * 5.5 + own + Vector((0, 0, t * 11)))
+            q = r * (1 + .30 * folds - .12 + .26 * tufts)
+            ring.append(b.bm.verts.new(Vector((x, y, z)) + lean * t * t + way * q + Vector((0, 0, h * (t + .035 * folds * math.sin(math.pi * t))))))
+        rings.append(ring)
+    for lo, hi in zip(rings, rings[1:]):
+        for k in range(seg):
+            f = b.bm.faces.new((lo[k], lo[(k + 1) % seg], hi[(k + 1) % seg], hi[k]))
+            f.material_index, f.smooth = 2, True
+    for cap in (rings[0], rings[-1]):
+        b.bm.faces.new(cap).material_index = 2
 
 
 def rock(b, at, r, depth, seg=72, rings=16, ysquash=1.0, mat=1):
@@ -397,7 +457,13 @@ def rock(b, at, r, depth, seg=72, rings=16, ysquash=1.0, mat=1):
             p = Vector((math.cos(a), math.sin(a), -t * 2.2))
             n1 = noise.fractal(p * 1.7 + Vector(at) * .13, 1, 2.1, 5)
             n2 = abs(noise.noise(p * 4.2 + Vector(at)))
-            q = rr * (1 + (.34 * n1 - .14 * n2) * min(1, t * 6))
+            # Buttresses and clefts that run down, and ledges that run round.
+            cleft = 1 - min(1, abs(noise.noise(Vector((p.x * 2.6, p.y * 2.6, p.z * .55)) + Vector(at) * .21)) * 3.4)
+            ledge = noise.noise(Vector((p.x * .8, p.y * .8, t * 15 + at[0]))) * .055
+            # Broken blocks: each stands out by its own measure, with a crack around it.
+            far, seeds = noise.voronoi(Vector((p.x * 2.3, p.y * 2.3, t * 5.2)) + Vector(at) * .17)
+            block = (noise.cell(seeds[0] * 7.3) - .5) * .20 - .09 * max(0, 1 - (far[1] - far[0]) * 6)
+            q = rr * (1 + (.30 * n1 - .10 * n2 - .10 * cleft ** 2 + ledge + block) * min(1, t * 6))
             ring.append(b.bm.verts.new((at[0] + math.cos(a) * q, at[1] + math.sin(a) * q * ysquash, at[2] - t * depth * (1 + .25 * n1 * min(1, t * 4)))))
         if prev:
             for k in range(seg):

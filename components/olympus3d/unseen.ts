@@ -34,7 +34,7 @@ const ray = new THREE.Ray(), hit = new THREE.Vector3();
 /** Of 48 points, this many may be in sight: the corners of an island are air. */
 const AIR = 3;
 /** Can the camera see nothing of it? */
-function unseen(points: THREE.Vector3[], camera: THREE.Camera, walls: THREE.Box3[]) {
+function unseen(points: THREE.Vector3[], camera: THREE.Camera, walls: THREE.Box3[], air = AIR) {
   const sight = camera.userData.sight as THREE.Frustum | undefined;
   if (!sight) return false;
   let seen = 0;
@@ -42,7 +42,7 @@ function unseen(points: THREE.Vector3[], camera: THREE.Camera, walls: THREE.Box3
     if (!sight.containsPoint(point)) continue;
     const far = ray.origin.copy(camera.position).distanceTo(point);
     ray.direction.subVectors(point, camera.position).divideScalar(far);
-    if (!walls.some((box) => ray.intersectBox(box, hit) && hit.distanceTo(camera.position) < far) && (seen += 1) > AIR) return false;
+    if (!walls.some((box) => ray.intersectBox(box, hit) && hit.distanceTo(camera.position) < far) && (seen += 1) > air) return false;
   }
   return true;
 }
@@ -71,4 +71,16 @@ export function putAt(group: THREE.Object3D, { spot: { at, turn, scale }, eases 
   group.position.set(at[0] + eases[0] * left, at[1] + eases[1] * left, at[2] + eases[2] * left);
   group.rotation.y = turn;
   group.scale.setScalar(scale);
+}
+
+/** The great temple hides what is behind it, up to its cornice. */
+const TEMPLE = new THREE.Box3(new THREE.Vector3(-7.6, 8, -57), new THREE.Vector3(7.6, 23, -41));
+const figure = Array.from({ length: 12 }, () => new THREE.Vector3());
+/** Can the camera see nothing of somebody who stands at `feet`, `tall` and `wide` with both arms out? */
+export function hides(feet: THREE.Vector3, tall: number, wide: number, camera: THREE.Camera, doors: boolean) {
+  figure.forEach((point, i) => {
+    const angle = (i % 4) * Math.PI / 2;
+    point.set(feet.x + Math.sin(angle) * wide / 2, feet.y + (tall * Math.floor(i / 4)) / 2, feet.z + Math.cos(angle) * wide / 2);
+  });
+  return unseen(figure, camera, doors ? [...DOORS, TEMPLE] : [...MARBLE, TEMPLE], 0);
 }

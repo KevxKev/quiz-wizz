@@ -14,7 +14,7 @@ import { savedRoom } from "@/lib/host-room";
 import { enterOlympus, leaveOpening, useOpening } from "@/lib/opening";
 import { useInBrowser } from "@/lib/player-session";
 import { LyreMark } from "@/components/LyreMark";
-import { QualityPicker } from "./QualityPicker";
+import { HostSettings } from "./HostSettings";
 import css from "./TvMenu.module.css";
 import { TvWorld, TvWorldContext } from "./TvWorld";
 import { fetchMusic, primeMusic, useLobbyMusic } from "./useLobbyMusic";
@@ -168,7 +168,7 @@ function Destinations({ focus, leaving, onFocus, onLeave, replaced }: { focus: D
         ))}
       </nav>
       {scene === "ready" && !calm && <button type="button" ref={setSkip} className={css.skip}>SKIP INTRO</button>}
-      {scene !== "loading" && !waiting && <QualityPicker className={css.graphics} />}
+      {scene !== "loading" && !waiting && <HostSettings className={css.graphics} />}
     </main>
   );
 }

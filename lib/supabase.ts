@@ -53,7 +53,7 @@ function extractSupabaseErrorText(error: unknown, fallback: string) {
 // Error codes raised by the database functions (see supabase/migrations).
 const GAME_ERROR_MESSAGES: Record<string, string> = {
   room_not_found: "Room not found. Check the code on the TV.",
-  room_full: "Olympus is full: this room already has 24 players.",
+  room_full: "Olympus is full: this room already has 8 players.",
   too_many_codes: "Too many wrong codes from this network. Please wait ten minutes.",
   too_many_requests: "The host has already been asked. Please wait for an answer on the TV.",
   nickname_unknown: "Nobody with that name is in this room.",

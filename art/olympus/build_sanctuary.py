@@ -67,7 +67,9 @@ def terrace(k):
         stone.box(ca, cb, y0 - 3.05, y0 + 0.4, z1 - RISE - .1, z1 - 0.2, bevel=0.03)
         stone.box(ca - 0.08, cb + 0.08, y0 - 3.13, y0 + 0.4, z1 - 0.2, z1 + 0.03, bevel=0.04)
     stone.box(-STAIR_HALF, STAIR_HALF, y0, y1, z0, z1 - 0.26)
-    slabs(-half, half, y0 + 0.25, y1, z1, 1.75, 1.7)
+    # On the top terrace the paving lies clearly above the round floor: level with it, slabs in its
+    # shadow showed through as black holes.
+    slabs(-half, half, y0 + 0.25, y1, z1 + (0.03 if k == 3 else 0), 1.75, 1.7)
     # steps up to this terrace
     n = 9
     for i in range(n):
@@ -106,7 +108,7 @@ for sx in (-1, 1):
                 quad([(x0, yprev, zprev + e), (x1, yprev, zprev + e), (x1, yy - e, zprev + e), (x0, yy - e, zprev + e)])
                 quad([(x0, yy - e, zprev + e), (x1, yy - e, zprev + e), (x1, yy - e, zt + e), (x0, yy - e, zt + e)])
                 yprev, zprev = yy - e, zt
-        quad([(x0, yprev, zprev + .02), (x1, yprev, zprev + .02), (x1, TEMPLE_Y - 2.4, zprev + .02), (x0, TEMPLE_Y - 2.4, zprev + .02)])
+        quad([(x0, yprev, zprev + .055), (x1, yprev, zprev + .055), (x1, TEMPLE_Y - 2.4, zprev + .055), (x0, TEMPLE_Y - 2.4, zprev + .055)])
 
 # ── Pedestals and braziers ─────────────────────────────────────────────────
 BOWL_Z = 2.35
@@ -216,7 +218,7 @@ for sx in (-1, 1):
 stone.box(-DW - .95, DW + .95, WY - .35, WY + .5, TEMPLE_Z + DH, TEMPLE_Z + DH + .5, bevel=.06)
 gold.box(-DW - .14, DW + .14, WY - .4, WY - .33, TEMPLE_Z + DH + .1, TEMPLE_Z + DH + .22)
 stone.box(-7.6, 7.6, BACK - 3.4, BACK - 2.8, TEMPLE_Z, TEMPLE_Z + COL_H)   # back wall
-slabs(-TW + .3, TW - .3, TEMPLE_Y + .2, WY, TEMPLE_Z + .01, 1.8, 1.7, thick=.05)
+slabs(-TW + .3, TW - .3, TEMPLE_Y + .2, WY, TEMPLE_Z + .03, 1.8, 1.7, thick=.05)
 
 # ── Curved colonnade embracing the temple ──────────────────────────────────
 R, HC, RC = 24.0, 7.2, .5

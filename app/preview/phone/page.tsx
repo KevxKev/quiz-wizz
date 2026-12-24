@@ -62,7 +62,7 @@ function Screens() {
       case "already": return <PhoneReturn step="already" nickname={name} onContinue={() => go("lobby")} onOther={() => go("join")} />;
       case "waiting": return <PhoneReturn step="waiting" nickname={name} number={47} problem={params.has("problem") ? "Connection lost. Trying again…" : ""} onCancel={() => go("join")} />;
       case "removed": return <PhoneNotice title="You have left Olympus" message="The host removed you from this room. You can ask to come back with the same name." action={{ label: "JOIN AGAIN", href: "/preview/phone" }} />;
-      case "notice": return <PhoneLobby code="KEU8D" nickname={name} ready readyCount={4} players={24} totalRounds={rounds} onReady={() => {}} onSelectRounds={setRounds} onStart={() => {}} notice={params.has("good") ? "Connected again" : "Someone asks the host to play as you. Is it not you? Tell the host!"} good={params.has("good")} />;
+      case "notice": return <PhoneLobby code="KEU8D" nickname={name} ready readyCount={4} players={8} totalRounds={rounds} onReady={() => {}} onSelectRounds={setRounds} onStart={() => {}} notice={params.has("good") ? "Connected again" : "Someone asks the host to play as you. Is it not you? Tell the host!"} good={params.has("good")} />;
       case "loading": return <PhoneNotice title="One moment" message="Finding your place on Olympus" busy />;
       case "expired": return <PhoneNotice title="This room has closed" message="If the night goes on, the code of the new room is on the TV." action={{ label: "JOIN AGAIN", href: "/preview/phone" }} />;
       case "offline": return <PhoneNotice title="Olympus is out of reach" message="No connection to the game. Check your Wi-Fi and try again." action={{ label: "TRY AGAIN", onClick: () => go("loading") }} />;

@@ -105,12 +105,24 @@ const REFLECTIONS = /* glsl */ `
     outgoingLight += shine * grazing * (0.75 + 0.5 * veins);
   }`;
 
+/** Cracks and layers in the rock, and moonlight on whatever faces the sky. */
+const ROCK = /* glsl */ `
+  vec3 rn = normalize(vWorldN + 1e-5);
+  float crack = texture2D(uMarble, vec2(vWorld.x + vWorld.z, vWorld.y * 0.55) * 0.055 + 0.3).g;
+  float layer = texture2D(uMarble, vec2((vWorld.x - vWorld.z) * 0.012, vWorld.y * 0.085)).g;
+  diffuseColor.rgb *= mix(0.74, 1.14, smoothstep(0.66, 0.90, crack)) * mix(0.88, 1.1, smoothstep(0.74, 0.94, layer));
+  diffuseColor.rgb *= mix(vec3(1.12, 1.15, 1.25), vec3(1.5, 1.5, 1.44), smoothstep(0.05, 0.75, rn.y));`;
+/** Small upright sprays of needles, lighter at their tips. */
+const FOLIAGE = /* glsl */ `
+  float spray = texture2D(uMarble, vec2(vWorld.x + vWorld.z * 0.7, vWorld.y * 0.42) * 0.62).g * 0.6 + texture2D(uMarble, vec2(vWorld.z - vWorld.x * 0.7, vWorld.y * 0.35) * 1.15).g * 0.4;
+  diffuseColor.rgb *= mix(vec3(0.85, 0.88, 0.92), vec3(1.3, 1.32, 1.2), smoothstep(0.78, 0.96, spray));`;
+
 /** Adds marble veining to a baked material without needing a second set of UVs. */
 function bakedMaterial(source: string, light: THREE.Texture, marble: THREE.Texture, reflections: THREE.Texture, moves: boolean) {
   const kind = KINDS[source] ?? "marble";
   const floor = kind === "pale" || kind === "dark", polished = kind === "marble" || kind === "lapis" || floor;
   const material = new THREE.MeshStandardMaterial({
-    color: { marble: "#dfe0e8", rock: "#8d97c4", leaf: "#24413f", lapis: "#1b2150", wine: "#5a2478", pale: "#aab0cc", dark: "#39427a" }[kind],
+    color: { marble: "#dfe0e8", rock: "#9197b8", leaf: "#2b4a45", lapis: "#1b2150", wine: "#5a2478", pale: "#aab0cc", dark: "#39427a" }[kind],
     roughness: floor ? 0.24 : polished ? 0.42 : 0.95,
     lightMap: light,
     lightMapIntensity: Math.PI * LIGHT_RANGE * (kind === "leaf" ? 1.5 : 0.84),
@@ -130,7 +142,8 @@ function bakedMaterial(source: string, light: THREE.Texture, marble: THREE.Textu
         float ts = ${polished ? "0.11" : "0.09"};
         vec3 mt = texture2D(uMarble, vWorld.zy * ts).rgb * tw.x + texture2D(uMarble, vWorld.xz * ts).rgb * tw.y + texture2D(uMarble, vWorld.xy * ts).rgb * tw.z;
         veins = mt.g;
-        diffuseColor.rgb *= ${polished ? "pow(max(mt, 0.0), vec3(1.35))" : "0.35 + 0.8 * pow(max(mt, 0.0), vec3(4.0))"};`)
+        diffuseColor.rgb *= ${polished ? "pow(max(mt, 0.0), vec3(1.35))" : "0.35 + 0.8 * pow(max(mt, 0.0), vec3(4.0))"};
+        ${kind === "rock" ? ROCK : kind === "leaf" ? FOLIAGE : ""}`)
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor *= mix(1.35, 0.85, veins);");
     if (!floor) return;
     Object.assign(shader.uniforms, { uLibrary: { value: intoLibrary() }, uLamps: { value: MIRRORED.map((at) => new THREE.Vector3(...at)) }, uWindows: { value: [...LIBRARY.windows] } });

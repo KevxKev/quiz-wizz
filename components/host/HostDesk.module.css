@@ -14,7 +14,7 @@
 .desk[data-place="hall"] .open { bottom: calc(18 * var(--u)); }
 .desk .open:hover, .desk .open:focus-visible, .drawer button:hover { opacity: 1; color: var(--star); border-color: var(--star); }
 
-/* As wide as the left column of the temple, so the video stays free. 24 names fit. */
+/* As wide as the left column of the temple, so the video stays free. Eight names fit. */
 .drawer {
   position: absolute;
   inset: 0 auto 0 0;
@@ -38,8 +38,9 @@
 .drawer li button { padding: calc(3 * var(--u)) calc(9 * var(--u)); font-size: calc(13 * var(--u)); }
 .drawer li button:hover { color: #ffc4b8; border-color: #ff9d86; }
 
-.drawer .graphics { position: relative; margin-top: auto; text-align: left; }
-.drawer .graphics > div { right: auto; left: 0; }
+.drawer .graphics { position: relative; margin-top: auto; }
+.drawer .graphics > div { position: static; } /* both lists open over the whole width */
+.drawer .graphics > div > div { right: auto; left: 0; }
 
 .request { position: absolute; width: calc(300 * var(--u)); right: calc(24 * var(--u)); top: calc(24 * var(--u)); animation: appear 0.4s ease-out; }
 /* Over the lower half of the left stele: neither the question, the video nor an answer. */

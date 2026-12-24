@@ -90,10 +90,10 @@
 .song { display: grid; gap: calc(10 * var(--u)); padding: 0 6%; animation: rise 0.6s ease-out both; }
 .song strong { font-family: var(--display); font-size: calc(58 * var(--u)); font-weight: 700; line-height: 1.12; color: #ffeec2; text-shadow: 0 0 calc(30 * var(--u)) rgba(240, 180, 80, 0.55); }
 .song span { font-size: calc(28 * var(--u)); font-weight: 600; color: #dcd3f5; }
-.song em { font-style: normal; font-size: calc(18 * var(--u)); color: var(--mist); }
+.song em { font-style: normal; font-size: calc(20 * var(--u)); color: var(--mist); }
 
 /* ── Inscriptions ────────────────────────────────────────── */
-.corner { position: absolute; top: calc(16 * var(--u)); margin: 0; font-size: calc(17 * var(--u)); font-weight: 700; letter-spacing: 0.1em; color: var(--mist); text-shadow: 0 0 calc(10 * var(--u)) #060a24, 0 0 calc(4 * var(--u)) #060a24; white-space: nowrap; }
+.corner { position: absolute; top: calc(16 * var(--u)); margin: 0; font-size: calc(20 * var(--u)); font-weight: 700; letter-spacing: 0.1em; color: var(--mist); text-shadow: 0 0 calc(10 * var(--u)) #060a24, 0 0 calc(4 * var(--u)) #060a24; white-space: nowrap; }
 .corner strong { font-family: var(--display); font-size: calc(25 * var(--u)); color: #ffe3a3; letter-spacing: 0.06em; }
 .roundPlate { left: calc(40 * var(--u)); }
 .roomPlate { right: calc(40 * var(--u)); }
@@ -234,7 +234,7 @@
 .mode[data-shown] { opacity: 1; }
 .modeMark { height: calc(34 * var(--u)); color: #c9a4ff; }
 .mode strong { font-size: calc(21 * var(--u)); font-weight: 800; letter-spacing: 0.04em; color: #fff; white-space: nowrap; }
-.mode span { font-size: calc(17 * var(--u)); line-height: 1.25; color: var(--mist); }
+.mode span { font-size: calc(19 * var(--u)); line-height: 1.25; color: var(--mist); }
 
 /* ── Opening title ───────────────────────────────────────── */
 .title {

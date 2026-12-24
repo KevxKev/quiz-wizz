@@ -2,7 +2,7 @@
 
 import { useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import * as THREE from "three";
 import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 
@@ -26,6 +26,47 @@ const SIZE = 2.5;
 // Drawn after the warm glows (render order 3), replacing them. Alpha 0 marks these pixels for
 // KeepShadows, which keeps them black after the bloom.
 const SHADOW = new THREE.MeshBasicMaterial({ color: "#020308", fog: false, side: THREE.DoubleSide, transparent: true, opacity: 0, blending: THREE.NoBlending });
+/** A thin edge of moonlight, only where the body turns towards the moon behind Olympus. The rest
+    of the figure stays black. */
+function moonlit(shader: THREE.WebGLProgramParametersWithUniforms) {
+  shader.vertexShader = shader.vertexShader
+    .replace("#include <common>", "#include <common>\nvarying vec3 vTurned, vSight;")
+    .replace("#include <project_vertex>", "#include <project_vertex>\nvSight = -mvPosition.xyz;\n#ifdef USE_SKINNING\nvTurned = transformedNormal;\n#endif");
+  shader.fragmentShader = shader.fragmentShader
+    .replace("#include <common>", "#include <common>\nvarying vec3 vTurned, vSight;")
+    .replace("#include <opaque_fragment>", /* glsl */ `#include <opaque_fragment>
+      vec3 turned = normalize(vTurned + 1e-6), moon = normalize((viewMatrix * vec4(-0.62, 0.62, -0.30, 0.0)).xyz);
+      float edge = smoothstep(0.38, 0.86, 1.0 - abs(dot(turned, normalize(vSight)))) * smoothstep(-0.1, 0.6, dot(turned, moon));
+      gl_FragColor = vec4(mix(gl_FragColor.rgb, vec3(0.34, 0.46, 0.86), edge), edge * 0.85);`);
+}
+SHADOW.onBeforeCompile = moonlit;
+/** The models come without normals, which only this edge needs. */
+const turned = new WeakSet<THREE.BufferGeometry>();
+function withNormals(geometry: THREE.BufferGeometry) {
+  if (turned.has(geometry)) return;
+  turned.add(geometry);
+  if (!geometry.getAttribute("normal")) geometry.computeVertexNormals();
+  // Folds and curls would sparkle at this size: each point takes on the direction of its neighbours.
+  const normal = geometry.getAttribute("normal"), corners = geometry.index?.array;
+  if (!corners) return;
+  let from = Float32Array.from(normal.array);
+  for (let pass = 0; pass < 5; pass++) {
+    const to = from.slice();
+    for (let i = 0; i < corners.length; i += 3) {
+      const a = corners[i] * 3, b = corners[i + 1] * 3, c = corners[i + 2] * 3;
+      const x = from[a] + from[b] + from[c], y = from[a + 1] + from[b + 1] + from[c + 1], z = from[a + 2] + from[b + 2] + from[c + 2];
+      to[a] += x; to[a + 1] += y; to[a + 2] += z;
+      to[b] += x; to[b + 1] += y; to[b + 2] += z;
+      to[c] += x; to[c + 1] += y; to[c + 2] += z;
+    }
+    for (let i = 0; i < to.length; i += 3) {
+      const length = Math.sqrt(to[i] ** 2 + to[i + 1] ** 2 + to[i + 2] ** 2) || 1; // Math.hypot is many times slower
+      to[i] /= length; to[i + 1] /= length; to[i + 2] /= length;
+    }
+    from = to;
+  }
+  geometry.setAttribute("normal", new THREE.BufferAttribute(from, 3));
+}
 const AFTER_GLOWS = 4;
 
 /** How much of a dancer is there, 0–1. */
@@ -37,6 +78,7 @@ export function useComingShadow() {
   const material = useMemo(() => {
     const m = SHADOW.clone();
     m.onBeforeCompile = (shader) => {
+      moonlit(shader);
       shader.uniforms.uHere = presence;
       shader.vertexShader = shader.vertexShader
         .replace("#include <common>", "#include <common>\nvarying vec3 vBody;")
@@ -75,9 +117,11 @@ export function restWhileHidden(object: THREE.Object3D) {
 }
 const body = new THREE.Sphere();
 
+/** How a god on the move turns away from the camera and leans into the way, in radians. */
+export type Gait = { turn: number; lean: number };
 /** One dancer, feet at `at`, always turned to the camera so the dance reads. `aside` makes
     the god dance that far to the right. */
-export function ShadowGod({ god, at, aside = 0, scale = 1, calm, material = SHADOW }: { god: God; at: Vec3; aside?: number; scale?: number; calm: boolean; material?: THREE.Material }) {
+export function ShadowGod({ god, at, aside = 0, scale = 1, calm, material = SHADOW, gait }: { god: God; at: Vec3; aside?: number; scale?: number; calm: boolean; material?: THREE.Material; gait?: RefObject<Gait> }) {
   const { scene: model, animations } = useGLTF(modelOf(god), DRACO);
   const scene = useMemo(() => clone(model), [model]); // the same god may be in two places
   const root = useRef<THREE.Group>(null);
@@ -91,6 +135,7 @@ export function ShadowGod({ god, at, aside = 0, scale = 1, calm, material = SHAD
       if (part instanceof THREE.Bone) part.visible = false; // bones move the body, but there is nothing to draw on them
       if (!(part instanceof THREE.Mesh)) return;
       part.material = material;
+      withNormals(part.geometry);
       part.renderOrder = AFTER_GLOWS;
       part.frustumCulled = false; // the dance moves outside the resting outline
     });
@@ -119,11 +164,12 @@ export function ShadowGod({ god, at, aside = 0, scale = 1, calm, material = SHAD
       if (seen && s.frame % ((camera.userData.stride as number | undefined) ?? 1) === 0) { mixer.current?.update(s.time); s.time = 0; }
     }
     root.current.position.x = THREE.MathUtils.damp(root.current.position.x, at[0] + aside, 2.2, Math.min(dt, 0.1));
-    root.current.rotation.y = Math.atan2(camera.position.x - spot.current.x, camera.position.z - spot.current.z);
+    root.current.rotation.y = Math.atan2(camera.position.x - spot.current.x, camera.position.z - spot.current.z) + (gait?.current.turn ?? 0);
+    root.current.rotation.x = gait?.current.lean ?? 0;
   });
 
   return (
-    <group ref={root} position={at} scale={scale * SIZE}>
+    <group ref={root} position={at} rotation-order="YXZ" scale={scale * SIZE}>
       <primitive object={scene} />
     </group>
   );

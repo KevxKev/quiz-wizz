@@ -144,6 +144,34 @@ async function levels(browser) {
   check("AUTOMATIC forgets it again", (await page.evaluate(() => localStorage.getItem("olympus-quality"))) === null);
   await page.context().close();
 }
+/** The host's volume and mute buttons, for the music and for the effects. */
+async function volumes(browser) {
+  const page = await screen(browser);
+  await world(page, "ready");
+  await enterButton(page).click();
+  await page.keyboard.press("Shift");
+  await namesWithin(page, 8000);
+  const music = () => page.evaluate(() => window.__played.find((x) => x.src.includes("dionysos"))?.volume ?? null);
+  const becomes = async (good) => { for (const end = Date.now() + 6000; Date.now() < end; await sleep(100)) { const v = await music(); if (v !== null && good(v)) return true; } return false; };
+  const toggle = page.getByRole("button", { name: /^SOUND/ });
+  const loud = await becomes((v) => v > 0.1);
+  await toggle.click();
+  await page.getByRole("button", { name: "Mute music" }).click();
+  const muted = await becomes((v) => v === 0);
+  await page.getByRole("button", { name: "Mute music" }).click();
+  check("MUTE silences the menu music at once, and gives it back", loud && muted && await becomes((v) => v > 0.1));
+  await page.getByRole("slider", { name: "Effects volume" }).fill("40");
+  await page.getByRole("button", { name: "Mute music" }).click();
+  await page.reload();
+  await toggle.waitFor({ timeout: 20000 });
+  await namesWithin(page, 8000);
+  await toggle.click();
+  const saved = [await page.getByRole("slider", { name: "Effects volume" }).inputValue(), await page.getByRole("button", { name: "Mute music" }).getAttribute("aria-pressed")];
+  check("the volumes are kept on this computer", saved[0] === "40" && saved[1] === "true", saved.join(", "));
+  await page.getByRole("button", { name: "Mute effects" }).click();
+  check("the button says when everything is off", await page.getByRole("button", { name: "SOUND: OFF" }).isVisible());
+  await page.context().close();
+}
 async function without(browser) {
   const [off, phone, phoneHost] = await Promise.all([
     screen(browser, {}, "/?scene=off"),
@@ -170,6 +198,7 @@ try {
   const run = async (list) => { for (const part of await Promise.allSettled(list)) if (part.status === "rejected") check(part.reason.message.split("\n")[0], false); };
   await run([opening(browser), impatient(browser)]);
   await run([levels(browser), without(browser), noCard()]);
+  await run([volumes(browser)]);
 } finally { await browser.close(); }
 console.log(failures ? `\n${failures} CHECK(S) FAILED` : "\nALL CHECKS PASSED");
 process.exit(failures ? 1 : 0);

@@ -1,8 +1,9 @@
 "use client";
 
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useState } from "react";
 
 import { chooseQuality, useQuality, type QualityChoice } from "@/lib/quality";
+import { useCloses } from "@/lib/use-closes";
 
 import css from "./QualityPicker.module.css";
 import { StageContext } from "./WorldStage";
@@ -15,19 +16,11 @@ const CHOICES: { value: QualityChoice; name: string; about: string }[] = [
 ];
 
 /** A quiet corner for whoever runs the TV: how richly the world is drawn. */
-export function QualityPicker({ className = "" }: { className?: string }) {
+export function QualityPicker() {
   const { choice, level } = useQuality();
   const { scene } = useContext(StageContext);
   const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (event: PointerEvent) => { if (!box.current?.contains(event.target as Node)) setOpen(false); };
-    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") { setOpen(false); box.current?.querySelector("button")?.focus(); } };
-    window.addEventListener("pointerdown", away);
-    window.addEventListener("keydown", escape);
-    return () => { window.removeEventListener("pointerdown", away); window.removeEventListener("keydown", escape); };
-  }, [open]);
+  const box = useCloses(open, setOpen);
   const flat = scene === "flat";
   const now = flat ? "2D" : choice === "auto" ? "Automatic" : CHOICES.find((c) => c.value === choice)!.name;
 
@@ -38,7 +31,7 @@ export function QualityPicker({ className = "" }: { className?: string }) {
     if (flat && value !== "auto") window.location.reload();
   };
   return (
-    <div ref={box} className={`${css.picker} ${className}`} data-open={open ? "" : undefined}>
+    <div ref={box} className={css.picker} data-open={open ? "" : undefined}>
       {/* The arrow keys belong to this list while it is open, not to the menu behind it. */}
       {open && (
         <div className={css.list} role="radiogroup" aria-label="Graphics quality" onKeyDown={(event) => {

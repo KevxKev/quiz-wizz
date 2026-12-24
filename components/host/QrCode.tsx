@@ -5,7 +5,7 @@ import { encode } from "uqr";
     quiet border, so phones read it from across the room. */
 export function QrCode({ text, label }: { text: string; label: string }) {
   const { size, path } = useMemo(() => {
-    const { data, size } = encode(text, { ecc: "M", border: 3 });
+    const { data, size } = encode(text, { ecc: "M", border: 2 });
     // One bar per run of dark squares: no hairlines between them.
     const path = data.flatMap((row, y) => {
       const bars: string[] = [];

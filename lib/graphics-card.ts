@@ -11,6 +11,11 @@ const PATIENCE_MS = 4000;
 export type Card = { card: string } | null;
 
 let asked: Promise<Card> | null = null;
+let tell: (card: Card) => void = () => {};
+/** The browser's own answer, also when it came after our patience had ended. */
+const answer = new Promise<Card>((resolve) => { tell = resolve; });
+export const lateAnswer = () => answer;
+
 export function askGraphicsCard(): Promise<Card> {
   return asked ??= new Promise<Card>((resolve) => {
     if (typeof WebGL2RenderingContext === "undefined") { resolve(null); return; }
@@ -19,7 +24,7 @@ export function askGraphicsCard(): Promise<Card> {
     try {
       const url = URL.createObjectURL(new Blob([ASK], { type: "text/javascript" })), worker = new Worker(url);
       const timer = window.setTimeout(unknown, PATIENCE_MS);
-      const done = (card: Card) => { window.clearTimeout(timer); resolve(card); worker.terminate(); URL.revokeObjectURL(url); };
+      const done = (card: Card) => { window.clearTimeout(timer); resolve(card); tell(card); worker.terminate(); URL.revokeObjectURL(url); };
       // A worker without WebGL says nothing about the page itself.
       worker.onmessage = ({ data }: MessageEvent<Card>) => done(data ?? { card: "" });
       worker.onerror = () => done({ card: "" });

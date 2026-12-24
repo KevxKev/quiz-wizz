@@ -7,7 +7,7 @@ import { serverNow } from "@/lib/server-clock";
 import { usePassed } from "@/lib/use-passed";
 
 import { useFarewell } from "./farewell";
-import { playSound, prepareSounds, setClipAudible } from "./stage-sounds";
+import { LOBBY, playSound, prepareSounds, setClipAudible } from "./stage-sounds";
 import css from "./TvHall.module.css";
 import { Crown, Points } from "./TvReveal";
 import { TvWorldContext } from "./TvWorld";
@@ -46,7 +46,7 @@ const PLACES = [
 
 /** Drums as each block rises, and the fanfare; none of it after a refresh. */
 function useCeremonySounds(startedAt: number | null, players: number, calm: boolean) {
-  useEffect(() => { prepareSounds(); setClipAudible(false); }, []);
+  useEffect(() => { prepareSounds(); prepareSounds(LOBBY); setClipAudible(false); }, []);
   useEffect(() => {
     if (startedAt === null || players === 0) return;
     const { third, second, first } = ceremonyFor(players), passed = (serverNow() - startedAt) / 1000;

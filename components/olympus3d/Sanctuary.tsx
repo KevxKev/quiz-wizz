@@ -10,9 +10,9 @@ import { BILLBOARD_VERTEX, NOISE, PLAIN_VERTEX } from "./glsl";
 import { DOORWAY, REALM } from "./layout";
 import type { Show } from "./CameraRig";
 import { floatAway, Forecourt, Harbour, sideFor } from "./Realm";
-import { PartyGlow, ShadowGod, type God } from "./ShadowGods";
+import { PartyGlow, ShadowGod, type Gait, type God } from "./ShadowGods";
 import { useNightReflections, useStone } from "./stone";
-import { berth, comeOrGo, noStay, putAt } from "./unseen";
+import { berth, comeOrGo, hides, noStay, putAt } from "./unseen";
 
 const MODEL = MODELS.sanctuary;
 
@@ -87,6 +87,56 @@ function Doorway({ power }: { power: number }) {
       </mesh>
     </group>
   );
+}
+
+/** The curved colonnade that Poseidon dances on: two arms round the temple, open at the back. */
+const ROOF = { radius: 24, y: 17.45, middle: -48.8, front: -0.168, length: 33 };
+const onRoof = (out: THREE.Vector3, side: number, way: number) => {
+  const angle = ROOF.front + way / ROOF.radius;
+  return out.set((side ? 1 : -1) * Math.cos(angle) * ROOF.radius, ROOF.y, ROOF.middle - Math.sin(angle) * ROOF.radius);
+};
+const PACE = 7.5, HOP = 3.4, TALL = 6, WIDE = 5;
+/** Where he may come out on the other arm: far enough to be seen arriving while the camera
+    comes to rest, which takes it longer in the main menu; else further back. */
+const ENTRANCES = [[25, 29, ROOF.length], [15, 21, 27, ROOF.length]];
+const feet = new THREE.Vector3(), there = new THREE.Vector3();
+/** Poseidon stands on the left arm for the main menu and on the right one for the Summoning and the
+    lobby. When the camera sets off he dances away towards the back of the temple. The whole way
+    round would take him too long, so he crosses over while marble hides him, and comes dancing
+    round to his place as the camera arrives. */
+function Poseidon({ show, calm }: { show: Show; calm: boolean }) {
+  const group = useRef<THREE.Group>(null);
+  const gait = useRef<Gait>({ turn: 0, lean: 0 });
+  /** `way`: how far he is from his place on this arm; `speed` along it, backwards when he returns. */
+  const walk = useRef({ side: -1, way: 0, speed: 0, goal: 0, doubt: 0 });
+  useFrame(({ camera }, raw) => {
+    if (!group.current) return;
+    const w = walk.current, dt = Math.min(raw, 0.05), wish = sideFor(show), { damp, clamp } = THREE.MathUtils;
+    // Between two pages the wish can waver for a moment; he does not turn round for that.
+    w.doubt = wish === w.goal ? 0 : w.doubt + dt;
+    if (w.side < 0 || w.doubt > 0.2) w.goal = wish;
+    const { goal } = w;
+    if (w.side < 0 || calm || (w.side !== goal && w.way < 0.01 && !camera.userData.flying)) Object.assign(w, { side: goal, way: 0, speed: 0 });
+    if (w.side !== goal) {
+      // Only when neither the place he leaves nor the one where he appears can be seen.
+      const last = w.way >= ROOF.length - 0.5;
+      if (last || hides(onRoof(feet, w.side, w.way), TALL, WIDE, camera, goal === 1)) {
+        const entrance = ENTRANCES[goal].find((way) => hides(onRoof(there, goal, way), TALL, WIDE, camera, goal === 1)) ?? (last ? ROOF.length : 0);
+        if (entrance) Object.assign(w, { side: goal, way: entrance, speed: -PACE });
+      }
+    }
+    const left = w.side === goal ? -w.way : ROOF.length - w.way;
+    w.speed = damp(w.speed, clamp(left * 1.5, -PACE, PACE), 5, dt);
+    w.way = clamp(w.way + w.speed * dt, 0, ROOF.length);
+    onRoof(group.current.position, w.side, w.way);
+    // Light hops, one per few steps of the way, turned and leaning to where he goes.
+    const quick = Math.min(1, Math.abs(w.speed) / PACE);
+    group.current.position.y += Math.abs(Math.sin((w.way / HOP) * Math.PI)) * 0.8 * quick;
+    // Towards the back is to the right of the picture on the left arm, and to the left on the right one.
+    gait.current.turn = (w.speed / PACE) * (w.side ? -1 : 1) * 0.95;
+    gait.current.lean = quick * 0.12;
+  });
+  return <group ref={group}><ShadowGod god="poseidon" at={[0, 0, 0]} scale={1.3} calm={calm} gait={gait} /></group>;
 }
 
 const ISLETS = [berth(REALM.dancers.menu, [7, -9, 9]), berth(REALM.dancers.lobby, [7, -9, 9], [-7, -1.5, 3])];
@@ -169,7 +219,7 @@ export function Sanctuary({ show, power, calm, leaving = false }: { show: Show; 
       <Harbour show={show} calm={calm} />
       <Doorway power={power} />
       <ShadowGod god="zeus" at={[0, 9.9, -36.6]} aside={leaving ? 4.9 : 0} scale={1.2} calm={calm} />
-      <ShadowGod god="poseidon" at={[23.6, 17.45, -44.8]} scale={1.3} calm={calm} />
+      <Poseidon show={show} calm={calm} />
     </>
   );
 }

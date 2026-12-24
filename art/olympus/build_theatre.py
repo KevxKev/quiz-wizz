@@ -7,7 +7,7 @@ Run from the repo root (add --fast for a quick low-quality bake):
 --look only renders two pictures (the view from the entrance and the question view).
 
 Writes into public/olympus/:
-  theatre.glb         geometry (Draco), nodes: Stage, Cavea, TheatreGold, Grapes
+  theatre.glb         geometry (Draco), nodes: Stage, Cavea, TheatreGold, Vines, Grapes
   stage-light.webp    baked light for Stage (the facade and its wings)
   cavea-light.webp    baked light for Cavea (the seats and the orchestra)
 
@@ -28,7 +28,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit import (  # noqa: E402
     AMETHYST, ARGS, FAST, GOLD, LAPIS, LAPIS_I, LEAF, MARBLE, ROCK, WINE, WINE_I, Builder, area, bake,
     border, column, cypress, export, gold, grapes, inlay, material, meander, palmette, scene, stone, sun,
-    unwrap, vine,
+    star, unwrap, vine, vines,
 )
 
 random.seed(12)
@@ -137,6 +137,9 @@ for sx in (-1, 1):                   # suns at both ends of the frieze
     for r0, r1 in ((.42, .36), (.24, .02)):
         ring = gold.lathe([(r0, 0), (r0, .1), (r1, .16)], (0, 0, 0), seg=28)
         bmesh.ops.transform(gold.bm, matrix=Matrix.Translation((cx, .14, 16.1 + LIFT)) @ Matrix.Rotation(math.pi / 2, 4, "X"), verts=[v for r in ring for v in r])
+
+    for r, turned in ((.35, math.pi / 8), (.37, 0)):          # rays: eight long ones over eight short
+        star(gold, Matrix.Translation((cx, -.02, 16.1 + LIFT)) @ Matrix.Rotation(turned, 4, "Y"), r, points=8, inner=.5 if turned else .3, thick=.03)
 
 # Attic: the roof Dionysus dances on
 stone.box(-10.4, 10.4, .0, 2.8, 17.6 + LIFT, 19.0 + LIFT)
@@ -286,6 +289,7 @@ def face_inward(ob):
 
 face_inward(stage)
 goldo = gold.build("TheatreGold", [GOLD])
+vineo = vines.build("Vines", [GOLD])
 grapeo = grapes.build("Grapes", [AMETHYST])
 print("TRIS", {o.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in scene.objects})
 
@@ -310,7 +314,7 @@ area((0, -.6, 10.8 + LIFT / 2), (0, -22, 2), (16, 8), 900, (.62, .52, 1.0))     
 def look(folder):
     """Two quick pictures, to judge the model without the game."""
     gold_light = material("GoldLook", (.9, .62, .22), metallic=1.0, rough=.35)
-    goldo.data.materials[0] = gold_light
+    goldo.data.materials[0] = vineo.data.materials[0] = gold_light
     scene.cycles.samples = 48
     scene.cycles.use_denoising = True
     scene.render.resolution_x, scene.render.resolution_y = 1280, 720
@@ -339,4 +343,4 @@ bake(stage, 2048 if FAST else 4096, "stage-light.webp")
 bake(seats, 1024 if FAST else 2048, "cavea-light.webp")
 if "--save" in ARGS:
     bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(ARGS[ARGS.index("--save") + 1]))
-export("theatre.glb", (stage, seats, goldo, grapeo))
+export("theatre.glb", (stage, seats, goldo, vineo, grapeo))
