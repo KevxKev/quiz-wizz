@@ -1,5 +1,9 @@
 # Putting the new Olympus Night live
 
+> **Done on 24 December 2026.** Steps 1 to 14 are finished, with the library open. Left: the full test with
+> friends (step 15 onwards). The way back is Rollback B; the old version is the Vercel deployment
+> `dpl_DhRGj4Y8v96gW56YJ8G9jEBbv7J5` of branch `olympus-night`.
+
 A checklist from top to bottom. You need the Supabase dashboard, the Vercel dashboard, this project on
 your computer, and about an hour and a half when nobody is playing.
 

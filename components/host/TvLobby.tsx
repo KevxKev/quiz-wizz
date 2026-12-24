@@ -1,7 +1,7 @@
 "use client";
 
 import { LyreMark } from "@/components/LyreMark";
-import { useContext, useEffect, useRef, useState, type CSSProperties } from "react";
+import { Fragment, useContext, useEffect, useRef, useState, type CSSProperties } from "react";
 
 import type { FlameState } from "@/components/olympus3d/Flames";
 import { PLACES } from "@/components/olympus3d/layout";
@@ -120,7 +120,7 @@ export function TvLobby({ roomCode, joinUrl, qrText, players, totalRounds, creat
           <div className={css.how}>
             <strong>Scan to join</strong>
             <span>or type this address</span>
-            <em>{shortUrl}</em>
+            <em>{shortUrl.split(/(?=[./])/).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>)}</em>
           </div>
         </div>
         <div className={css.ways}>
