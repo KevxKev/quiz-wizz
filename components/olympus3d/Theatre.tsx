@@ -7,6 +7,7 @@ import * as THREE from "three";
 
 import { serverNow } from "@/lib/server-clock";
 
+import { DRACO, LIGHTS, MODELS } from "./assets";
 import { Flame } from "./Flames";
 import { NOISE, PLAIN_VERTEX } from "./glsl";
 import { THEATRE, type Vec3 } from "./layout";
@@ -14,11 +15,10 @@ import { calmMood, type MoodRef, type Scene } from "./mood";
 import { seeded } from "./paint";
 import { Revel, Verdict } from "./Revel";
 import { isShown, ShadowGod, useComingShadow, type God, type Presence } from "./ShadowGods";
-import { DRACO, useNightReflections, useStone } from "./stone";
+import { useNightReflections, useStone } from "./stone";
 import { Tablet } from "./Tablet";
 
-const MODEL = "/olympus/theatre.glb";
-const LIGHTS = ["/olympus/stage-light.webp", "/olympus/cavea-light.webp"];
+const MODEL = MODELS.theatre;
 
 /** What the great frame shows while no video covers it: the wine-dark sky, or, when a round
     is sound only, golden rings that answer an unheard beat. */
@@ -195,7 +195,7 @@ function Dancers({ gods, wanted, calm }: { gods: Dancer[]; wanted: boolean; calm
 export function Theatre({ listening, stage: scene, welcome, revelSince, party, calm, tablet }: { listening: boolean; stage: Scene; welcome: boolean; revelSince: number | null; party: boolean; calm: boolean; tablet: RefObject<HTMLElement | null> }) {
   const { nodes } = useGLTF(MODEL, DRACO) as unknown as { nodes: Record<string, THREE.Mesh> };
   const reflections = useNightReflections();
-  const dress = useStone(LIGHTS, reflections);
+  const dress = useStone(LIGHTS.theatre, reflections);
   const { stage, cavea } = useMemo(() => ({ stage: dress(nodes.Stage, 0), cavea: dress(nodes.Cavea, 1) }), [dress, nodes]);
   const mood = useRef(calmMood());
   const gold = useGold(reflections, mood);

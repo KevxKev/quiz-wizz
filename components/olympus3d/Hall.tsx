@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { serverNow } from "@/lib/server-clock";
 import { usePassed } from "@/lib/use-passed";
 
+import { DRACO, LIGHTS, MODELS } from "./assets";
 import { Flame } from "./Flames";
 import { NOISE, PLAIN_VERTEX, SAFE } from "./glsl";
 import { ceremonyFor, HALL, hallRanking, type Place3, type Vec3 } from "./layout";
@@ -16,11 +17,10 @@ import { seeded } from "./paint";
 import { Awake } from "./Revel";
 import { useLaurelGeometry } from "./Sanctuary";
 import { isShown, PartyGlow, ShadowGod, type God } from "./ShadowGods";
-import { DRACO, useNightReflections, useStone } from "./stone";
+import { useNightReflections, useStone } from "./stone";
 import { useGold } from "./Theatre";
 
-const MODEL = "/olympus/hall.glb";
-const LIGHTS = ["light", "first", "second", "third", "stele"].map((name) => `/olympus/hall-${name}.webp`);
+const MODEL = MODELS.hall;
 const PLACES: Place3[] = ["First", "Second", "Third"];
 const SETTLED = 999;
 
@@ -217,7 +217,7 @@ const GUESTS: { god: God; at: Vec3; scale: number }[] = [
 export function Hall({ since, players, encores, calm }: { since: number | null; players: number; encores: number; calm: boolean }) {
   const { nodes } = useGLTF(MODEL, DRACO) as unknown as { nodes: Record<string, THREE.Mesh> };
   const reflections = useNightReflections();
-  const dress = useStone(LIGHTS, reflections);
+  const dress = useStone(LIGHTS.hall, reflections);
   const plan = ceremonyFor(players);
   const passed = usePassed(calm ? null : since, plan.marks);
   const done = calm ? plan.marks.length : passed;

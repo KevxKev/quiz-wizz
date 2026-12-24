@@ -6,6 +6,7 @@ import type { ReturnRequest } from "@/lib/game-state";
 import type { RoomPlayer } from "@/types/game";
 
 import css from "./HostDesk.module.css";
+import { QualityPicker } from "./QualityPicker";
 import { Frame } from "./TvWorld";
 import ui from "./TvWorld.module.css";
 
@@ -100,6 +101,7 @@ export function HostDesk({ place, players, requests, roomCode, offline, message,
               </li>
             ))}
           </ul>
+          <QualityPicker className={css.graphics} />
         </aside>
       )}
 

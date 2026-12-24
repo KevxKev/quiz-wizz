@@ -121,11 +121,16 @@ let strangerId = null;
 try {
   console.log("\nThe main menu leads to the altar");
   await tv.page.goto(BASE_URL);
+  const enter = tv.page.getByRole("button", { name: "ENTER OLYMPUS" });
+  check("Olympus waits behind ENTER OLYMPUS", await enter.waitFor({ timeout: 10000 }).then(() => true, () => false));
+  await until("menu picture", () => tv.page.evaluate(() => /ready|flat/.test(document.querySelector("[data-scene]")?.dataset.scene)), 40000);
+  await enter.click();
+  await tv.page.keyboard.press("Shift"); // no patience for the flight
   const menu = tv.page.getByRole("navigation", { name: "Main menu" });
+  await menu.getByRole("link").first().waitFor({ timeout: 10000 });
   const wanted = { "JOIN A GAME": "/join", "HOST A GAME": "/host", "ADD ENTRY": "/submit" };
   const links = await menu.getByRole("link").evaluateAll((all) => all.map((a) => [a.querySelector("strong").textContent, a.getAttribute("href")]));
   check("the menu links to hosting, joining and adding songs", JSON.stringify(Object.fromEntries(links)) === JSON.stringify(wanted));
-  await until("menu picture", () => tv.page.evaluate(() => /ready|flat/.test(document.querySelector("[data-scene]")?.dataset.scene)), 40000);
   await until("menu music", async () => !(await music())?.silent, 6000).catch(() => null);
   check("music plays in the main menu", (await music())?.silent === false);
   await tv.page.screenshot({ path: `${SCREENSHOTS}/0-menu.png` });

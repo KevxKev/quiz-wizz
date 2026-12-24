@@ -11,6 +11,7 @@
     "db:stop": "supabase stop",
     "db:reset": "node scripts/dev-db.mjs reset",
     "test:game": "node scripts/test-game.mjs",
+    "test:graphics": "node scripts/test-graphics.mjs",
     "test:rooms": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-rooms.mjs",
     "test:songs": "node scripts/test-songs.mjs"
   },

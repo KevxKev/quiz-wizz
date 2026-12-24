@@ -1,0 +1,20 @@
+/* Discreet: small, dim, in a corner. Sizes in --u, see TvWorld.module.css. */
+.picker { position: absolute; z-index: 6; text-align: right; }
+.picker .toggle {
+  padding: calc(8 * var(--u)) calc(14 * var(--u));
+  border: 1px solid rgba(185, 196, 234, 0.28);
+  background: rgba(9, 13, 40, 0.5);
+  color: var(--mist);
+  font-size: calc(13.5 * var(--u));
+  letter-spacing: 0.1em;
+  opacity: 0.72;
+  transition: opacity 0.25s;
+}
+.picker .toggle:hover, .picker .toggle:focus-visible, .picker[data-open] .toggle { opacity: 1; }
+.list { position: absolute; right: 0; bottom: calc(100% + 8 * var(--u)); width: calc(270 * var(--u)); padding: calc(8 * var(--u)); background: rgba(9, 13, 40, 0.95); border: 1px solid var(--gold-soft); }
+.list button { display: block; width: 100%; padding: calc(9 * var(--u)) calc(14 * var(--u)); border: 0; border-left: calc(3 * var(--u)) solid transparent; background: none; color: var(--star); text-align: left; }
+.list button:hover, .list button:focus-visible { background: rgba(185, 196, 234, 0.12); }
+.list button[aria-checked="true"] { border-left-color: var(--gold); }
+.list strong { display: block; font-size: calc(17 * var(--u)); }
+.list span { font-size: calc(14 * var(--u)); font-weight: 500; color: var(--mist); }
+@media (max-width: 820px), (max-height: 520px) and (pointer: coarse) { .picker { display: none; } }

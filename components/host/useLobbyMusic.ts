@@ -19,18 +19,34 @@ let shared: HTMLAudioElement | null = null;
 let listeners = 0;
 let leaving: number | undefined;
 
+/** It waits, silently, for the opening flight to begin with its first bar. */
+let primed = false;
+
+function make(anywhere: boolean) {
+  const audio = shared = new Audio("/dionysos-after-dark.mp3");
+  audio.loop = true;
+  audio.volume = 0;
+  if (anywhere) audio.addEventListener("loadedmetadata", () => {
+    if (Number.isFinite(audio.duration)) audio.currentTime = Math.random() * audio.duration;
+  }, { once: true });
+  return audio;
+}
+/** Has the song at hand before it is wanted. */
+export function fetchMusic() {
+  if (!shared) make(false).preload = "auto";
+}
+/** Call it in the click that opens Olympus: browsers allow sound only from there. */
+export function primeMusic() {
+  if (listeners > 0) return;
+  primed = true;
+  void (shared ?? make(false)).play().catch(() => {});
+}
 function borrow() {
   window.clearInterval(leaving);
   listeners += 1;
-  if (!shared) {
-    const audio = shared = new Audio("/dionysos-after-dark.mp3");
-    audio.loop = true;
-    audio.volume = 0;
-    audio.addEventListener("loadedmetadata", () => {
-      if (Number.isFinite(audio.duration)) audio.currentTime = Math.random() * audio.duration;
-    }, { once: true });
-  }
-  return shared;
+  const audio = shared ?? make(true);
+  if (primed) { primed = false; audio.currentTime = 0; }
+  return audio;
 }
 function giveBack(audio: HTMLAudioElement) {
   listeners -= 1;

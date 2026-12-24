@@ -3,6 +3,8 @@ import { Cinzel, Plus_Jakarta_Sans } from "next/font/google";
 
 import { WorldStage } from "@/components/host/WorldStage";
 
+import { MARK_ENTERED } from "@/lib/opening-mark";
+
 import "./globals.css";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -26,8 +28,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${plusJakartaSans.variable} ${cinzel.variable}`}>
+    <html lang="en" className={`${plusJakartaSans.variable} ${cinzel.variable}`} suppressHydrationWarning>
       <body>
+        <script dangerouslySetInnerHTML={{ __html: MARK_ENTERED }} />
         <WorldStage>{children}</WorldStage>
       </body>
     </html>

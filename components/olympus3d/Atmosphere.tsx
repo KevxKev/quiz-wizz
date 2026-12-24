@@ -44,7 +44,7 @@ function realmPuffs(rand: () => number) {
 }
 
 /** The sea of clouds the sanctuary floats on, plus wisps that cross the lower terraces. */
-export function Clouds({ realm = false }: { realm?: boolean }) {
+export function Clouds({ realm = false, share = 1 }: { realm?: boolean; share?: number }) {
   const gl = useThree((s) => s.gl);
   const target = useMemo(() => {
     const known = painted.get(gl) ?? paintTexture(gl, 1024, 1024, PUFFS);
@@ -74,6 +74,8 @@ export function Clouds({ realm = false }: { realm?: boolean }) {
       puffs.push({ at: [Math.sin(a) * r, -10 + rand() * 12, -45 + Math.cos(a) * r], size: 60 + rand() * 60, alpha: 0.75 });
     }
     }
+    // Fewer of them are a little denser, so the sea has no holes.
+    if (share < 1) puffs.splice(0, puffs.length, ...puffs.filter((_, i) => (i * 0.618034) % 1 < share).map((p) => ({ ...p, size: p.size * 1.12, alpha: Math.min(0.9, p.alpha / Math.sqrt(share)) })));
     puffs.sort((a, b) => a.at[2] - b.at[2]);
     const g = new THREE.InstancedBufferGeometry();
     const quad = new THREE.PlaneGeometry(1, 1);
@@ -84,7 +86,7 @@ export function Clouds({ realm = false }: { realm?: boolean }) {
     g.setAttribute("look", new THREE.InstancedBufferAttribute(new Float32Array(puffs.flatMap((p, i) => [p.size, p.alpha, i % 4, rand() * 6.28])), 4));
     g.instanceCount = puffs.length;
     return g;
-  }, [realm]);
+  }, [realm, share]);
 
   const uniforms = useMemo(() => ({ uTime: { value: 0 }, uMap: { value: target.texture } }), [target]);
   useFrame(({ clock }) => {
@@ -127,14 +129,14 @@ export function Clouds({ realm = false }: { realm?: boolean }) {
 }
 
 /** Motes of divine light rising through the sanctuary. */
-export function Motes() {
+export function Motes({ share = 1 }: { share?: number }) {
   const material = useRef<THREE.ShaderMaterial>(null);
   const dpr = useThree((s) => s.viewport.dpr);
   const height = useThree((s) => s.size.height);
   const geometry = useMemo(() => {
     const rand = seeded(5);
     const pos: number[] = [], seed: number[] = [];
-    for (let i = 0; i < 260; i += 1) {
+    for (let i = 0; i < 260 * share; i += 1) {
       pos.push((rand() - 0.5) * 44, rand() * 22, 14 - rand() * 60);
       seed.push(rand(), rand());
     }
@@ -142,7 +144,7 @@ export function Motes() {
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute("seed", new THREE.Float32BufferAttribute(seed, 2));
     return g;
-  }, []);
+  }, [share]);
   const uniforms = useMemo(() => ({ uTime: { value: 0 }, uScale: { value: 1 } }), []);
   useFrame(({ clock }) => {
     if (!material.current) return;

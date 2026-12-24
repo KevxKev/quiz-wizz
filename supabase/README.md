@@ -21,6 +21,8 @@ Playing needs no login: open http://localhost:4100/host for the TV. Only the son
 | `npm run test:game` | Plays a full game with one TV and three phones (needs steps 1–3). Add `-- --show` to watch |
 | `npm run test:rooms` | 24 players, removing and returning, votes, privacy, late network answers, new rooms (about a minute) |
 | `npm run test:rooms -- --marathon` | 24 players × 50 rounds; every score is calculated a second time and compared on the TV and all phones |
+| `npm run test:rooms -- --marathon --lifelike` | The same with answers and votes spread over time, for a true picture of the network use (5 minutes) |
+| `npm run test:graphics` | ENTER OLYMPUS, the graphics levels, 4K, the 2D version, and that phones download no 3D (about a minute, needs a graphics card) |
 | `npm run test:songs` | The Library and the Scriptorium |
 
 Run these tests one after the other: they share the same songs.
@@ -51,10 +53,12 @@ The current live site keeps working after both.
 The rest belongs to the moment the new version goes live. Choose a time when nobody is playing.
 
 3. Just before: `migrations/20261223200000_opening_cinematic.sql`, then
-   `migrations/20261224120000_reliable_rooms.sql`. The first makes the introduction of the first
+   `migrations/20261224120000_reliable_rooms.sql`, then
+   `migrations/20261224180000_lighter_readings.sql`. The first makes the introduction of the first
    round 12 seconds long instead of 1. The second adds the limit of 24 players, removing and
-   returning, closed rooms, and one numbered picture of the game for each screen. The old version
-   keeps working after both, only with the longer introduction.
+   returning, closed rooms, and one numbered picture of the game for each screen. The
+   third lets screens skip finished rounds they already have; **without it the new version cannot
+   read a room**. The old version keeps working after all three, only with the longer introduction.
 4. Put the new version live and play one short round.
 5. Then `migrations/20261224130000_private_rooms.sql`. It closes the tables to the public, so
    room codes can no longer be listed. **The old version stops working at this point**; going

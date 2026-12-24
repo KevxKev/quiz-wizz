@@ -5,13 +5,13 @@ import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef, type RefObject } from "react";
 import * as THREE from "three";
 
+import { DRACO, LIGHTS, MODELS } from "./assets";
 import { PLAIN_VERTEX, SAFE } from "./glsl";
 import { TABLET, THEATRE } from "./layout";
 import { isShown } from "./ShadowGods";
-import { DRACO, useStone } from "./stone";
+import { useStone } from "./stone";
 
-const MODEL = "/olympus/tablet.glb";
-const LIGHTS = ["/olympus/tablet-light.webp"];
+const MODEL = MODELS.tablet;
 
 function pinText(text: HTMLElement, dx: number, dy: number, scale: number, visible: boolean) {
   text.style.transform = `translate(calc(${dx.toFixed(2)} * var(--u)), calc(${dy.toFixed(2)} * var(--u))) scale(${scale.toFixed(5)})`;
@@ -22,7 +22,7 @@ function pinText(text: HTMLElement, dx: number, dy: number, scale: number, visib
     frame, and carries the page's text (`page`) with it wherever it goes. */
 export function Tablet({ shown, calm, page, gold, reflections }: { shown: boolean; calm: boolean; page: RefObject<HTMLElement | null>; gold: THREE.Material; reflections: THREE.Texture }) {
   const { nodes } = useGLTF(MODEL, DRACO) as unknown as { nodes: Record<string, THREE.Mesh> };
-  const dress = useStone(LIGHTS, reflections);
+  const dress = useStone(LIGHTS.tablet, reflections);
   const slab = useMemo(() => {
     const copy = dress(nodes.Tablet, 0, true);
     // It waits outside the picture; without this it would only be prepared when it comes.

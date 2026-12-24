@@ -35,6 +35,10 @@ export type TvWorldProps = {
   dim?: boolean;
   /** Nothing of the world is visible: stop drawing it. */
   paused?: boolean;
+  /** The world gets ready but waits at its first view. */
+  hold?: boolean;
+  /** Lies over the world, behind everything else. */
+  cover?: ReactNode;
   /** Not certain that this screen stays: use the world if it is running, but do not start it. */
   wait?: boolean;
   /** Phones get the flat backdrop here. */
@@ -45,7 +49,7 @@ export type TvWorldProps = {
 const NO_FLAMES: FlameState[] = [];
 
 /** Hangs the world of <WorldStage> into this screen. */
-function Slot(props: Pick<TvWorldProps, "show" | "wait"> & Required<Pick<TvWorldProps, "flames" | "power" | "encores" | "listening" | "stage" | "paused">>) {
+function Slot(props: Pick<TvWorldProps, "show" | "wait"> & Required<Pick<TvWorldProps, "flames" | "power" | "encores" | "listening" | "stage" | "paused" | "hold">>) {
   const { hang, ask } = useContext(StageContext);
   const slot = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => (slot.current ? hang(slot.current) : undefined), [hang]);
@@ -57,22 +61,23 @@ function Slot(props: Pick<TvWorldProps, "show" | "wait"> & Required<Pick<TvWorld
 }
 
 /** The backdrop of the whole game on the TV: one 3D world, or a flat sky without 3D. */
-export function TvWorld({ show, flames = NO_FLAMES, power = 0, encores = 0, listening = false, stage = QUIET, dim = false, paused = false, wait, lightOnPhones = false, children }: TvWorldProps) {
+export function TvWorld({ show, flames = NO_FLAMES, power = 0, encores = 0, listening = false, stage = QUIET, dim = false, paused = false, hold = false, cover, wait, lightOnPhones = false, children }: TvWorldProps) {
   const world = useContext(StageContext);
   const small = useSmallScreen() && lightOnPhones;
   const scene = small ? "flat" : world.scene, { calm, refs } = world;
   const context = useMemo(() => ({ scene, calm, plates: refs?.plates ?? null, signs: refs?.signs ?? null, board: refs?.board, tablet: refs?.tablet }), [scene, calm, refs]);
 
   return (
-    <div className={css.world} data-scene={scene} data-dim={dim ? "" : undefined}>
+    <div className={css.world} data-scene={scene} data-dim={dim ? "" : undefined} data-covered={cover ? "" : undefined}>
       {scene === "flat" ? (
         <div className={css.flat} aria-hidden>
           <StarField />
           <Columns />
         </div>
       ) : (
-        <Slot show={show} flames={flames} power={power} encores={encores} listening={listening} stage={stage} paused={paused} wait={wait} />
+        <Slot show={show} flames={flames} power={power} encores={encores} listening={listening} stage={stage} paused={paused} hold={hold} wait={wait} />
       )}
+      {cover}
       <div className={css.dusk} aria-hidden />
       <TvWorldContext value={context}>{children}</TvWorldContext>
     </div>

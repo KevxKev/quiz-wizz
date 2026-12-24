@@ -1,7 +1,12 @@
 import * as THREE from "three";
 
+const works = new WeakMap<THREE.WebGLRenderer, Set<Promise<void>>>();
+/** Resolves when everything that was to be painted is dry. */
+export const paintingsDone = (gl: THREE.WebGLRenderer) => Promise.all(works.get(gl) ?? []);
+
 /** Runs a fragment shader once and keeps the result as a texture (cheaper than running it
-    every frame). Its memory is freed with the WebGL context when the canvas unmounts; an
+    every frame). The shader is translated in the background: the texture is empty at first, see
+    `paintingsDone`. Its memory is freed with the WebGL context when the canvas unmounts; an
     effect must not dispose it, because React's development double-mount would blank it. */
 export function paintTexture(gl: THREE.WebGLRenderer, width: number, height: number, fragmentShader: string) {
   const target = new THREE.WebGLRenderTarget(width, height, {
@@ -19,12 +24,21 @@ export function paintTexture(gl: THREE.WebGLRenderer, width: number, height: num
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
   quad.frustumCulled = false;
   const scene = new THREE.Scene().add(quad);
-  const before = gl.getRenderTarget();
-  gl.setRenderTarget(target);
-  gl.render(scene, new THREE.Camera());
-  gl.setRenderTarget(before);
-  quad.geometry.dispose();
-  material.dispose();
+  const camera = new THREE.Camera();
+  const onTarget = <T,>(act: () => T) => {
+    const before = gl.getRenderTarget();
+    gl.setRenderTarget(target);
+    const result = act();
+    gl.setRenderTarget(before);
+    return result;
+  };
+  const work = onTarget(() => gl.compileAsync(scene, camera)).then(() => {
+    onTarget(() => gl.render(scene, camera));
+    quad.geometry.dispose();
+    material.dispose();
+  });
+  const known = works.get(gl) ?? new Set();
+  works.set(gl, known.add(work));
   return target;
 }
 

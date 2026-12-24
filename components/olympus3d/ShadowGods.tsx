@@ -6,6 +6,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 
+import { DRACO } from "./assets";
 import { BILLBOARD_VERTEX } from "./glsl";
 import type { Vec3 } from "./layout";
 
@@ -14,7 +15,6 @@ import type { Vec3 } from "./layout";
 
 export type God = "zeus" | "poseidon" | "dionysus" | "athena" | "hermes";
 
-const DRACO = "/draco/";
 const modelOf = (god: God) => `/olympus/gods/${god}.glb`;
 
 /** Where in the dance each god stands still for people who prefer reduced motion (0–1). */
@@ -68,6 +68,13 @@ export function isShown(object: THREE.Object3D | null) {
   return Boolean(object);
 }
 
+/** While it is hidden, nothing inside it is calculated either. By itself three.js goes on moving
+    every bone of everything that nobody sees. */
+export function restWhileHidden(object: THREE.Object3D) {
+  object.updateMatrixWorld = function (force) { if (this.visible) THREE.Object3D.prototype.updateMatrixWorld.call(this, force); };
+}
+const body = new THREE.Sphere();
+
 /** One dancer, feet at `at`, always turned to the camera so the dance reads. `aside` makes
     the god dance that far to the right. */
 export function ShadowGod({ god, at, aside = 0, scale = 1, calm, material = SHADOW }: { god: God; at: Vec3; aside?: number; scale?: number; calm: boolean; material?: THREE.Material }) {
@@ -76,9 +83,12 @@ export function ShadowGod({ god, at, aside = 0, scale = 1, calm, material = SHAD
   const root = useRef<THREE.Group>(null);
   const spot = useRef(new THREE.Vector3());
   const mixer = useRef<THREE.AnimationMixer>(null);
+  const saved = useRef({ frame: Math.floor(at[0] * 7) & 1, time: 0 });
 
   useLayoutEffect(() => {
+    restWhileHidden(scene);
     scene.traverse((part) => {
+      if (part instanceof THREE.Bone) part.visible = false; // bones move the body, but there is nothing to draw on them
       if (!(part instanceof THREE.Mesh)) return;
       part.material = material;
       part.renderOrder = AFTER_GLOWS;
@@ -94,9 +104,21 @@ export function ShadowGod({ god, at, aside = 0, scale = 1, calm, material = SHAD
 
   useFrame(({ camera }, dt) => {
     if (!root.current || !isShown(root.current)) return;
-    if (!calm) mixer.current?.update(Math.min(dt, 0.1));
-    root.current.position.x = THREE.MathUtils.damp(root.current.position.x, at[0] + aside, 2.2, Math.min(dt, 0.1));
+    // Out of the camera's sight the god stands still, and catches up when it comes back.
     root.current.getWorldPosition(spot.current);
+    const { sight } = camera.userData as { sight?: THREE.Frustum }, tall = scale * SIZE;
+    body.center.copy(spot.current).y += tall * 0.85;
+    body.radius = tall * 2;
+    const seen = !sight || sight.intersectsSphere(body), [figure] = root.current.children;
+    figure.visible = seen;
+    // The dance begins with the picture. On weak computers it moves with every other one.
+    if (!calm) {
+      const s = saved.current;
+      s.time += camera.userData.waiting ? 0 : Math.min(dt, 0.1);
+      s.frame += 1;
+      if (seen && s.frame % ((camera.userData.stride as number | undefined) ?? 1) === 0) { mixer.current?.update(s.time); s.time = 0; }
+    }
+    root.current.position.x = THREE.MathUtils.damp(root.current.position.x, at[0] + aside, 2.2, Math.min(dt, 0.1));
     root.current.rotation.y = Math.atan2(camera.position.x - spot.current.x, camera.position.z - spot.current.z);
   });
 

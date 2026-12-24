@@ -1,60 +1,73 @@
 "use client";
 
-import { useLoader, useThree } from "@react-three/fiber";
-import { useMemo } from "react";
+import { useThree } from "@react-three/fiber";
+import { use, useMemo } from "react";
 import * as THREE from "three";
 
 import { LIGHT_RANGE } from "./layout";
+import { loadLights, loadMarble } from "./textures";
 
 // Materials shared by the sanctuary and the theatre.
 
-export const DRACO = "/draco/";
-const MARBLE = "/olympus/marble.webp";
-
-// Images are unpacked outside the main thread: a large one would hold the picture for a moment.
-class LightLoader extends THREE.ImageBitmapLoader {
-  options: ImageBitmapOptions = { imageOrientation: "none", premultiplyAlpha: "none", colorSpaceConversion: "none" }; // glTF convention
-}
-class MarbleLoader extends THREE.ImageBitmapLoader {
-  options: ImageBitmapOptions = { imageOrientation: "flipY", premultiplyAlpha: "none", colorSpaceConversion: "none" };
-}
-
-const nights = new WeakMap<THREE.WebGLRenderer, THREE.Texture>();
+const nights = new WeakMap<THREE.WebGLRenderer, Promise<THREE.Texture>>();
 /** Reflections for the gilding: a small painted night with a moon and warm firelight. The whole
     world shares one. */
-export function useNightReflections() {
-  const gl = useThree((s) => s.gl);
-  return useMemo(() => {
-    const known = nights.get(gl);
-    if (known) return known;
-    const scene = new THREE.Scene();
-    const sky = new THREE.Mesh(
-      new THREE.SphereGeometry(50, 32, 24),
-      new THREE.ShaderMaterial({
-        side: THREE.BackSide,
-        vertexShader: "varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-        fragmentShader: /* glsl */ `
-          varying vec3 vDir;
-          float lamp(vec3 d, vec3 at, float size) { return smoothstep(size, 1.0, dot(normalize(d), normalize(at))); }
-          void main() {
-            vec3 c = mix(vec3(0.03, 0.035, 0.08), vec3(0.10, 0.14, 0.34), smoothstep(-0.3, 0.5, vDir.y));
-            c += vec3(1.5, 1.9, 2.8) * lamp(vDir, vec3(-0.75, 0.75, 0.8), 0.86);
-            c += vec3(3.6, 2.3, 1.0) * lamp(vDir, vec3(0.7, 0.05, 0.75), 0.90);
-            c += vec3(2.2, 1.3, 0.5) * lamp(vDir, vec3(-0.6, -0.25, 0.8), 0.90);
-            c += vec3(2.6, 1.7, 0.8) * lamp(vDir, vec3(0.0, 0.2, -1.0), 0.88);
-            gl_FragColor = vec4(c, 1.0);
-          }`,
-      }),
-    );
-    scene.add(sky);
-    const generator = new THREE.PMREMGenerator(gl);
-    const result = generator.fromScene(scene, 0.02);
-    generator.dispose();
-    sky.geometry.dispose();
-    sky.material.dispose();
-    nights.set(gl, result.texture);
-    return result.texture;
-  }, [gl]);
+export const useNightReflections = () => use(loadNight(useThree((s) => s.gl)));
+export function loadNight(gl: THREE.WebGLRenderer) {
+  let night = nights.get(gl);
+  if (!night) nights.set(gl, night = paintNight(gl));
+  return night;
+}
+
+/** The part of three's generator that draws; the shaders it uses are its own secret. */
+type Draws = { _renderCube?: (target: THREE.WebGLRenderTarget, level: number, material: THREE.Material) => void };
+
+async function paintNight(gl: THREE.WebGLRenderer) {
+  const scene = new THREE.Scene();
+  const sky = new THREE.Mesh(
+    new THREE.SphereGeometry(50, 32, 24),
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      vertexShader: "varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      fragmentShader: /* glsl */ `
+        varying vec3 vDir;
+        float lamp(vec3 d, vec3 at, float size) { return smoothstep(size, 1.0, dot(normalize(d), normalize(at))); }
+        void main() {
+          vec3 c = mix(vec3(0.03, 0.035, 0.08), vec3(0.10, 0.14, 0.34), smoothstep(-0.3, 0.5, vDir.y));
+          c += vec3(1.5, 1.9, 2.8) * lamp(vDir, vec3(-0.75, 0.75, 0.8), 0.86);
+          c += vec3(3.6, 2.3, 1.0) * lamp(vDir, vec3(0.7, 0.05, 0.75), 0.90);
+          c += vec3(2.2, 1.3, 0.5) * lamp(vDir, vec3(-0.6, -0.25, 0.8), 0.90);
+          c += vec3(2.6, 1.7, 0.8) * lamp(vDir, vec3(0.0, 0.2, -1.0), 0.88);
+          gl_FragColor = vec4(c, 1.0);
+        }`,
+    }),
+  );
+  scene.add(sky);
+  // Translated in the background; drawn at once, their shaders would hold the page.
+  const stand = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType }), camera = new THREE.PerspectiveCamera();
+  const translate = (what: THREE.Object3D) => {
+    const before = gl.getRenderTarget();
+    gl.setRenderTarget(stand);
+    const work = gl.compileAsync(what, camera);
+    gl.setRenderTarget(before);
+    return work;
+  };
+  await translate(scene);
+  const generator = new THREE.PMREMGenerator(gl), draws = generator as unknown as Draws;
+  if (typeof draws._renderCube === "function") {
+    // Once without drawing, only to learn which shaders it wants.
+    const shaders = new Set<THREE.Material>(), box = new THREE.BoxGeometry(1, 1, 1);
+    draws._renderCube = (_target, _level, material) => { shaders.add(material); };
+    generator.fromScene(scene, 0.02).dispose();
+    delete draws._renderCube;
+    await translate(new THREE.Group().add(...[...shaders].map((material) => new THREE.Mesh(box, material))));
+  }
+  const result = generator.fromScene(scene, 0.02);
+  generator.dispose();
+  sky.geometry.dispose();
+  sky.material.dispose();
+  stand.dispose();
+  return result.texture;
 }
 
 const KINDS: Partial<Record<string, "rock" | "leaf" | "lapis" | "wine">> = { Rock: "rock", Cypress: "leaf", Lapis: "lapis", Wine: "wine" };
@@ -91,35 +104,23 @@ function bakedMaterial(source: string, light: THREE.Texture, marble: THREE.Textu
   return material;
 }
 
-/** Returns a function that copies a model and dresses it in stone, lit by one of the baked
-    light textures (`lights`, a constant list of files). `moves`: the veins travel with it. */
+/** Returns a function that copies a model and dresses it in stone, lit by one of the baked light
+    textures (`lights`, a constant list of names). `moves`: the veins travel with it. */
 export function useStone(lights: string[], reflections: THREE.Texture) {
-  const images = useLoader(LightLoader, lights);
-  const veined = useLoader(MarbleLoader, MARBLE);
-  const maxAnisotropy = useThree((s) => s.gl.capabilities.getMaxAnisotropy());
-  return useMemo(() => {
-    const texture = (image: ImageBitmap) => {
-      const t = new THREE.Texture(image);
-      t.flipY = false; // the loaders have already turned it
-      t.needsUpdate = true;
-      return t;
-    };
-    const maps = images.map(texture), marble = texture(veined);
-    for (const t of maps) {
-      t.colorSpace = THREE.SRGBColorSpace;
-      t.channel = 0;
-      t.anisotropy = Math.min(4, maxAnisotropy);
-    }
-    marble.colorSpace = THREE.SRGBColorSpace;
-    marble.wrapS = marble.wrapT = THREE.RepeatWrapping;
-    marble.anisotropy = Math.min(8, maxAnisotropy);
-    return (root: THREE.Object3D, light: number, moves = false) => {
-      const copy = root.clone(true);
-      copy.traverse((o) => {
-        const mesh = o as THREE.Mesh;
-        if (mesh.isMesh) mesh.material = bakedMaterial((mesh.material as THREE.Material).name, maps[light], marble, reflections, moves);
-      });
-      return copy;
-    };
-  }, [images, veined, maxAnisotropy, reflections]);
+  const gl = useThree((s) => s.gl);
+  const veined = loadMarble(gl), lit = loadLights(gl, lights); // both at once
+  const maps = use(lit), marble = use(veined);
+  return useMemo(() => (root: THREE.Object3D, light: number, moves = false) => {
+    const copy = root.clone(true);
+    const coats = new Map<string, THREE.Material>(); // equal stone shares one material
+    copy.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const { name } = mesh.material as THREE.Material;
+      const coat = coats.get(name) ?? bakedMaterial(name, maps[light], marble, reflections, moves);
+      coats.set(name, coat);
+      mesh.material = coat;
+    });
+    return copy;
+  }, [maps, marble, reflections]);
 }

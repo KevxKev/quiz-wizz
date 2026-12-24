@@ -16,7 +16,9 @@ from mathutils import Matrix, Vector, noise
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 FAST = "--fast" in ARGS
 OUT = os.path.join(os.getcwd(), "public", "olympus")
+LIGHT = os.path.join(os.getcwd(), "art", "olympus", "light")  # the originals; pack_light.mjs makes what the game loads
 os.makedirs(OUT, exist_ok=True)
+os.makedirs(LIGHT, exist_ok=True)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -500,19 +502,19 @@ def bake(ob, size, filename):
     print("BAKED", ob.name, "p50/p90/p99", np.percentile(lit, [50, 90, 99]))
     rgb = np.clip(rgb / LIGHT_MAX, 0, 1)
     srgb = np.where(rgb <= .0031308, rgb * 12.92, 1.055 * np.power(np.maximum(rgb, 1e-8), 1 / 2.4) - .055)
-    save(srgb, filename, 88)
+    save(srgb, filename, 88, LIGHT)
     for slot in ob.material_slots:
         nt = slot.material.node_tree
         nt.nodes.remove(next(n for n in nt.nodes if n.type == "TEX_IMAGE"))
 
 
-def save(rgb, filename, quality):
+def save(rgb, filename, quality, folder=OUT):
     h, w = rgb.shape[:2]
     out = bpy.data.images.new(filename, w, h, alpha=False)
     out.colorspace_settings.name = "Non-Color"
     out.pixels.foreach_set(np.dstack([rgb, np.ones((h, w))]).astype(np.float32).ravel())
     out.file_format = "WEBP"
-    out.filepath_raw = os.path.join(OUT, filename)
+    out.filepath_raw = os.path.join(folder, filename)
     out.save(quality=quality)
 
 

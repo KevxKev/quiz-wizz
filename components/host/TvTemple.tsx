@@ -254,12 +254,12 @@ const nothing = () => {};
 /** Draws the reveal and the celebration once, practically invisible, while the world is still
     loading. The browser needs a moment to draw such pieces for the first time; without this,
     the first reveal of the evening would stutter. */
-export function TempleRehearsal() {
+export function TempleRehearsal({ only }: { only?: "reveal" | "worthy" }) {
   const { scene } = useContext(TvWorldContext);
   if (scene !== "loading") return null;
   return (
     <TvWorldContext value={EMPTY_STAGE}>
-      {(["reveal", "worthy"] as const).map((phase) => (
+      {(["reveal", "worthy"] as const).filter((phase) => !only || phase === only).map((phase) => (
         <div key={phase} className={css.rehearsal} aria-hidden inert>
           <TvTemple phase={phase} startedAt={null} secondsLeft={9} totalSeconds={15} roundNumber={2} totalRounds={5} roomCode="ABCDE" question="?" options={["A", "B", "C", "D"]} mode="audio-video" players={[]} reveal={{ correct: 1, title: "Song", artist: "Artist", standings: EXTRAS, votes: [true, false, null] }} pictureOn onSkip={nothing}>{null}</TvTemple>
         </div>

@@ -24,26 +24,49 @@ export type GameState = {
 /** Why a screen no longer belongs to its room. */
 export type Farewell = "removed" | "replaced" | "room_closed";
 
-type RawState = Omit<GameState, "answers" | "requests" | "claimed"> & {
+type RawState = Omit<GameState, "players" | "answers" | "requests" | "claimed"> & {
   gone?: Farewell;
+  /** Finished rounds up to this number are not repeated here: the screen has them. */
+  from: number;
+  /** Fingerprint of the player list; the list itself is left out when the screen has the same. */
+  people: string;
+  players?: RoomPlayer[];
   answers: [round: number, playerId: string, letter: string, ms: number | null][];
   requests?: ReturnRequest[];
   claimed?: boolean;
 };
 export type Reading = { gone: Farewell } | { revision: number; state: GameState | null };
 
-/** What the database sends is kept small; this gives it the shape the screens use. */
-export function unpack(raw: RawState): Reading {
+/** What a screen already holds, for the database: the last finished round (finished rounds never
+    change) and the player list. */
+export type Held = { state: GameState; people: string } | null;
+export const holding = (held: Held) => ({
+  p_round: held?.state.rounds.findLast((round) => round.state === "closed")?.id ?? null,
+  p_people: held?.people ?? null,
+});
+
+/** What the database sends is kept small; this gives it the shape the screens use, and puts it
+    together with what the screen already `held` when it asked. */
+export function unpack(raw: RawState, held: Held = null): Reading {
   if (raw.gone) return { gone: raw.gone };
   if (!raw.room) return { revision: raw.revision, state: null }; // nothing new
-  const rounds = raw.rounds.map((round) => ({ ...round, room_id: raw.room.id, prompt_text: round.prompt_text ?? "", answer_options: Array.isArray(round.answer_options) ? round.answer_options : [] }));
+  const fresh = raw.rounds.map((round) => ({ ...round, room_id: raw.room.id, prompt_text: round.prompt_text ?? "", answer_options: Array.isArray(round.answer_options) ? round.answer_options : [] }));
+  const sent = new Set(fresh.map((round) => round.id));
+  const kept = raw.from > 0 && held ? held.state.rounds.filter((round) => round.round_number <= raw.from) : [];
+  const keptIds = new Set(kept.map((round) => round.id));
+  const rounds = [...kept.filter((round) => !sent.has(round.id)), ...fresh].sort((a, b) => a.round_number - b.round_number);
   const idOf = new Map(rounds.map((round) => [round.round_number, round.id]));
+  const players = raw.players?.map((player) => ({ ...player, room_id: raw.room.id, is_host: false })) ?? held?.state.players;
+  // Cannot happen as long as the database only leaves out what was asked for.
+  if (!players || kept.length !== raw.from) throw new Error("incomplete reading");
   return {
     revision: raw.revision,
     state: {
-      revision: raw.revision, room: raw.room, rounds,
-      players: raw.players.map((player) => ({ ...player, room_id: raw.room.id, is_host: false })),
-      answers: raw.answers.map(([round, playerId, letter, ms]) => ({ id: `${round}:${playerId}`, room_id: raw.room.id, round_id: idOf.get(round) ?? "", player_id: playerId, answer_text: letter, answered_after_ms: ms })),
+      revision: raw.revision, room: raw.room, rounds, players,
+      answers: [
+        ...(held && raw.from > 0 ? held.state.answers.filter((answer) => keptIds.has(answer.round_id)) : []),
+        ...raw.answers.map(([round, playerId, letter, ms]) => ({ id: `${round}:${playerId}`, room_id: raw.room.id, round_id: idOf.get(round) ?? "", player_id: playerId, answer_text: letter, answered_after_ms: ms })),
+      ],
       requests: raw.requests ?? [], claimed: raw.claimed ?? false,
     },
   };
@@ -70,6 +93,7 @@ export function followGame({ read, onState, onGone, onOnline, everyMs }: Follow)
   let timer: ReturnType<typeof setTimeout> | undefined;
   let running: { since: number; done: Promise<void> } | null = null;
   let next: Promise<void> | null = null;
+  let wanted = 0; // the picture the next reading is for
 
   const plan = (ms: number) => {
     clearTimeout(timer);
@@ -109,12 +133,28 @@ export function followGame({ read, onState, onGone, onOnline, everyMs }: Follow)
   function refresh(): Promise<void> {
     if (stopped) return Promise.resolve();
     if (!running || Date.now() - running.since > SLOW_MS) return start();
-    next ??= Promise.race([running.done, new Promise<void>((resolve) => setTimeout(resolve, SLOW_MS))]).then(() => { next = null; return stopped ? undefined : start(); });
+    wanted = Infinity;
+    return queue();
+  }
+  /** The database announces picture number `revision`: read it, unless this screen has it by then. */
+  function announce(revision: number) {
+    if (stopped || (shown !== null && revision <= shown)) return;
+    if (!running || Date.now() - running.since > SLOW_MS) { void start(); return; }
+    wanted = Math.max(wanted, revision);
+    void queue();
+  }
+  function queue() {
+    next ??= Promise.race([running!.done, new Promise<void>((resolve) => setTimeout(resolve, SLOW_MS))]).then(() => {
+      const enough = shown !== null && shown >= wanted;
+      next = null;
+      wanted = 0;
+      return stopped || enough ? undefined : start();
+    });
     return next;
   }
   function stop() { stopped = true; clearTimeout(timer); }
 
-  return { refresh, stop };
+  return { refresh, announce, stop };
 }
 
 /** Follows a room in the browser: on every announced change, regularly, and as soon as the
@@ -124,7 +164,7 @@ export function followRoom(supabase: SupabaseClient, options: Follow & { topic: 
   const refresh = () => void game.refresh();
   const seen = () => { if (document.visibilityState === "visible") refresh(); };
   const channel = supabase.channel(options.topic, { config: { private: true } })
-    .on("broadcast", { event: "changed" }, refresh)
+    .on("broadcast", { event: "changed" }, ({ payload }) => { if (typeof payload?.revision === "number") game.announce(payload.revision); else refresh(); })
     // Changes made before the channel is open are not announced: read once more.
     .subscribe((status) => { if (status === "SUBSCRIBED") refresh(); });
   window.addEventListener("online", refresh);
@@ -141,11 +181,20 @@ export function followRoom(supabase: SupabaseClient, options: Follow & { topic: 
   };
 }
 
-const reader = (call: (known: number | null) => { abortSignal: (signal: AbortSignal) => PromiseLike<{ data: unknown; error: unknown }> }): Follow["read"] =>
-  async (known, signal) => {
-    const { data, error } = await call(known).abortSignal(signal);
+type Asked = ReturnType<typeof holding> & { p_known: number | null };
+/** Remembers the newest reading, so that the next one only has to bring what came after it. */
+const reader = (call: (asked: Asked) => { abortSignal: (signal: AbortSignal) => PromiseLike<{ data: unknown; error: unknown }> }): Follow["read"] => {
+  let held: Held = null;
+  return async (known, signal) => {
+    const had = held; // readings may overlap: each is put together with what it was asked for
+    const { data, error } = await call({ p_known: known, ...holding(had) }).abortSignal(signal);
     if (error) throw error;
-    return unpack(data as RawState);
+    const raw = data as RawState;
+    let reading: Reading;
+    try { reading = unpack(raw, had); } catch (problem) { held = null; throw problem; } // the next one brings everything
+    if ("state" in reading && reading.state && (!held || reading.revision >= held.state.revision)) held = { state: reading.state, people: raw.people };
+    return reading;
   };
-export const readAsHost = (supabase: SupabaseClient, roomId: string) => reader((known) => supabase.rpc("host_state", { p_room_id: roomId, p_known: known }));
-export const readAsPlayer = (supabase: SupabaseClient, roomPlayerId: string, secret: string) => reader((known) => supabase.rpc("player_state", { p_room_player_id: roomPlayerId, p_secret: secret, p_known: known }));
+};
+export const readAsHost = (supabase: SupabaseClient, roomId: string) => reader((asked) => supabase.rpc("host_state", { p_room_id: roomId, ...asked }));
+export const readAsPlayer = (supabase: SupabaseClient, roomPlayerId: string, secret: string) => reader((asked) => supabase.rpc("player_state", { p_room_player_id: roomPlayerId, p_secret: secret, ...asked }));

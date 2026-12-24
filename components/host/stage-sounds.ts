@@ -15,28 +15,41 @@ const UNDER_MUSIC = 0.15;
 
 let context: AudioContext | null = null;
 let volume: GainNode | null = null;
+let whisper = false;
 const loaded = new Map<StageSound, AudioBuffer>();
 const asked = new Set<StageSound>();
+
+function open() {
+  if (context) return context;
+  context = new AudioContext();
+  volume = context.createGain();
+  volume.gain.value = whisper ? UNDER_MUSIC : FULL;
+  volume.connect(context.destination);
+  return context;
+}
+let awake: Promise<unknown> | null = null;
+/** The first sound of a browser wakes up its whole sound system, and the page stands still for
+    that. Asking for the list of loudspeakers does the same without holding the page. */
+const wake = () => awake ??= Promise.race([
+  navigator.mediaDevices?.enumerateDevices().catch(() => {}),
+  new Promise((resolve) => { window.setTimeout(resolve, 1500); }),
+]).then(open);
 
 /** Downloads the sounds, so each is ready at its moment. Safe to call again. */
 export function prepareSounds(names: readonly StageSound[] = GAME) {
   if (typeof window === "undefined" || !window.AudioContext) return;
-  if (!context) {
-    context = new AudioContext();
-    volume = context.createGain();
-    volume.gain.value = FULL;
-    volume.connect(context.destination);
+  if (!awake) {
     // Browsers allow sound only after a click.
     const unlock = () => { if (context?.state === "suspended") void context.resume().catch(() => {}); };
     window.addEventListener("click", unlock, true);
     window.addEventListener("keydown", unlock, true);
+    void wake().catch(() => {});
   }
   for (const name of names) {
     if (asked.has(name)) continue;
     asked.add(name);
-    void fetch(`/sounds/${name}.mp3`)
-      .then((r) => r.arrayBuffer())
-      .then((data) => context!.decodeAudioData(data))
+    void Promise.all([fetch(`/sounds/${name}.mp3`).then((r) => r.arrayBuffer()), wake()])
+      .then(([data]) => open().decodeAudioData(data))
       .then((buffer) => loaded.set(name, buffer))
       .catch(() => {}); // the game works without them
   }
@@ -61,6 +74,7 @@ export function playSound(name: StageSound, steps = 0) {
 
 /** Tells the effects whether a clip can be heard right now. */
 export function setClipAudible(audible: boolean) {
+  whisper = audible;
   if (!context || !volume) return;
   const now = context.currentTime;
   volume.gain.cancelScheduledValues(now);

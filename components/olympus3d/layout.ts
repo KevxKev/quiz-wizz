@@ -167,9 +167,11 @@ export const REALM = {
   altarFlames: [42, 114, -42, -114].map((a): Vec3 => [Math.sin((a * Math.PI) / 180) * 9.3, 9.05, -Math.cos((a * Math.PI) / 180) * 9.3]),
   /** Where the names of the destinations stand in the main menu. */
   signs: { join: [-57, 3.6, 50], host: [-21, -9, 24], entry: [43, 1.6, -13] } as Record<Destination, Vec3>,
+  /** Athena's islet belongs to the main menu as much as to the lobby. Its place in the lobby lies
+      behind the menu's title, so outside it floats here, and rises while the camera flies in. */
+  athena: { at: [-37, -8, -62], turn: 2.6, scale: 1.3 } as Spot,
   /** Islands that only the main menu sees; copies of the sanctuary's islet. */
   far: [
-    { at: [-26, -10, -96], turn: 2.6, scale: 1.6 },
     { at: [104, 4, -92], turn: 1.4, scale: 1.7 }, { at: [96, 32, -150], turn: 0.2, scale: 2.6 },
   ] as Spot[],
 };

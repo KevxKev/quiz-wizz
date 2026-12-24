@@ -39,6 +39,8 @@ Colour is never the only signal. Players beyond eight appear as name tags above 
 
 Main menu, sign-in and room creation. They are one place: a line of light runs from the Divine Gate over the altar to the sanctuary of the lobby, and the camera really travels along it. The world is loaded once and goes on across page changes, and so does the song.
 
+**ENTER OLYMPUS.** The first thing anyone sees is the first picture of the opening flight, as a still, with the title and ENTER OLYMPUS. Behind it the real world gets ready and quietly takes the still's place: same view, nothing moves. The click starts the flight and the song's first bar together. Pressed too early, it says OLYMPUS AWAKENS and opens by itself. In the same browser session it appears once; after that the menu is simply there. The stills (`opening.webp`, `menu.webp`) are painted by the game itself: run `make_opening_art.mjs` after any change to the world, or the picture will jump.
+
 **The main menu.** The whole realm under a great moon. Each choice is a place, with a sign standing at it:
 
 | Choice | Place | Its light | When highlighted | When chosen |
@@ -69,7 +71,7 @@ Pure black figures, in the spirit of Greek vase painting: sculpted bodies with s
 | Zeus | Broad shoulders, laurel wreath, beard, thunderbolt that floats around him | The glowing doorway | Medley: the Swim (the thunderbolt flies into his raised fist), the Twist, the Cabbage Patch, free steps |
 | Poseidon | Trident, crown of pearls | End of the right colonnade | Charleston |
 | Dionysus | Belly, vine wreath, cup | Right islet | The Twist |
-| Athena | Crested helmet, long dress | Left islet; in the main menu, the landing of the join island | Whirling dance |
+| Athena | Crested helmet, long dress | Left islet, which floats between the harbour and the temple in the main menu and rises to its lobby place during the flight; also the landing of the join island | Whirling dance |
 | Hermes | Winged hat and ankles | Right islet | Russian squat kicks |
 
 In the temple they dance on the roof during the opening only, so the great frame has the room it needs. Dionysus, Zeus and Poseidon return for the first five seconds of a Worthy song. They gather from glowing embers and scatter into them on the spot; they never sink through the marble or the video.
@@ -180,7 +182,7 @@ One quiet hall for the host's work. The Library (`/entries`) is where songs are 
 
 ## Moving through the world
 
-- **The game opens with one flight round all of Olympus:** from the dancers' islet behind the temple, past the vault and the altar, over the Divine Gate to the main menu (`PANORAMA` in `CameraRig.tsx`). It plays once each time the game is opened, never on the way back and never before the lobby. Any click or key takes the camera to the menu in about two seconds.
+- **The game opens with one flight round all of Olympus:** from the dancers' islet behind the temple, past the vault and the altar, over the Divine Gate to the main menu (`PANORAMA` in `CameraRig.tsx`). It plays once per browser session, after ENTER OLYMPUS, never on the way back and never before the lobby. Any click or key takes the camera to the menu in about two seconds.
 - **No sound when a destination of the menu is highlighted;** only choosing one is heard.
 - **One floor.** The forecourt with its star belongs to the sanctuary, so it is the same on arrival and in the lobby. Nothing in view may appear or vanish when a flight ends.
 - **Every flight is one movement** (`flight.ts`). The way and the direction of view are rounded off beforehand, and time runs by how much the picture changes, so the camera never jerks or hurries a turn. A flight that gets a new destination keeps its momentum. Fly straight to where the next page leads: from HOST A GAME the camera goes directly through the gate to the altar.
@@ -188,7 +190,15 @@ One quiet hall for the host's work. The Library (`/entries`) is where songs are 
 - **Turning:** use `mixTurn`, never `slerpQuaternions` with the same object as input and output; that one silently does not turn and ends in a jump.
 - **The gate** stays open until the camera is through. Names and panels appear only when the camera is nearly there.
 - **Leaving the 3D world** (player page, library) always passes through a short night.
-- **Nothing is shown for the first time during a flight.** While the menu loads, everything is drawn once unseen (`ReadySignal`, `Rehearsals.tsx`). The theatre is prepared while the camera rests at the altar.
+- **Nothing is shown for the first time during a flight.** While the menu loads or rests, everything is drawn once unseen (`backstage.ts` for the 3D world, `Rehearsals.tsx` for text and panels, one after the other). The theatre is prepared while the camera rests at the altar.
+
+## Speed and quality
+
+- **Three levels** (`lib/quality.ts`): High (up to 2560 × 1440 pixels), Medium (1920 × 1080) and Low (1280 × 720, light pictures at half width, gods moving with every second picture). All keep every building, god and flame; text is always as sharp as the screen. Without a graphics card the flat version appears by itself.
+- **Automatic** starts with a guess and changes only after five bad seconds. If a lower level does not help, the better one returns. The host can choose by hand: GRAPHICS in the main menu and in the PLAYERS list.
+- **Baked light is KTX2.** The originals are in `art/olympus/light/`; after baking, run `pack_light.mjs`. The marble stays an ordinary picture, for its fine veins.
+- **One of everything:** `textures.ts` and `stone.ts` share pictures and materials. A new material costs a shader and a pause; reuse one.
+- **Whatever nobody sees rests:** hidden places and gods outside the view are not calculated.
 
 ## Why it works for the game
 
@@ -204,6 +214,7 @@ One quiet hall for the host's work. The Library (`/entries`) is where songs are 
 - **See the Library and the Scriptorium:** `/preview`, buttons "Library" and "Scriptorium", with invented songs and nothing saved. Directly: `/preview/treasury?room=library&songs=300` or `?room=scriptorium&edit=song-3`, with `&case=loading`, `empty`, `unreachable` or `refused`.
 - **Test song administration:** `npm run test:songs`, on the local database only. Never at the same time as `npm run test:game`: they share the same songs.
 - **2D version:** add `?scene=off`. It is also used automatically when 3D is missing or fails. Reduced-motion settings stop the camera.
+- **Test the opening and the graphics levels:** `npm run test:graphics`, best on a production build.
 - **Change the model or its baked light:** edit `build_gateway.py`, `build_sanctuary.py`, `build_theatre.py`, `build_tablet.py` or `build_hall.py`; their first lines give the command. `kit.py` holds the pieces they share. Keep `components/olympus3d/layout.ts` in step.
 - **Code:** `components/host/WorldStage.tsx` (keeps the one 3D world alive across pages), `TvWorld.tsx` (the world behind all TV screens), `TvMenu.tsx`, `TvGate.tsx`, `TvSummoning.tsx`, `TvLobby.tsx`, `TvTemple.tsx`, `TvReveal.tsx` and `TvHall.tsx` (interface), `components/olympus3d/` (3D), `components/phone/` (phones). None of them touches game logic.
 - **Real YouTube playback** works in a normal browser (confirmed by hand in December 2026). YouTube does not send video to automated browsers, so the automated test plays with a stand-in. It proves that the game gives the player the right orders, not that a given clip still plays.
@@ -211,7 +222,7 @@ One quiet hall for the host's work. The Library (`/entries`) is where songs are 
 ## Confirmed decisions (24 December 2026)
 
 1. **At most 24 players** in a room. Done.
-2. **ENTER OLYMPUS:** a first click before the opening flight, so that its music may play. Later.
+2. **ENTER OLYMPUS:** a first click before the opening flight, so that its music may play. Done.
 3. **Only the host removes a player**, by hand. Nobody is removed or left out for being inactive. Done.
 4. **The song administration is called LIBRARY OF THE MUSES** everywhere, also in the main menu. Later.
 5. **The Worthy celebration after seven rounds without one stays.**
@@ -224,6 +235,5 @@ The host's controls (`HostDesk.tsx`) stay out of the show: one quiet PLAYERS but
 
 ## Still to do, on request
 
-1. Performance and loading (next).
-2. Continuity and sound across the whole game.
-3. Final artistic refinement.
+1. Continuity and sound across the whole game (next).
+2. Final artistic refinement.

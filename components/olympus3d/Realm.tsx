@@ -5,20 +5,19 @@ import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef, type RefObject } from "react";
 import * as THREE from "three";
 
+import { DRACO, LIGHTS, MODELS } from "./assets";
 import { Clouds, Motes } from "./Atmosphere";
 import type { Show } from "./CameraRig";
 import { Flame } from "./Flames";
 import { BILLBOARD_VERTEX, NOISE, PLAIN_VERTEX } from "./glsl";
 import { REALM, type Spot, type Vec3 } from "./layout";
 import { ShadowGod } from "./ShadowGods";
-import { DRACO, useNightReflections, useStone } from "./stone";
+import { useNightReflections, useStone } from "./stone";
 
 // The way to Olympus, from art/olympus/build_gateway.py: the islands of the main menu, the Divine
 // Gate and the altar of the Summoning. It stands in the same world as the sanctuary.
 
-const MODEL = "/olympus/gateway.glb";
-const LIGHTS = ["gate", "altar", "harbour", "vault"].map((name) => `/olympus/${name}-light.webp`);
-const FOOT_LIGHT = ["/olympus/foot-light.webp"];
+const MODEL = MODELS.gateway;
 type Nodes = Record<string, THREE.Object3D>;
 
 /** Numbers that move smoothly; written once per frame by `Realm`, read by its parts. */
@@ -340,15 +339,13 @@ function Harbour({ stone, nodes, coat, pulse, calm }: { calm: boolean; stone: TH
   const gold = useMemo(() => gild(nodes.HarbourGold, coat), [nodes, coat]);
   const { at, turn, scale } = REALM.harbour;
   useShine(stone, () => pulse.current.join * 0.75);
-  const athena = useRef<THREE.Group>(null);
-  useFrame(({ camera }) => { if (athena.current) athena.current.visible = ((camera.userData.moon as number | undefined) ?? 0) >= 0.5; });
   return (
     <group position={at} rotation={[0, turn, 0]} scale={scale}>
       <primitive object={stone} />
       <primitive object={gold} />
       {REALM.harbourFlames.map((spot, i) => <Flame key={i} at={spot} size={i ? 0.52 : 1.5} state="joined" seed={30 + i} plain lamp={false} />)}
-      {/* Athena welcomes the mortals, whenever her own islet (Sanctuary.tsx) is not to be seen. */}
-      <group ref={athena}><ShadowGod god="athena" at={[0, 0.03, 11.3]} scale={0.95} calm={calm} /></group>
+      {/* Athena welcomes the mortals. */}
+      <ShadowGod god="athena" at={[0, 0.03, 11.3]} scale={0.95} calm={calm} />
       <Glow at={[0, 5, 0]} size={[24, 20]} color={BLUE} strength={() => 0.16 + pulse.current.join * 0.3} />
       <Beacon at={[0, 11.4, 0]} width={3} height={34} color={BLUE} strength={() => 0.42 + pulse.current.join * 0.8} />
     </group>
@@ -360,7 +357,7 @@ function Harbour({ stone, nodes, coat, pulse, calm }: { calm: boolean; stone: TH
 export function Forecourt() {
   const { nodes } = useGLTF(MODEL, DRACO) as unknown as { nodes: Nodes };
   const reflections = useNightReflections();
-  const dress = useStone(FOOT_LIGHT, reflections);
+  const dress = useStone(LIGHTS.forecourt, reflections);
   const newCoat = useGilding(reflections);
   const { stone, gold } = useMemo(() => ({ stone: dress(nodes.Foot, 0), gold: gild(nodes.FootGold, newCoat()) }), [dress, nodes, newCoat]);
   return (
@@ -372,10 +369,10 @@ export function Forecourt() {
   );
 }
 
-export function Realm({ show, calm, begun }: { show: Show; calm: boolean; begun: boolean }) {
+export function Realm({ show, calm, begun, share }: { show: Show; calm: boolean; begun: boolean; share: number }) {
   const { nodes } = useGLTF(MODEL, DRACO) as unknown as { nodes: Nodes };
   const reflections = useNightReflections();
-  const dress = useStone(LIGHTS, reflections);
+  const dress = useStone(LIGHTS.realm, reflections);
   const newCoat = useGilding(reflections);
   const group = useRef<THREE.Group>(null);
   const realm = show.place === "realm" ? show : null, view = realm?.view ?? null;
@@ -427,9 +424,9 @@ export function Realm({ show, calm, begun }: { show: Show; calm: boolean; begun:
       <Altar stone={parts.altar} nodes={nodes} coat={parts.coats[0]} pulse={pulse} calm={calm} />
       <Harbour stone={parts.harbour} nodes={nodes} coat={parts.coats[2]} pulse={pulse} calm={calm} />
       <Way pulse={pulse} />
-      <Clouds realm />
-      <group position={[0, -13, 70]}><Motes /></group>
-      <group position={[-44, 0, 50]}><Motes /></group>
+      <Clouds realm share={share} />
+      <group position={[0, -13, 70]}><Motes share={share} /></group>
+      <group position={[-44, 0, 50]}><Motes share={share} /></group>
     </group>
   );
 }

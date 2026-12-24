@@ -1,23 +1,28 @@
 "use client";
 
-import { PerformanceMonitor } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, Noise, ToneMapping, Vignette } from "@react-three/postprocessing";
-import { BlendFunction, Effect, ToneMappingMode } from "postprocessing";
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { BlendFunction, Effect, ToneMappingMode, type EffectComposer as Composer } from "postprocessing";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import * as THREE from "three";
 
+import { createJudge, PROFILES, type Profile, type Quality } from "@/lib/quality";
 import { usePassed } from "@/lib/use-passed";
 
+import { fetchPart, unpackPart, type Part } from "./assets";
 import { Clouds, Motes } from "./Atmosphere";
+import { prepare, prepareFinish } from "./backstage";
 import { CameraRig, placeOf, type Place, type Show } from "./CameraRig";
 import { Flames, type FlameState } from "./Flames";
 import { Hall } from "./Hall";
-import { BRAZIERS, CAMERA, DESTINATIONS, HALL_FRAMINGS, LIGHT, REALM, THEATRE, WORTHY, type Vec3 } from "./layout";
+import { BRAZIERS, CAMERA, DESTINATIONS, LIGHT, REALM, WORTHY } from "./layout";
 import type { Scene } from "./mood";
+import { paintingsDone } from "./paint";
 import { Realm } from "./Realm";
 import { Sanctuary } from "./Sanctuary";
+import { restWhileHidden } from "./ShadowGods";
 import { Sky } from "./Sky";
+import { closeTextures, smallTextures } from "./textures";
 import { Theatre } from "./Theatre";
 
 /** Stops the bloom of bright things behind the shadow gods from spilling over them. Their
@@ -71,86 +76,140 @@ function SignTracker({ signs }: { signs: RefObject<(HTMLElement | null)[]> }) {
   return null;
 }
 
-/** Tells the page once the first complete frames are on screen. `needs`: another part of the
-    world that has to be there too. Until then everything is drawn, also what the camera does not
-    see yet: the graphics card receives it all while the picture is still dark, and the first
-    flight does not stop for each building that comes into view. */
-function ReadySignal({ onReady, needs }: { onReady: () => void; needs?: RefObject<THREE.Group | null> }) {
-  const frames = useRef(0);
-  const unseen = useRef<THREE.Object3D[]>([]);
-  useFrame(({ scene }) => {
-    if (needs && !needs.current) return;
-    frames.current += 1;
-    if (frames.current === 1) {
-      scene.traverse((o) => { if (o.frustumCulled) unseen.current.push(o); });
-      for (const o of unseen.current) o.frustumCulled = false;
-    }
-    if (frames.current === 3) {
-      for (const o of unseen.current) o.frustumCulled = true;
-      unseen.current = [];
-      onReady();
-    }
-  });
-  return null;
-}
-
 function ContextGuard({ onFail }: { onFail: () => void }) {
   const canvas = useThree((s) => s.gl.domElement);
   useEffect(() => {
     canvas.addEventListener("webglcontextlost", onFail);
     return () => canvas.removeEventListener("webglcontextlost", onFail);
   }, [canvas, onFail]);
+  const gl = useThree((s) => s.gl);
+  // When the world closes, its context is given up a moment later.
+  useEffect(() => () => { window.setTimeout(() => { if (gl.getContext().isContextLost()) closeTextures(gl); }, 3000); }, [gl]);
   return null;
 }
 
 type Places = Record<Place, RefObject<THREE.Group | null>>;
+const nextFrame = () => new Promise<void>((next) => { requestAnimationFrame(() => next()); });
+const door = typeof MessageChannel === "undefined" ? null : new MessageChannel();
+const nextTask = () => new Promise<void>((next) => {
+  if (!door) { window.setTimeout(next, 0); return; }
+  door.port1.addEventListener("message", () => next(), { once: true });
+  door.port1.start();
+  door.port2.postMessage(0);
+});
+const pause = (ms = 12) => new Promise<void>((next) => { window.setTimeout(next, ms); });
+/** Nothing is calculated in a place while another one is showing. */
+function Rest({ place }: { place: RefObject<THREE.Group | null> }) {
+  useLayoutEffect(() => { if (place.current) restWhileHidden(place.current); }, [place]);
+  return null;
+}
+/** One preparation after the other: together they would hold the picture. */
+let line: Promise<unknown> = Promise.resolve();
+let working = false;
+const inLine = (act: () => Promise<unknown>) => {
+  const work = async () => { working = true; try { await act(); } finally { working = false; } };
+  line = line.then(work, work);
+};
 
-/** Draws a hidden place once on a tiny canvas while another one is showing, so that its shaders
-    and textures are ready and the camera does not stutter when it gets there. */
-function Rehearsal({ places, place, from }: { places: Places; place: Place; from: Vec3 }) {
+/** Prepares everything the first picture needs, then draws it, then tells the page. Nothing is
+    drawn before. `needs`: the parts of the world that have to be there. */
+function Curtain({ places, needs, composer, onRaise, onReady }: { places: Places; needs: RefObject<THREE.Group | null>[]; composer: RefObject<Composer | null>; onRaise: () => void; onReady: () => void }) {
   const get = useThree((s) => s.get);
+  const wanted = useRef(needs);
   useEffect(() => {
     let cancelled = false;
     const { gl, scene } = get();
-    const camera = new THREE.PerspectiveCamera(60, 1, 1, 900);
-    camera.position.set(...from);
-    camera.updateMatrixWorld();
-    const stand = new THREE.WebGLRenderTarget(64, 64, { type: THREE.HalfFloatType });
-    /** Swaps the places for one moment, between two frames. */
-    const swapped = <T,>(act: () => T) => {
-      const groups = Object.entries(places).map(([name, ref]) => ({ name, group: ref.current, shown: ref.current?.visible ?? false }));
-      if (cancelled || groups.some((g) => g.name === place && (!g.group || g.shown))) return undefined; // already there
-      const before = gl.getRenderTarget();
-      for (const g of groups) if (g.group) g.group.visible = g.name === place;
-      gl.setRenderTarget(stand);
-      const result = act();
-      gl.setRenderTarget(before);
-      for (const g of groups) if (g.group) g.group.visible = g.shown;
-      return result;
-    };
-    const frame = () => new Promise((next) => requestAnimationFrame(next));
-    /** This holds the picture for a moment, which must never fall into a flight. */
-    const landed = async () => { do await frame(); while (!cancelled && get().camera.userData.flying); };
-    void (async () => {
-      // One large image per frame, so that no frame has to wait for all of them.
-      const images = new Set<THREE.Texture>();
-      places[place].current?.traverse((o) => {
-        const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
-        if (m?.lightMap) images.add(m.lightMap);
-      });
-      for (const image of images) {
-        await landed();
-        if (cancelled) return;
-        gl.initTexture(image);
-      }
-      await landed();
-      await swapped(() => gl.compileAsync(scene, camera));
-      await landed();
-      swapped(() => gl.render(scene, camera));
-      stand.dispose();
-    })();
+    // Nobody sees the canvas yet, so the work need not keep step with the pictures: it only lets
+    // the page have its turn in between.
+    const turn = async () => { await nextTask(); return !cancelled; };
+    inLine(async () => {
+      while (wanted.current.some((ref) => !ref.current) || !composer.current || composer.current.passes.length < 2) { await pause(); if (cancelled) return; }
+      // Hidden places have other lamps, so they are prepared by themselves.
+      const shown = scene.children.filter((o) => o.visible || !Object.values(places).some((place) => place.current === o));
+      await Promise.all([paintingsDone(gl), prepareFinish({ gl, scene, turn }, composer.current), prepare({ gl, scene, turn }, shown, () => () => {})]);
+      if (cancelled) return;
+      onRaise();
+      for (let i = 0; i < 3; i += 1) { await nextFrame(); if (cancelled) return; }
+      onReady();
+    });
     return () => { cancelled = true; };
-  }, [get, places, place, from]);
+  }, [get, places, composer, onRaise, onReady]);
+  return null;
+}
+
+/** Prepares a hidden place while another one is showing, so that the camera does not stutter when
+    it gets there. It waits while the camera flies or the players listen, unless the place is
+    `urgent`: the camera is on its way there. */
+function Rehearsal({ places, place, urgent }: { places: Places; place: Place; urgent: boolean }) {
+  const get = useThree((s) => s.get);
+  const hurry = useRef(urgent);
+  useEffect(() => { hurry.current = urgent; }, [urgent]);
+  useEffect(() => {
+    let cancelled = false;
+    const { gl, scene } = get();
+    const turn = async () => { do await nextFrame(); while (!cancelled && !hurry.current && get().camera.userData.busy); return !cancelled; };
+    /** Swaps the places for one moment, between two frames. */
+    const swap = () => {
+      const groups = Object.entries(places).map(([name, ref]) => ({ name, group: ref.current, shown: ref.current?.visible ?? false }));
+      for (const g of groups) if (g.group) g.group.visible = g.name === place;
+      return () => { for (const g of groups) if (g.group) g.group.visible = g.shown; };
+    };
+    inLine(async () => { if (!cancelled && places[place].current) await prepare({ gl, scene, turn }, [places[place].current], swap); });
+    return () => { cancelled = true; };
+  }, [get, places, place]);
+  return null;
+}
+
+/** Asks for the files of every part that is wanted, all at once. */
+function Order({ parts }: { parts: Part[] }) {
+  const gl = useThree((s) => s.gl);
+  useLayoutEffect(() => { for (const part of parts) fetchPart(gl, part); }, [gl, parts]);
+  return null;
+}
+/** Drawing belongs to the EffectComposer alone; before the curtain rises nothing is drawn. */
+function Painter() {
+  useFrame(() => {}, 1);
+  return null;
+}
+
+/** While the world waits at its first view nothing is drawn, except its very first moment: that is
+    the picture the flight begins with. It is drawn again when the window gets another size. */
+function FirstMoment() {
+  const loop = useThree((s) => s.frameloop), size = useThree((s) => s.size), dpr = useThree((s) => s.viewport.dpr);
+  const advance = useThree((s) => s.advance);
+  useEffect(() => { if (loop === "never") advance(0); }, [loop, size, dpr, advance]);
+  return null;
+}
+
+/** The world is drawn with at most as many pixels as this level allows, whatever the screen has. */
+function Resolution({ profile, composer, onDpr }: { profile: Profile; composer: RefObject<Composer | null>; onDpr: (dpr: number) => void }) {
+  const { width, height } = useThree((s) => s.size);
+  useLayoutEffect(() => {
+    const screen = Math.min(1.5, Math.max(1, window.devicePixelRatio || 1));
+    onDpr(Math.min(screen, Math.sqrt(profile.pixels / Math.max(1, width * height))));
+  }, [profile, width, height, onDpr]);
+  useEffect(() => {
+    const drawing = composer.current;
+    if (drawing) Object.assign(drawing, { multisampling: profile.samples });
+  }, [profile, composer]);
+  return null;
+}
+
+/** Counts pictures, second by second, and lets the judge decide. Seconds in which something was
+    being prepared, or the page was hidden, do not count. */
+function Pace({ level, onChange, onHopeless }: { level: Quality; onChange: (level: Quality) => void; onHopeless: () => void }) {
+  const [judge] = useState(createJudge);
+  const second = useRef({ at: 0, frames: 0, clean: true });
+  useFrame(() => {
+    const s = second.current, now = performance.now();
+    if (now - s.at > 2500) { second.current = { at: now, frames: 0, clean: !working }; return; } // begins, or was away
+    s.frames += 1;
+    if (working) s.clean = false;
+    if (now - s.at < 1000) return;
+    const verdict = s.clean && document.visibilityState === "visible" ? judge(level, (s.frames * 1000) / (now - s.at)) : null;
+    second.current = { at: now, frames: 0, clean: true };
+    if (verdict === "flat") onHopeless(); else if (verdict) onChange(verdict);
+  });
   return null;
 }
 
@@ -173,6 +232,11 @@ export type OlympusSceneProps = {
   calm: boolean;
   /** Something else covers the whole screen: stop drawing. */
   paused: boolean;
+  /** How richly the world is drawn; `onQuality` is null when the host has chosen it. */
+  quality: Quality;
+  onQuality: ((level: Quality) => void) | null;
+  /** The world is ready but waits, motionless, at its first view. */
+  hold: boolean;
   plates: RefObject<(HTMLElement | null)[]>;
   /** The names in the main menu, in the order of DESTINATIONS, and the button that skips its opening. */
   signs: RefObject<(HTMLElement | null)[]>;
@@ -183,13 +247,19 @@ export type OlympusSceneProps = {
   onFail: () => void;
 };
 
+/** Unpacks the models of the first picture before there is a canvas to draw on. */
+export const unpackAhead = () => { unpackPart("realm"); unpackPart("sanctuary"); };
+
 /** The one 3D world of the game. It stays open from the lobby to the results, so the
     camera can travel from place to place. */
-export default function OlympusScene({ show, flames, power, encores, listening, stage, calm, paused, plates, signs, board, tablet, onReady, onFail }: OlympusSceneProps) {
-  // Resolution steps down by itself if the TV's computer can't keep up.
-  const [quality, setQuality] = useState(1);
+export default function OlympusScene({ show, flames, power, encores, listening, stage, calm, paused, quality, onQuality, hold, plates, signs, board, tablet, onReady, onFail }: OlympusSceneProps) {
+  const profile = PROFILES[quality];
+  const [first] = useState(profile); // later changes reach the composer without building it anew
   const [keepShadows] = useState(() => new KeepShadows());
-  const dprLimit = [0.7, 1, 1.5][Math.round(quality * 2)];
+  const composer = useRef<Composer>(null);
+  const [dpr, setDpr] = useState(1);
+  const [raised, setRaised] = useState(false);
+  const raise = useCallback(() => setRaised(true), []);
 
   // Each place loads when it is first needed. The theatre also as soon as the first place is up,
   // and the others once the camera has come to rest: preparing them holds the picture for a moment,
@@ -198,6 +268,7 @@ export default function OlympusScene({ show, flames, power, encores, listening, 
   const [start] = useState(show.place);
   const [begun, setBegun] = useState(false);
   const [settled, setSettled] = useState(false);
+  const running = begun && !hold;
   // Before there is a room, nothing of the game itself is loaded.
   const outside = show.place === "realm";
   const fromAfar = start === "realm";
@@ -245,44 +316,48 @@ export default function OlympusScene({ show, flames, power, encores, listening, 
   if (show.place === "hall" && (show.since !== ceremony.since || show.players !== ceremony.players)) setCeremony(show);
   const revelSince = show.place === "theatre" && show.view === "worthy" ? show.since : null;
   const party = usePassed(revelSince, PARTY) === 0 && revelSince !== null;
+  const parts = useMemo(() => (["realm", "sanctuary", "theatre", "hall"] as const).filter((part) => visited[part]), [visited]);
+  const realm = useRef<THREE.Group>(null);
+  const [needs] = useState(() => (start === "realm" ? [sanctuary, realm] : start === "theatre" ? [theatre] : start === "hall" ? [hall] : [sanctuary]));
   const handleReady = useCallback(() => { setBegun(true); onReady(); }, [onReady]);
 
   return (
     <Canvas
-      dpr={[Math.min(1, dprLimit), dprLimit]}
-      frameloop={paused ? "never" : "always"}
+      dpr={dpr}
+      // While it waits at its first view, nothing moves and nothing needs drawing.
+      frameloop={paused || (hold && begun) ? "never" : "always"}
       // Asking the graphics card about every finished shader makes it stop and wait; only of use to developers.
-      onCreated={({ gl }) => { gl.debug.checkShaderErrors = process.env.NODE_ENV !== "production"; }}
+      onCreated={({ gl }) => { gl.debug.checkShaderErrors = process.env.NODE_ENV !== "production"; if (first.smallTextures) smallTextures(gl); }}
       gl={{ antialias: false, powerPreference: "high-performance", stencil: false }}
       camera={{ fov: CAMERA.fov, near: 1, far: 900, position: CAMERA.home }}
     >
-      <PerformanceMonitor
-        flipflops={2}
-        onDecline={() => setQuality((q) => Math.max(0, q - 0.5))}
-        bounds={() => [40, 1000]}
-      />
+      <Painter />
+      <Order parts={parts} />
+      <Resolution profile={profile} composer={composer} onDpr={setDpr} />
+      {hold && begun && !paused && <FirstMoment />}
+      {onQuality && running && <Pace level={quality} onChange={onQuality} onHopeless={onFail} />}
       <ContextGuard onFail={onFail} />
       <fogExp2 attach="fog" args={[LIGHT.fog, LIGHT.haze]} />
       <Suspense fallback={null}>
-        <CameraRig show={show} calm={calm} begun={begun} board={board} onPlace={setPlace} />
+        <CameraRig show={show} calm={calm} begun={running} stride={profile.stride} board={board} onPlace={setPlace} />
         <Sky calm={calm} moon={place !== "hall"} />
-        <Clouds />
-        <Motes />
+        <Clouds share={profile.particles} />
+        <Motes share={profile.particles} />
         {wanted.sanctuary && (
           <Suspense fallback={null}>
             <group ref={sanctuary} visible={place === "sanctuary"}>
               <Sanctuary power={Math.max(power, calling)} calm={calm} leaving={show.place === "opening"} />
               <Flames states={flames} />
             </group>
+            <Rest place={sanctuary} />
             <PlateTracker plates={plates} />
-            {outside ? null : show.place === "sanctuary" || show.place === "opening" ? <ReadySignal onReady={handleReady} /> : <Rehearsal places={places} place="sanctuary" from={CAMERA.home} />}
+            {start !== "realm" && start !== "sanctuary" && start !== "opening" && <Rehearsal places={places} place="sanctuary" urgent={show.place === "sanctuary"} />}
           </Suspense>
         )}
         {wanted.realm && (
           <Suspense fallback={null}>
-            <Realm show={show} calm={calm} begun={begun} />
+            <group ref={realm}><Realm show={show} calm={calm} begun={running} share={profile.particles} /></group>
             <SignTracker signs={signs} />
-            {outside && <ReadySignal onReady={handleReady} needs={sanctuary} />}
           </Suspense>
         )}
         {wanted.theatre && (
@@ -290,7 +365,8 @@ export default function OlympusScene({ show, flames, power, encores, listening, 
             <group ref={theatre} visible={place === "theatre"}>
               <Theatre listening={listening} stage={stage} welcome={show.place === "opening" || show.place === "sanctuary" || show.place === "realm"} party={party} revelSince={revelSince} calm={calm} tablet={tablet} />
             </group>
-            {show.place === "theatre" ? <ReadySignal onReady={handleReady} /> : <Rehearsal places={places} place="theatre" from={THEATRE.entrance.at} />}
+            <Rest place={theatre} />
+            {start !== "theatre" && <Rehearsal places={places} place="theatre" urgent={show.place === "opening" || show.place === "theatre"} />}
           </Suspense>
         )}
         {wanted.hall && (
@@ -298,10 +374,12 @@ export default function OlympusScene({ show, flames, power, encores, listening, 
             <group ref={hall} visible={place === "hall"}>
               <Hall since={ceremony.since} players={ceremony.players} encores={encores} calm={calm} />
             </group>
-            {show.place === "hall" ? <ReadySignal onReady={handleReady} /> : <Rehearsal places={places} place="hall" from={HALL_FRAMINGS.afar.eye} />}
+            <Rest place={hall} />
+            {start !== "hall" && <Rehearsal places={places} place="hall" urgent={show.place === "hall"} />}
           </Suspense>
         )}
-        <EffectComposer multisampling={quality > 0 ? 4 : 0}>
+        <Curtain places={places} needs={needs} composer={composer} onRaise={raise} onReady={handleReady} />
+        <EffectComposer ref={composer} enabled={raised} multisampling={first.samples}>
           <Bloom mipmapBlur luminanceThreshold={0.9} luminanceSmoothing={0.35} intensity={0.85} radius={0.72} />
           <primitive object={keepShadows} />
           <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />

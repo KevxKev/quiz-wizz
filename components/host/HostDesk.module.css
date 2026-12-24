@@ -33,10 +33,13 @@
 .drawer h2 small { font-size: 0.8em; color: var(--mist); }
 .drawer header button { padding: calc(6 * var(--u)) calc(14 * var(--u)); }
 .drawer ul { list-style: none; margin: 0; padding: 0; min-height: 0; overflow-y: auto; }
-.drawer li { display: flex; align-items: center; justify-content: space-between; gap: calc(12 * var(--u)); height: calc(33 * var(--u)); border-bottom: 1px solid rgba(185, 196, 234, 0.14); }
+.drawer li { display: flex; align-items: center; justify-content: space-between; gap: calc(12 * var(--u)); height: calc(31 * var(--u)); border-bottom: 1px solid rgba(185, 196, 234, 0.14); }
 .drawer li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(20 * var(--u)); font-weight: 600; }
 .drawer li button { padding: calc(3 * var(--u)) calc(9 * var(--u)); font-size: calc(13 * var(--u)); }
 .drawer li button:hover { color: #ffc4b8; border-color: #ff9d86; }
+
+.drawer .graphics { position: relative; margin-top: auto; text-align: left; }
+.drawer .graphics > div { right: auto; left: 0; }
 
 .request { position: absolute; width: calc(300 * var(--u)); right: calc(24 * var(--u)); top: calc(24 * var(--u)); animation: appear 0.4s ease-out; }
 /* Over the lower half of the left stele: neither the question, the video nor an answer. */

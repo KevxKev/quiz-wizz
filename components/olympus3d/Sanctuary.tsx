@@ -5,20 +5,24 @@ import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
 
+import { DRACO, LIGHTS, MODELS } from "./assets";
 import { BILLBOARD_VERTEX, NOISE, PLAIN_VERTEX } from "./glsl";
 import { DOORWAY, REALM } from "./layout";
 import { Forecourt } from "./Realm";
 import { PartyGlow, ShadowGod, type God } from "./ShadowGods";
-import { DRACO, useNightReflections, useStone } from "./stone";
+import { useNightReflections, useStone } from "./stone";
 
-const MODEL = "/olympus/sanctuary.glb";
-const LIGHTS = ["/olympus/sanctuary-light.webp", "/olympus/islet-light.webp"];
+const MODEL = MODELS.sanctuary;
 
 type Guest = { god: God; at: [number, number, number]; scale: number };
 const ISLETS: { at: [number, number, number]; scale: number; turn: number; guests: Guest[] }[] = [
   { at: [66, 17, -128], scale: 1.45, turn: 0.4, guests: [{ god: "dionysus", at: [-4.35, 0, -0.5], scale: 1.05 }, { god: "hermes", at: [4.1, 0, 1.6], scale: 1.0 }] },
   { at: [-66, 36, -150], scale: 1.5, turn: 2.2, guests: [{ god: "athena", at: [3.95, 0, -0.35], scale: 1.05 }] },
 ];
+
+const place = new THREE.Vector3();
+/** How long Athena's islet takes from the one place to the other. */
+const ISLET_SECONDS = 6;
 
 /** Light standing in the temple doorway. `power` follows how many players are ready. */
 function Doorway({ power }: { power: number }) {
@@ -94,9 +98,11 @@ function Doorway({ power }: { power: number }) {
 export function Sanctuary({ power, calm, leaving = false }: { power: number; calm: boolean; leaving?: boolean }) {
   const { nodes } = useGLTF(MODEL, DRACO) as unknown as { nodes: Record<string, THREE.Object3D> };
   const reflections = useNightReflections();
-  const dress = useStone(LIGHTS, reflections);
+  const dress = useStone(LIGHTS.sanctuary, reflections);
   const pathMaterial = useRef<THREE.ShaderMaterial>(null);
   const isletGroup = useRef<THREE.Group>(null);
+  /** How far Athena's islet is from its place in the lobby: 1 is that of the main menu. */
+  const sunk = useRef<number | null>(null);
 
   const { sanctuary, islet } = useMemo(() => ({ sanctuary: dress(nodes.Sanctuary, 0), islet: dress(nodes.Islet, 1) }), [dress, nodes]);
   const islets = useMemo(() => ISLETS.map(() => islet.clone(true)), [islet]);
@@ -110,15 +116,22 @@ export function Sanctuary({ power, calm, leaving = false }: { power: number; cal
     if (far.current) {
       far.current.visible = Boolean(camera.userData.outside);
       // One of them stands where the opening of the main menu begins.
-      far.current.children[2].visible = camera.userData.far !== false;
+      far.current.children[1].visible = camera.userData.far !== false;
     }
     if (pathMaterial.current) {
       pathMaterial.current.uniforms.uTime.value = t;
       pathMaterial.current.uniforms.uPower.value = THREE.MathUtils.damp(pathMaterial.current.uniforms.uPower.value, power, 1.6, dt);
     }
-    const left = isletGroup.current?.children[1];
-    if (left) left.visible = ((camera.userData.moon as number | undefined) ?? 0) < 0.5; // the title of the main menu stands there
-    if (!calm) isletGroup.current?.children.forEach((o, i) => { o.position.y = ISLETS[i].at[1] + Math.sin(t * 0.16 + i * 2) * 0.9; });
+    const low = camera.userData.realm ? 1 : 0;
+    sunk.current = calm || sunk.current === null ? low : THREE.MathUtils.clamp(sunk.current + Math.sign(low - sunk.current) * Math.min(dt, 0.05) / ISLET_SECONDS, 0, 1);
+    isletGroup.current?.children.forEach((o, i) => {
+      const spot = ISLETS[i], k = i === 1 ? THREE.MathUtils.smootherstep(sunk.current!, 0, 1) : 0, { at, turn, scale } = REALM.athena;
+      o.position.set(...spot.at);
+      if (k > 0) o.position.lerp(place.set(...at), k);
+      if (!calm) o.position.y += Math.sin(t * 0.16 + i * 2) * 0.9;
+      o.scale.setScalar(THREE.MathUtils.lerp(spot.scale, scale, k));
+      o.children[0].rotation.y = THREE.MathUtils.lerp(spot.turn, turn, k);
+    });
   });
 
   const goldGeometry = (nodes.Gold as THREE.Mesh).geometry;

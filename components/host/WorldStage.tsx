@@ -5,9 +5,12 @@ import { Component, createContext, useCallback, useEffect, useMemo, useRef, useS
 import { createPortal } from "react-dom";
 
 import type { OlympusSceneProps } from "@/components/olympus3d/OlympusScene";
+import { askGraphicsCard } from "@/lib/graphics-card";
+import { adaptQuality, isSoftware, PROFILES, startQuality, useQuality } from "@/lib/quality";
 
 // The 3D world is a separate download: phones never load it.
-const OlympusScene = dynamic(() => import("@/components/olympus3d/OlympusScene"), { ssr: false });
+const load = () => import("@/components/olympus3d/OlympusScene");
+const OlympusScene = dynamic(load, { ssr: false });
 
 /** If the 3D scene fails for any reason, the game carries on with the flat backdrop. */
 class SceneBoundary extends Component<{ onFail: () => void; children: ReactNode }, { failed: boolean }> {
@@ -23,16 +26,8 @@ class SceneBoundary extends Component<{ onFail: () => void; children: ReactNode 
   }
 }
 
-let webglSupport: boolean | null = null;
-/** False without WebGL 2, or with ?scene=off in the address (to use or test the 2D version). */
-function canShowScene() {
-  if (webglSupport === null) {
-    const wanted = new URLSearchParams(window.location.search).get("scene") !== "off";
-    webglSupport = wanted && Boolean(document.createElement("canvas").getContext("webgl2"));
-  }
-  return webglSupport;
-}
-
+/** With ?scene=off in the address the 2D version is used (or tested). */
+const sceneOff = () => new URLSearchParams(window.location.search).get("scene") === "off";
 const never = () => () => {};
 /** Follows a CSS media query; `unknown` is the answer on the server and at the very first moment. */
 export function useMedia(query: string, unknown = false) {
@@ -49,9 +44,19 @@ export const useSmallScreen = () => useMedia(SMALL);
 /** The same for sound: nothing is loaded before it is certain that this is not a phone. */
 export const useSilentScreen = () => useMedia(SMALL, true);
 
+let hurried = false;
+/** A screen that is going to show the world says so as early as it can: the graphics card wakes up
+    and the models are unpacked while the page is still being put together. */
+export function expectWorld() {
+  if (hurried || typeof window === "undefined" || window.matchMedia(SMALL).matches || sceneOff()) return;
+  hurried = true;
+  void askGraphicsCard();
+  void load().then((world) => world.unpackAhead()).catch(() => {});
+}
+
 export type SceneState = "loading" | "ready" | "flat";
 /** What a screen asks of the world. */
-export type Wish = Pick<OlympusSceneProps, "show" | "flames" | "power" | "encores" | "listening" | "stage" | "paused">;
+export type Wish = Pick<OlympusSceneProps, "show" | "flames" | "power" | "encores" | "listening" | "stage" | "paused" | "hold">;
 type Refs = Pick<OlympusSceneProps, "plates" | "signs"> & { board: RefObject<HTMLDivElement | null>; tablet: RefObject<HTMLElement | null> };
 
 export type Stage = {
@@ -66,17 +71,14 @@ export type Stage = {
 };
 export const StageContext = createContext<Stage>({ scene: "flat", calm: false, refs: null, hang: () => () => {}, ask: () => {} });
 
-/** How long the world is kept, at rest, after the last screen that showed it: long enough to
-    write a song and come back to the main menu without loading it again. */
-const KEEP_MS = 600_000;
-
 /** Holds the game's one 3D world above the pages, so that it goes on while the address changes:
     from the main menu through the gate to the lobby is one camera movement. The screens show it
     with <TvWorld>; nothing is downloaded before the first of them asks for it. */
 export function WorldStage({ children }: { children: ReactNode }) {
-  const supported = useSyncExternalStore(never, canShowScene, () => true);
+  const off = useSyncExternalStore(never, sceneOff, () => false);
   const calm = useMedia("(prefers-reduced-motion: reduce)");
   const [progress, setProgress] = useState<"loading" | "ready" | "failed">("loading");
+  const [card, setCard] = useState(false); // known, and good enough for 3D
   const [wish, setWish] = useState<Wish | null>(null);
   const [shown, setShown] = useState(false);
   const [home] = useState(() => (typeof document === "undefined" ? null : Object.assign(document.createElement("div"), { style: "position:absolute;inset:0" })));
@@ -99,24 +101,40 @@ export function WorldStage({ children }: { children: ReactNode }) {
   }, [home]);
   const ask = useCallback((next: Wish, wait: boolean) => setWish((now) => (wait && !now ? now : next)), []);
 
+  const { choice, level } = useQuality();
+  // Without a graphics card the flat version is the better one, unless a quality was chosen by hand.
+  // `shown`: a phone asks for the world for one moment, until the page knows that it is a phone.
+  const asked = wish !== null && shown && !off;
+  useEffect(() => {
+    if (!asked) return;
+    let gone = false;
+    void askGraphicsCard().then((found) => {
+      if (gone) return;
+      if (found && (startQuality(found.card).choice !== "auto" || !isSoftware(found.card))) setCard(true); else setProgress("failed");
+    });
+    return () => { gone = true; };
+  }, [asked]);
+  // At rest the world is kept for a while after the last screen that showed it, on a good computer
+  // long enough to write a song and come back to the main menu without loading it again.
+  const { keepMs } = PROFILES[level];
   useEffect(() => {
     if (shown || !wish) return;
     const timer = window.setTimeout(() => {
       setWish(null);
       setProgress((p) => (p === "failed" ? p : "loading"));
-    }, KEEP_MS);
+    }, keepMs);
     return () => window.clearTimeout(timer);
-  }, [shown, wish]);
+  }, [shown, wish, keepMs]);
 
-  const scene: SceneState = !supported || progress === "failed" ? "flat" : progress;
+  const scene: SceneState = off || progress === "failed" ? "flat" : progress;
   const stage = useMemo<Stage>(() => ({ scene, calm, refs: { plates, signs, board, tablet }, hang, ask }), [scene, calm, hang, ask]);
 
   return (
     <StageContext value={stage}>
       {children}
-      {home && wish && scene !== "flat" && createPortal(
+      {home && wish && card && scene !== "flat" && createPortal(
         <SceneBoundary onFail={handleFail}>
-          <OlympusScene {...wish} paused={wish.paused || !shown} calm={calm} plates={plates} signs={signs} board={board} tablet={tablet} onReady={handleReady} onFail={handleFail} />
+          <OlympusScene {...wish} paused={wish.paused || !shown} quality={level} onQuality={choice === "auto" ? adaptQuality : null} calm={calm} plates={plates} signs={signs} board={board} tablet={tablet} onReady={handleReady} onFail={handleFail} />
         </SceneBoundary>,
         home,
       )}

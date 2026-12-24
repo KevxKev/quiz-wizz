@@ -11,11 +11,14 @@ import { DESTINATIONS, type Destination } from "@/components/olympus3d/layout";
 import { ARRIVAL, playSound, prepareSounds } from "./stage-sounds";
 import { wasAdmitted } from "@/components/AdminGate";
 import { savedRoom } from "@/lib/host-room";
+import { enterOlympus, leaveOpening, useOpening } from "@/lib/opening";
+import { useInBrowser } from "@/lib/player-session";
 import { LyreMark } from "@/components/LyreMark";
+import { QualityPicker } from "./QualityPicker";
 import css from "./TvMenu.module.css";
 import { TvWorld, TvWorldContext } from "./TvWorld";
-import { useLobbyMusic } from "./useLobbyMusic";
-import { useSilentScreen } from "./WorldStage";
+import { fetchMusic, primeMusic, useLobbyMusic } from "./useLobbyMusic";
+import { expectWorld, StageContext, useSilentScreen } from "./WorldStage";
 
 const PLACES: Record<Destination, { href: string; name: string; about: string; show: Show; flight: number }> = {
   join: { href: "/join", name: "JOIN A GAME", about: "On your phone, with the room code", show: { place: "realm", view: "harbour" }, flight: 1500 },
@@ -25,8 +28,10 @@ const PLACES: Record<Destination, { href: string; name: string; about: string; s
   entry: { href: "/submit", name: "ADD ENTRY", about: "Songs, clips and answers for the vault", show: { place: "realm", view: "vault" }, flight: 1700 },
 };
 const Rehearsals = dynamic(() => import("./Rehearsals"), { ssr: false });
-const MENU: Show = { place: "realm", view: "menu" };
+const MENU = { place: "realm", view: "menu" } as const;
 const ALTAR: Show = { place: "realm", view: "altar" };
+
+expectWorld();
 
 /** The main menu: a view over Olympus. Its three destinations are places in that world, and
     ordinary links at the same time. `onChoose` replaces the navigation (for the preview). */
@@ -36,16 +41,31 @@ export function TvMenu({ onChoose }: { onChoose?: (destination: Destination) => 
   const [focus, setFocus] = useState<Destination | null>(null);
   const [leaving, setLeaving] = useState<Destination | null>(null);
   const [night, setNight] = useState(false);
-  // The game opens with a flight round Olympus. Any click or key takes the camera to the menu.
+  // The game opens with ENTER OLYMPUS and, together with the music, a flight round the islands.
+  // From then on any click or key takes the camera to the menu.
+  const { scene } = useContext(StageContext);
+  const opening = useOpening();
+  useEffect(() => leaveOpening, []);
+  const flat = scene === "flat", begun = flat || (opening !== "waiting" && scene === "ready");
   const [hurry, setHurry] = useState(false);
   useEffect(() => {
-    const go = () => setHurry(true);
+    if (!begun) return;
+    const go = (event: Event) => { if (!(event as globalThis.KeyboardEvent).repeat) setHurry(true); };
     window.addEventListener("pointerdown", go);
     window.addEventListener("keydown", go);
     return () => { window.removeEventListener("pointerdown", go); window.removeEventListener("keydown", go); };
-  }, []);
-  useLobbyMusic(undefined, null, null, silent);
+  }, [begun]);
+  // The flight is over, and the menu has come to rest.
+  const [rested, setRested] = useState(false);
+  useEffect(() => {
+    if (!begun) return;
+    const timer = window.setTimeout(() => setRested(true), hurry ? 3500 : 18_000);
+    return () => window.clearTimeout(timer);
+  }, [begun, hurry]);
+  useLobbyMusic(undefined, null, null, silent || !(begun || opening === "known"));
   useEffect(() => { if (!silent) prepareSounds(ARRIVAL); }, [silent]);
+  // The song is large; it comes after everything that can be seen.
+  useEffect(() => { if (!silent && scene === "ready" && opening === "waiting") fetchMusic(); }, [silent, scene, opening]);
 
   useEffect(() => {
     if (!leaving) return;
@@ -58,12 +78,40 @@ export function TvMenu({ onChoose }: { onChoose?: (destination: Destination) => 
   }, [leaving, onChoose, router]);
 
   const [toAltar, setToAltar] = useState(false);
-  const show: Show = leaving ? (leaving === "host" && toAltar ? ALTAR : PLACES[leaving].show) : { ...MENU, focus, hurry } as Show;
+  const show: Show = leaving ? (leaving === "host" && toAltar ? ALTAR : PLACES[leaving].show) : { ...MENU, focus, hurry, aerial: opening !== "known" };
   return (
-    <TvWorld show={show} dim={night} lightOnPhones>
-      {!silent && <Rehearsals />}
+    <TvWorld show={show} dim={night} lightOnPhones hold={opening === "waiting"} cover={!flat && <div className={css.still} data-view={opening === "known" ? "menu" : "opening"} data-calm={opening === "waiting" ? "" : undefined} data-gone={scene === "ready" ? "" : undefined} aria-hidden />}>
+      {!silent && !flat && <Rehearsals go={scene === "ready" && !leaving && (opening !== "flying" || rested)} />}
       <Destinations focus={focus} leaving={leaving} onFocus={setFocus} onLeave={(to) => { setToAltar(!savedRoom()); setLeaving(to); }} replaced={onChoose} />
     </TvWorld>
+  );
+}
+
+/** The one thing to do before Olympus opens. It may be pressed before everything is there: the
+    gates then open by themselves as soon as they can. */
+function Enter() {
+  const { scene } = useContext(TvWorldContext);
+  const opening = useOpening(), awake = useInBrowser();
+  const waiting = opening === "waiting";
+  const enter = () => { primeMusic(); enterOlympus(); };
+  const act = useRef(enter);
+  useEffect(() => { act.current = enter; });
+  useEffect(() => {
+    if (!waiting) return;
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.repeat || (event.key !== "Enter" && event.key !== " ") || document.activeElement !== document.body) return;
+      event.preventDefault();
+      act.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [waiting]);
+  if (!awake || scene === "flat" || (!waiting && (opening === "known" || scene === "ready"))) return null;
+  return (
+    <div className={css.enter} data-ready={scene === "ready" ? "" : undefined}>
+      <button type="button" onClick={enter} disabled={!waiting}>{waiting ? "ENTER OLYMPUS" : "OLYMPUS AWAKENS"}</button>
+      <i aria-hidden />
+    </div>
   );
 }
 
@@ -71,7 +119,7 @@ function Destinations({ focus, leaving, onFocus, onLeave, replaced }: { focus: D
   const { scene, calm, signs } = useContext(TvWorldContext);
   const list = useRef<HTMLElement>(null);
   const setSkip = (el: HTMLElement | null) => { signs?.current.splice(DESTINATIONS.length, 1, el); };
-  const flies = scene === "ready" && !calm;
+  const flies = scene === "ready" && !calm, waiting = useOpening() === "waiting" && scene !== "flat";
 
   const moveFocus = (event: KeyboardEvent) => {
     const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
@@ -90,14 +138,15 @@ function Destinations({ focus, leaving, onFocus, onLeave, replaced }: { focus: D
   }, []);
 
   return (
-    <main className={css.stage} data-scene={scene} data-leaving={leaving ? "" : undefined} inert={leaving !== null}>
+    <main className={css.stage} data-scene={scene} data-leaving={leaving ? "" : undefined} data-waiting={waiting ? "" : undefined} inert={leaving !== null}>
       <div className={css.scrim} aria-hidden />
       <header className={css.title}>
         <LyreMark className={css.mark} />
         <h1><span>OLYMPUS</span> <span>NIGHT</span></h1>
         <p>MUSIC QUIZ · PARTY EDITION</p>
       </header>
-      <nav ref={list} className={css.places} aria-label="Main menu" onKeyDown={moveFocus}>
+      <Enter />
+      <nav ref={list} className={css.places} aria-label="Main menu" inert={waiting} onKeyDown={moveFocus}>
         {DESTINATIONS.map((name, i) => (
           <div key={name} ref={(el) => { if (signs) signs.current[i] = el; }} className={css.place} data-place={name} data-on={focus === name ? "" : undefined}>
             <Link
@@ -119,6 +168,7 @@ function Destinations({ focus, leaving, onFocus, onLeave, replaced }: { focus: D
         ))}
       </nav>
       {scene === "ready" && !calm && <button type="button" ref={setSkip} className={css.skip}>SKIP INTRO</button>}
+      {scene !== "loading" && !waiting && <QualityPicker className={css.graphics} />}
     </main>
   );
 }

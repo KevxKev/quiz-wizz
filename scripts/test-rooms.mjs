@@ -2,13 +2,15 @@
 // back, voting, privacy, late answers from the network, and the screens that belong to them.
 // Needs `npm run db:start` and `npm run dev` running first.
 //   npm run test:rooms                 everything except the marathon (about a minute)
-//   npm run test:rooms -- --marathon   24 players × 50 rounds, every score calculated twice (some minutes)
+//   npm run test:rooms -- --marathon   24 players × 50 rounds, every score calculated twice (a minute)
+//   npm run test:rooms -- --marathon --lifelike   the same as people play it: answers and votes one
+//                                      after the other, for a true picture of the network use (5 minutes)
 // Another address: npm run test:rooms -- http://localhost:4101. Not at the same time as the other tests.
 import { execSync } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 
-import { followGame, unpack } from "../lib/game-state.ts";
+import { followGame, holding, unpack } from "../lib/game-state.ts";
 import { buildLeaderboard } from "../lib/room.ts";
 import { STAND_IN_API } from "./youtube-stand-in.mjs";
 
@@ -89,7 +91,23 @@ const trueRanking = async (id) => {
   const average = (p) => (p.right ? Math.round(p.ms / p.right) : Infinity);
   return { answers: rows.length, list: [...people.values()].sort((a, b) => b.score - a.score || average(a) - average(b) || a.name.localeCompare(b.name, "en")).map((p) => `${p.name} ${p.score}`) };
 };
-const asRanked = (raw) => { const { state } = unpack(raw); return buildLeaderboard(state.players, state.rounds, state.answers).map((p) => `${p.nickname} ${p.score}`); };
+const rankingIn = (state) => buildLeaderboard(state.players, state.rounds, state.answers).map((p) => `${p.nickname} ${p.score}`);
+const asRanked = (raw) => rankingIn(unpack(raw).state);
+/** A screen that goes on reading: it only asks for what it does not have, like the real ones. */
+const follower = (name, args, pass) => {
+  let held = null;
+  return async () => {
+    const { data, error } = await rpc(name, { ...args, ...holding(held) }, pass);
+    if (error) throw new Error(error);
+    const { state } = unpack(data, held);
+    held = { state, people: data.people };
+    return { raw: data, state };
+  };
+};
+const tvFollower = (id, pass) => follower("host_state", { p_room_id: id }, pass), phoneFollower = (p) => follower("player_state", proof(p));
+/** The same picture, whatever the order of its answers. What the screen keeps from the time when a
+    round was the current one (its question, its song) may be more than a fresh reading brings. */
+const alike = (a, b) => { const plain = (s) => ({ ...s, answers: [...s.answers].sort((x, y) => (x.id < y.id ? -1 : 1)), rounds: s.rounds.map(({ id, round_number, state, correct_answer, clip_start_seconds, clip_end_seconds }) => ({ id, round_number, state, correct_answer, clip_start_seconds, clip_end_seconds })) }); return same(plain(a), plain(b)); };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // ── 1. The database alone ───────────────────────────────────────────────────
@@ -224,30 +242,78 @@ async function guessing() {
   await db("wrong_codes?at=gte.2000-01-01", { method: "DELETE" });
 }
 
+async function lighterReadings() {
+  const pass = await newPass(), { id, code } = await openRoom(pass), elsewhere = await openRoom(await newPass());
+  const ida = await enter(code, "Ida"), jon = await enter(code, "Jon");
+  await enter(elsewhere.code, "Somebody");
+  const tv = tvFollower(id, pass), phone = phoneFollower(ida);
+  await tv(); await phone();
+  await rpc("start_game", { p_room_id: id, p_total_rounds: 5 }, pass);
+  let wrong = 0, readings = 0, leaks = 0, finished = null, repeated = 0;
+  const compare = async () => {
+    const [a, b, fullTv, fullPhone] = await Promise.all([tv(), phone(), tvPicture(id, pass), picture(ida)]);
+    readings += 1;
+    if (!alike(a.state, unpack(fullTv).state) || !alike(b.state, unpack(fullPhone).state)) wrong += 1;
+    // Whatever a phone says it has, it hears no more than one that says nothing.
+    const now = fullPhone.room, open = fullPhone.rounds.find((d) => d.id === now.current_round_id);
+    if (["playing", "clip_playing"].includes(now.status)) for (const p_round of [now.current_round_id, elsewhere.id, crypto.randomUUID(), finished]) {
+      const { data } = await rpc("player_state", { ...proof(ida), p_round }), mine = data.rounds.find((d) => d.id === open.id);
+      if (mine.correct_answer !== null || JSON.stringify(data).includes("youtube_video_id") || !same(mine, open) || data.answers.some(([n, who]) => n === mine.round_number && who !== ida.player_id)) leaks += 1;
+    }
+    if (a.raw.from && a.raw.rounds.some((d) => d.round_number <= a.raw.from && d.id !== a.raw.room.current_round_id)) repeated += 1;
+    finished = a.state.rounds.findLast((d) => d.state === "closed")?.id ?? null;
+  };
+  for (let i = 0; i < 60; i += 1) {
+    const r = await roomNow(id);
+    if (r.status === "finished") break;
+    if (r.status === "clip_playing") { await compare(); for (const [n, p] of [ida, jon].entries()) await rpc("submit_answer", { ...proof(p), p_round_id: r.current_round_id, p_answer: "ABCD"[(i + n) % 4] }); }
+    if (r.current_round_number === 3 && r.status === "revealed") { await rpc("remove_player", { p_room_id: id, p_room_player_id: jon.room_player_id }, pass); await compare(); Object.assign(jon, (await comeBack(code, "Jon", id, pass)).after.session); }
+    await compare();
+    await advance(id, pass);
+  }
+  await compare();
+  check("reading only what is new gives the same picture as reading everything, on TV and phone, in every phase", wrong === 0 && readings > 15, `${readings} moments`);
+  check("finished rounds are not sent again", repeated === 0);
+  check("no phone learns more by claiming to have other rounds", leaks === 0);
+  const before = finished;
+  await rpc("start_game", { p_room_id: id, p_total_rounds: 5 }, pass);
+  const again = await tv(), again2 = await phone();
+  check("a rematch is read from its beginning", again.raw.from === 0 && again2.raw.from === 0 && alike(again.state, unpack(await tvPicture(id, pass)).state) && !again.state.rounds.some((d) => d.id === before));
+  const old = (await rpc("host_state", { p_room_id: id, p_known: null }, pass)).data;
+  check("the version before this one can still read", old.from === 0 && Array.isArray(old.players) && old.players.length === 2);
+}
+
 // ── 2. Late and lost answers from the network ───────────────────────────────
 async function lateAnswers() {
   const snapshot = (n) => ({ revision: n, state: { revision: n } });
-  const run = async (script, { announce = [], ms = 1200, everyMs = 100000 } = {}) => {
+  const run = async (script, { announce = [], numbers = [], ms = 1200, everyMs = 100000 } = {}) => {
     const shown = [], online = [];
     let calls = 0;
     const game = followGame({ everyMs, onState: (s) => shown.push(s.revision), onGone: (why) => shown.push(why), onOnline: (ok) => { if (online.at(-1) !== ok) online.push(ok); },
       read: async () => { const [delay, what] = script[Math.min(calls++, script.length - 1)]; await sleep(delay); if (what instanceof Error) throw what; return what; } });
     void game.refresh();
     for (const at of announce) setTimeout(() => void game.refresh(), at);
+    for (const [at, revision] of numbers) setTimeout(() => game.announce(revision), at);
     await sleep(ms);
     game.stop();
     return { shown, online, calls };
   };
-  const [late, lost, stormy, gone] = await Promise.all([
+  const [late, lost, stormy, gone, known, newer] = await Promise.all([
     // The first answer (5) needs 2.4 s; a second reading, begun meanwhile, already brought 9.
     run([[2400, snapshot(5)], [50, snapshot(9)]], { announce: [1600], ms: 3200 }),
     run([[10, new Error("Failed to fetch")], [10, new Error("Failed to fetch")], [10, snapshot(3)]], { ms: 2600 }),
     run([[60, snapshot(1)], [60, snapshot(4)], [60, snapshot(3)], [60, snapshot(4)], [60, snapshot(8)]], { announce: [5, 10, 15, 20, 90, 100, 200, 300, 400], ms: 900 }),
     run([[10, snapshot(1)], [10, { gone: "removed" }], [10, snapshot(7)]], { announce: [100, 200, 300], ms: 600 }),
+    // Announcements 1 to 4 are about pictures it has; so is 5, which arrives while 5 is being read.
+    run([[10, snapshot(4)], [100, snapshot(5)]], { numbers: [[50, 1], [60, 4], [100, 5], [120, 5], [130, 3]], ms: 600 }),
+    // Number 6 is announced while an older picture is on its way: it is fetched afterwards.
+    run([[100, snapshot(5)], [20, snapshot(6)]], { numbers: [[30, 6], [40, 6]], ms: 600 }),
   ]);
   check("an older picture that arrives late is thrown away", same(late.shown, [9]), late.shown.join());
   check("a lost connection is told, retried, and told again when it is back", same(lost.online, [false, true]) && same(lost.shown, [3]));
   check("many announcements at once never lead backwards and do not pile up", stormy.shown.every((n, i, all) => i === 0 || n > all[i - 1]) && stormy.shown.at(-1) === 8 && stormy.calls <= 9, `${stormy.shown.join()} in ${stormy.calls} readings`);
+  check("what is on the screen already is not read again when it is announced", known.calls === 2 && same(known.shown, [4, 5]), `${known.calls} readings`);
+  check("an announced picture is always fetched", newer.calls === 2 && same(newer.shown, [5, 6]), `${newer.calls} readings`);
   check("after a farewell nothing more is shown", same(gone.shown, [1, "removed"]), gone.shown.join());
 }
 
@@ -421,36 +487,48 @@ async function fullHouse() {
 }
 
 // ── 4. The marathon ─────────────────────────────────────────────────────────
+const LIFELIKE = process.argv.includes("--lifelike");
 async function marathon() {
   const tv = await openScreen({ width: 1600, height: 900 }), small = { width: 390, height: 844 };
   const { code, id } = await createRoom(tv);
   const people = await Promise.all(Array.from({ length: 22 }, (_, i) => enter(code, `Bot ${i + 1}`)));
   const phones = [await openScreen(small, { phone: true }), await openScreen(small, { phone: true })];
   for (const [i, phone] of phones.entries()) { await join(phone, code, `Human ${i + 1}`); await phone.waitForURL("**/answer"); people.push(null); }
+  // What the TV and one phone download from the database (uncompressed) and by live connection.
+  const traffic = [tv, phones[0]].map((page) => {
+    const sum = { requests: 0, bytes: 0, live: 0 };
+    page.on("requestfinished", async (request) => { if (request.url().startsWith(`${API}/rest`)) { sum.requests += 1; try { sum.bytes += (await request.response()).ok() ? (await (await request.response()).body()).length : 0; } catch { /* the page has closed */ } } });
+    page.on("websocket", (socket) => { if (socket.url().includes("/realtime/")) socket.on("framereceived", ({ payload }) => { sum.live += payload.length; }); });
+    return sum;
+  });
   const token = await tv.evaluate(() => JSON.parse(Object.entries(localStorage).find(([k]) => k.endsWith("-auth-token"))[1]).access_token);
   await rpc("start_game", { p_room_id: id, p_total_rounds: 50 }, token);
+  const readers = [tvFollower(id, token), ...people.filter(Boolean).map(phoneFollower)], humans = await Promise.all(phones.map(async (phone) => { const s = await sessionOn(phone); return phoneFollower({ room_player_id: s.roomPlayerId, secret: s.secret }); }));
   let worthies = 0, wrongRounds = 0, slowest = 0;
   for (let number = 1; number <= 50; number += 1) {
     const r = await until(async () => { const now = await roomNow(id); if (now.current_round_number === number && now.status === "clip_playing") return now; if (now.status === "playing" || now.status === "worthy_playing" || now.status === "revealed") await advance(id, token); return null; }, 20000);
     if (!r) throw new Error(`round ${number} did not start`);
     const right = (await db(`round_secrets?round_id=eq.${r.current_round_id}`))[0].correct_answer, wrong = right === "A" ? "B" : "A";
     // The better the bot's number, the more often it is right; all at the same moment.
-    const sent = Promise.all(people.filter(Boolean).map(async (p, i) => { await sleep((i * 7 + number * 13) % 160); return rpc("submit_answer", { ...proof(p), p_round_id: r.current_round_id, p_answer: (i * 31 + number * 17) % 24 >= i * 0.7 ? right : wrong }); }));
+    const sent = Promise.all(people.filter(Boolean).map(async (p, i) => { await sleep(LIFELIKE ? ((i * 7 + number * 5) % 22) * 130 : (i * 7 + number * 13) % 160); return rpc("submit_answer", { ...proof(p), p_round_id: r.current_round_id, p_answer: (i * 31 + number * 17) % 24 >= i * 0.7 ? right : wrong }); }));
     await Promise.all(phones.map((phone, i) => phone.getByRole("button", { name: new RegExp(`^${(number + i) % 5 ? right : wrong}\\s`) }).click({ timeout: 8000 })));
     if ((await sent).some((a) => a.error)) check(`round ${number}: every answer accepted`, false, JSON.stringify((await sent).find((a) => a.error)));
     const since = Date.now();
     if (!await until(async () => (await roomNow(id)).status !== "clip_playing", 5000)) check(`round ${number} closes as soon as everyone has answered`, false);
     slowest = Math.max(slowest, Date.now() - since);
     const truth = await trueRanking(id);
-    const pictures = await Promise.all([tvPicture(id, token), ...people.filter(Boolean).map(picture), ...await Promise.all(phones.map(async (phone) => (await rpc("player_state", proofOf(await sessionOn(phone)))).data))]);
-    if (truth.answers !== number * 24 || !pictures.every((raw) => same(asRanked(raw), truth.list))) { wrongRounds += 1; check(`round ${number}: TV and all 24 phones have the true scores`, false, `${truth.answers} answers; ${pictures.map(asRanked).map((l) => l.findIndex((x, i) => x !== truth.list[i])).join()}; ${JSON.stringify(asRanked(pictures[0]).filter((x, i) => x !== truth.list[i]).slice(0, 3))} instead of ${JSON.stringify(truth.list.filter((x, i) => x !== asRanked(pictures[0])[i]).slice(0, 3))}`); }
+    const pictures = await Promise.all([...readers, ...humans].map(async (read) => rankingIn((await read()).state)));
+    if (truth.answers !== number * 24 || !pictures.every((list) => same(list, truth.list))) { wrongRounds += 1; check(`round ${number}: TV and all 24 phones have the true scores`, false, `${truth.answers} answers; ${pictures.map((l) => l.findIndex((x, i) => x !== truth.list[i])).join()}; ${JSON.stringify(pictures[0].filter((x, i) => x !== truth.list[i]).slice(0, 3))} instead of ${JSON.stringify(truth.list.filter((x, i) => x !== pictures[0][i]).slice(0, 3))}`); }
     if (number === 50) await until(async () => (await tv.locator("[aria-label=Standings]").innerText().catch(() => "")).length > 0, 4000);
     if (number % 10 === 0) console.log(`       round ${number}: ${truth.answers} answers, leader ${truth.list[0]}`);
     // The TV itself decides that the round is over; the marathon only shortens the reveal.
     await until(async () => (await roomNow(id)).status === "revealed", 3000);
+    // Six of them vote for hearing the whole song: not enough for it.
+    if (LIFELIKE) for (const p of people.slice(0, 6)) { await rpc("player_vote_worthy", { ...proof(p), p_worthy: true }); await sleep(180); }
     await advanceNaming(id, token);
     if ((await roomNow(id)).status === "worthy_playing") { worthies += 1; await advanceNaming(id, token); }
   }
+  for (const [i, name] of ["TV", "one phone"].entries()) console.log(`       network, ${name}: ${traffic[i].requests} readings, ${(traffic[i].bytes / 1e6).toFixed(2)} MB; live messages ${(traffic[i].live / 1e6).toFixed(2)} MB`);
   const truth = await trueRanking(id);
   check("50 rounds with 24 players: 1,200 answers stored", truth.answers === 1200, truth.answers);
   check("after every single round, TV and all 24 phones had the true scores and ranking", wrongRounds === 0);
@@ -482,7 +560,7 @@ try {
   if (process.argv.includes("--marathon")) await marathon();
   else {
     // Side by side: each has rooms of its own. Guessing codes would lock the others out, so it comes last.
-    const parts = await Promise.allSettled([roomRules(), lateAnswers(), screens(), fullHouse()]);
+    const parts = await Promise.allSettled([roomRules(), lighterReadings(), lateAnswers(), screens(), fullHouse()]);
     for (const part of parts) if (part.status === "rejected") check(part.reason.message.split("\n").slice(0, 3).join(" "), false);
     await guessing();
     const hosts = [...contacted];

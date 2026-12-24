@@ -23,6 +23,8 @@
 .flat { position: absolute; inset: 0; isolation: isolate; }
 .scene { position: absolute; inset: 0; opacity: 0; transition: opacity 1.8s ease; }
 .world[data-scene="ready"] .scene { opacity: 1; }
+/* Behind a cover that shows the same picture there is nothing to fade in. */
+.world[data-covered] .scene { transition: none; }
 
 /* Screens that are not redesigned yet stay readable in front of the temple. */
 .dusk { position: absolute; inset: 0; background: rgba(6, 8, 30, 0.88); opacity: 0; transition: opacity 0.35s ease; pointer-events: none; }

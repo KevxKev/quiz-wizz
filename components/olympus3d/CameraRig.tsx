@@ -14,8 +14,8 @@ import { addCarry, flightAt, passed as flown, planFlight, rest, takeAlong, turnB
 export type Show =
   /** The way there: main menu, gates and altar. `open`: the gate in front of the camera opens.
       `focus`: the highlighted destination. `charging`: a room is being created.
-      `hurry`: no patience for the flight round Olympus. */
-  | { place: "realm"; view: RealmView; open?: boolean; focus?: Destination | null; charging?: boolean; hurry?: boolean }
+      `aerial`: the game opens with a flight round Olympus; `hurry`: no patience for it. */
+  | { place: "realm"; view: RealmView; open?: boolean; focus?: Destination | null; charging?: boolean; aerial?: boolean; hurry?: boolean }
   | { place: "sanctuary" }
   | { place: "opening"; startsAt: number; endsAt: number }
   /** `since`: when this part of the round began, on the database clock. */
@@ -164,6 +164,7 @@ const PANORAMA: { at: Vec3; look: Vec3 }[] = [
 /** How quickly the eye follows the highlighted destination of the main menu. */
 const GLANCE = 3.4;
 const PANORAMA_SECONDS = 15, PANORAMA_TURN = 0.33;
+const through = new THREE.Matrix4();
 let panoramaShown = false; // once each time the game is opened
 function planPanorama(from: Shot, goal: Shot): Tour {
   const [first] = PANORAMA;
@@ -260,7 +261,7 @@ function pinBoard(page: HTMLElement, { zoom, x, y }: Framing, u: number, last: D
   } else if (page.style.willChange !== "auto") page.style.willChange = "auto";
 }
 
-export function CameraRig({ show, calm, begun, board, onPlace }: { show: Show; calm: boolean; /** The picture is visible: flights may begin. */ begun: boolean; board: RefObject<HTMLElement | null>; onPlace: (place: Place) => void }) {
+export function CameraRig({ show, calm, begun, stride, board, onPlace }: { show: Show; calm: boolean; /** The picture is visible: flights may begin. */ begun: boolean; /** The gods move with every so many pictures. */ stride: number; board: RefObject<HTMLElement | null>; onPlace: (place: Place) => void }) {
   const size = useThree((s) => s.size);
   const veil = useRef<THREE.ShaderMaterial>(null);
   const uniforms = useMemo(() => ({ uAmount: { value: 0 }, uNight: { value: 0 } }), []);
@@ -328,7 +329,7 @@ export function CameraRig({ show, calm, begun, board, onPlace }: { show: Show; c
       if (stage !== st.stage) {
         // The first sight of the altar is from the threshold of the gate.
         if (st.stage === null && stage === "altar" && !calm) { realmShot(now, "gate", t, w, h, calm, glance); st.stage = "gate"; }
-        if (st.stage === null && stage === "menu" && !calm && !panoramaShown) {
+        if (st.stage === null && stage === "menu" && !calm && realm?.aerial && !panoramaShown) {
           look();
           st.tour = planPanorama(from, now);
         } else if (st.stage !== null && !calm) {
@@ -410,6 +411,11 @@ export function CameraRig({ show, calm, begun, board, onPlace }: { show: Show; c
     if (panorama < 1) st.moon = panorama < PANORAMA_TURN ? 0 : 1;
     else st.moon = THREE.MathUtils.damp(st.moon, show.place === "realm" && (show.view === "menu" || show.view === "harbour" || show.view === "vault") ? 1 : 0, calm || t < 0.5 ? 99 : 1.5, step);
     cam.userData.outside = outside;
+    cam.userData.realm = show.place === "realm";
+    cam.userData.waiting = !begun;
+    cam.userData.stride = stride;
+    // Not now: the players are listening, or everybody watches the camera.
+    cam.userData.busy = st.tour !== null || st.flight < 1 || show.place === "opening" || (show.place === "theatre" && show.view !== "reveal");
     cam.userData.flying = st.tour !== null || st.flight < 1;
     cam.userData.moon = st.moon;
     // The names in the main menu wait until their islands are nearly in place.
@@ -428,6 +434,9 @@ export function CameraRig({ show, calm, begun, board, onPlace }: { show: Show; c
     cam.quaternion.copy(now.turn);
     cam.fov = now.fov;
     cam.setViewOffset(w, h, now.x * w, now.y * h, w, h); // also updates the projection
+    cam.updateMatrixWorld();
+    const sight = (cam.userData.sight ??= new THREE.Frustum()) as THREE.Frustum;
+    sight.setFromProjectionMatrix(through.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     st.cut = Math.max(0, st.cut - step * 1.4);
     if (veil.current) {
       veil.current.uniforms.uAmount.value = Math.max(light, st.cut);
