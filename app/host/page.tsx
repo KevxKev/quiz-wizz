@@ -8,9 +8,11 @@ import { compareStandings, votesNeeded } from "@/components/host/standings";
 import { TempleRehearsal, TvTemple, type TemplePhase, type TempleReveal } from "@/components/host/TvTemple";
 import { HallRehearsal, TvHall } from "@/components/host/TvHall";
 import { TvGate } from "@/components/host/TvGate";
+import { HostDesk, type Asking } from "@/components/host/HostDesk";
 import { TvSummoning } from "@/components/host/TvSummoning";
 import { TvWorld } from "@/components/host/TvWorld";
 import { useLobbyMusic } from "@/components/host/useLobbyMusic";
+import { rememberRoom, savedRoom } from "@/lib/host-room";
 import { useSecondsLeft } from "@/lib/use-seconds-left";
 
 import {
@@ -22,7 +24,7 @@ import {
   Ring,
   TX,
 } from "@/components/olympus";
-import { HostGate } from "@/components/HostGate";
+import { ClosedGate, HostGate } from "@/components/HostGate";
 import {
   buildLeaderboard,
   DEFAULT_REVEALED_REPLAY_SECONDS,
@@ -33,42 +35,17 @@ import type { Show } from "@/components/olympus3d/CameraRig";
 import { ceremonyFor } from "@/components/olympus3d/layout";
 import type { Scene } from "@/components/olympus3d/mood";
 import { serverNow, useServerClockSync } from "@/lib/server-clock";
-import {
-  formatSupabaseErrorMessage,
-  getSupabaseBrowserClient,
-  getSupabaseSetupMessage,
-} from "@/lib/supabase";
-import type { PlaybackMode, Room, RoomPlayer, RoundState } from "@/types/game";
+import { followRoom, readAsHost, type GameState } from "@/lib/game-state";
+import { formatSupabaseErrorMessage, getSupabaseBrowserClient, getSupabaseSetupMessage, isConnectionError, logProblem } from "@/lib/supabase";
+import { useWakeLock } from "@/lib/wake-lock";
+import type { PlaybackMode, Room, RoomPlayer, Round, RoundAnswer } from "@/types/game";
 
-// The TV remembers its room so a refresh (or a closed tab) can pick the game back up.
-const HOST_ROOM_STORAGE_KEY = "olympus-night-host-room-id";
 // Rooms idle longer than this are not resumed; the TV offers a fresh room instead.
 const HOST_RESUME_MAX_IDLE_MS = 12 * 60 * 60 * 1000;
 
-type RoundRow = {
-  id: string;
-  room_id: string;
-  round_number: number;
-  prompt_text: string;
-  answer_options: string[];
-  correct_answer: string | null;
-  state: RoundState;
-  youtube_video_id: string | null;
-  playback_mode: "audio-only" | "video-only" | "audio-video";
-  clip_start_seconds?: number | null;
-  clip_end_seconds?: number | null;
-  entry_title: string | null;
-  entry_artist: string | null;
-};
-
-type AnswerRow = {
-  id: string;
-  room_id: string;
-  round_id: string;
-  player_id: string;
-  answer_text: string;
-  answered_after_ms: number | null;
-};
+const NO_PLAYERS: RoomPlayer[] = [];
+const NO_ROUNDS: Round[] = [];
+const NO_ANSWERS: RoundAnswer[] = [];
 
 export default function HostPage() {
   return (
@@ -105,24 +82,46 @@ function HostScreen() {
   // After a refresh mid-game the browser blocks sound until someone clicks.
   const [needsResumeClick, setNeedsResumeClick] = useState(false);
   const [resumeNonce, setResumeNonce] = useState(0);
-  // Until it is known whether this TV still has a room, the gate stays closed.
-  const [resuming, setResuming] = useState(() => window.localStorage.getItem(HOST_ROOM_STORAGE_KEY) !== null);
-  const resumeCheckedRef = useRef(false);
+  const savedRef = useRef(savedRoom());
+  const [arriving, setArriving] = useState<boolean | "far">(false); // the camera is on its way to the lobby, from the hall or the altar
+  // The room this TV follows, and the newest picture of it. Until it is known whether the TV
+  // still has a room, the gate stays closed.
+  const [roomId, setRoomId] = useState<string | null>(savedRoom);
+  const [resuming, setResuming] = useState(roomId !== null);
+  const [game, setGame] = useState<GameState | null>(null);
+  const [offline, setOffline] = useState(false);
+  const feedRef = useRef<ReturnType<typeof followRoom> | null>(null);
+  const refresh = useCallback(() => feedRef.current?.refresh() ?? Promise.resolve(), []);
 
-  const [room, setRoom] = useState<Room | null>(null);
-  const [players, setPlayers] = useState<RoomPlayer[]>([]);
-  const [round, setRound] = useState<RoundRow | null>(null);
-  const [allRounds, setAllRounds] = useState<RoundRow[]>([]);
-  const [answers, setAnswers] = useState<AnswerRow[]>([]);
-  const [allAnswers, setAllAnswers] = useState<AnswerRow[]>([]);
+  const room: Room | null = game?.room ?? null;
+  const allRounds = game?.rounds ?? NO_ROUNDS;
+  const allAnswers = game?.answers ?? NO_ANSWERS;
+  // Whoever was removed after the end is still in the final ranking, but nobody waits for them.
+  const ranked = game?.players ?? NO_PLAYERS;
+  const players = useMemo(() => ranked.filter((p) => !p.removed), [ranked]);
+  const currentRoundId = room?.current_round_id ?? null;
+  const round = useMemo(() => allRounds.find((r) => r.id === currentRoundId) ?? null, [allRounds, currentRoundId]);
+  const answersByPlayer = useMemo(() => new Map(allAnswers.filter((a) => a.round_id === round?.id).map((a) => [a.player_id, a])), [allAnswers, round?.id]);
+
   const [statusMsg, setStatusMsg] = useState("");
-  const [isCreatingRoom, setIsCreatingRoom] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const creatingRef = useRef(false);
+  const isCreatingRoom = creating || (!resuming && roomId !== null && game !== null && roomId !== game.room.id);
+  const [asking, setAsking] = useState<Asking>(null);
   const [isAdvancingPhase, setIsAdvancingPhase] = useState(false);
-  const [selectedTotalRounds, setSelectedTotalRounds] = useState<5 | 25 | 50>(5);
+  const selectedTotalRounds = (room?.total_rounds ?? 5) as 5 | 25 | 50;
+  useEffect(() => {
+    if (!statusMsg) return;
+    const timer = window.setTimeout(() => setStatusMsg(""), 7000);
+    return () => window.clearTimeout(timer);
+  }, [statusMsg]);
+  const complain = useCallback((error: unknown, fallback: string) => {
+    if (isConnectionError(error)) { logProblem(fallback, error); setOffline(true); } else setStatusMsg(formatSupabaseErrorMessage(error, fallback));
+  }, []);
 
   // Pre-loads clip config into state so the single player is always warm when a phase mounts
   const prepareRoundClip = useCallback(
-    (r: RoundRow | null, status: Room["status"] | null) => {
+    (r: Round | null, status: Room["status"] | null) => {
       if (!r?.youtube_video_id) return;
       if (status === "playing" || status === "clip_playing" || status === "answering") {
         setPreparedClip({
@@ -156,135 +155,45 @@ function HostScreen() {
     [],
   );
 
-  const loadBundle = useCallback(
-    async (roomId: string) => {
-      if (!supabase) return;
-
-      // ── Fetch all data first, then commit to state in one synchronous block ──
-      // This prevents React from rendering with a partial state where room.status
-      // has advanced (e.g. "revealed") but preparedClip still has old values
-      // (e.g. the end of the question's clip), which would stop the song at the wrong moment.
-
-      const { data: roomData, error: roomError } = await supabase
-        .from("rooms")
-        .select("*")
-        .eq("id", roomId)
-        .maybeSingle();
-
-      if (roomError) {
-        setStatusMsg(formatSupabaseErrorMessage(roomError, "Could not load room."));
-        return;
-      }
-      if (!roomData) {
-        setRoom(null);
-        setPlayers([]);
-        setRound(null);
-        setAnswers([]);
-        setStatusMsg("Room not found.");
-        return;
-      }
-
-      const currentRoom = roomData as Room;
-
-      const { data: roomPlayers, error: playersError } = await supabase
-        .from("room_players")
-        .select("*")
-        .eq("room_id", roomId)
-        .eq("is_host", false)
-        .order("joined_at", { ascending: true });
-
-      if (playersError) {
-        setStatusMsg(formatSupabaseErrorMessage(playersError, "Could not load players."));
-        return;
-      }
-
-      const roundQuery = currentRoom.current_round_id
-        ? supabase
-            .from("rounds")
-            .select("*")
-            .eq("id", currentRoom.current_round_id)
-            .maybeSingle()
-        : supabase
-            .from("rounds")
-            .select("*")
-            .eq("room_id", roomId)
-            .order("round_number", { ascending: false })
-            .limit(1)
-            .maybeSingle();
-
-      const { data: currentRound, error: roundError } = await roundQuery;
-      if (roundError) {
-        setStatusMsg(formatSupabaseErrorMessage(roundError, "Could not load round."));
-        return;
-      }
-
-      let normalizedRound: RoundRow | null = null;
-      let roundAnswers: AnswerRow[] = [];
-
-      // Fetch all rounds for the room (needed for cumulative leaderboard)
-      const { data: allRoundsData, error: allRoundsError } = await supabase
-        .from("rounds")
-        .select("*")
-        .eq("room_id", roomId)
-        .order("round_number", { ascending: true });
-      if (allRoundsError) {
-        setStatusMsg(formatSupabaseErrorMessage(allRoundsError, "Could not load rounds."));
-        return;
-      }
-      const normalizedAllRounds = ((allRoundsData ?? []) as RoundRow[]).map((r) => ({
-        ...r,
-        answer_options: Array.isArray(r.answer_options) ? r.answer_options : [],
-      }));
-
-      // Fetch all answers for the room (all rounds, for cumulative scoring)
-      const { data: allAnswersData, error: allAnswersError } = await supabase
-        .from("answers")
-        .select("*")
-        .eq("room_id", roomId);
-      if (allAnswersError) {
-        setStatusMsg(formatSupabaseErrorMessage(allAnswersError, "Could not load answers."));
-        return;
-      }
-      const fetchedAllAnswers = (allAnswersData ?? []) as AnswerRow[];
-
-      if (currentRound) {
-        const normalized = currentRound as RoundRow;
-        normalized.answer_options = Array.isArray(normalized.answer_options) ? normalized.answer_options : [];
-        if (!normalized.youtube_video_id) {
-          // Until the reveal, the video is hidden from phones in round_secrets;
-          // the TV that created the room can read it there.
-          const { data: secret, error: secretError } = await supabase
-            .from("round_secrets")
-            .select("youtube_video_id")
-            .eq("round_id", normalized.id)
-            .maybeSingle();
-          if (secretError) {
-            setStatusMsg(formatSupabaseErrorMessage(secretError, "Could not load the round's video."));
+  // Follows the room. The clip is prepared together with the picture it belongs to, so the player
+  // never sees a new phase with the old clip.
+  useEffect(() => {
+    if (!supabase || !roomId) return;
+    let first = true;
+    const feed = feedRef.current = followRoom(supabase, {
+      topic: `host:${roomId}`,
+      read: readAsHost(supabase, roomId),
+      everyMs: 5000,
+      onOnline: (online, error) => { setOffline(!online); if (!online) logProblem("The room could not be read.", error); },
+      onGone: () => {
+        if (creatingRef.current) return; // it closed because this TV is opening the next one
+        rememberRoom(null);
+        setRoomId(null);
+        setGame(null);
+        setResuming(false);
+      },
+      onState: (state) => {
+        const { room: now } = state;
+        if (first && savedRef.current === roomId) {
+          // Back after a refresh, if the room was used in the last 12 hours.
+          savedRef.current = null;
+          if (Date.now() - new Date(now.last_active_at ?? 0).getTime() > HOST_RESUME_MAX_IDLE_MS) {
+            rememberRoom(null);
+            setRoomId(null);
+            setResuming(false);
             return;
           }
-          normalized.youtube_video_id = (secret?.youtube_video_id as string | null | undefined) ?? null;
+          if (now.status !== "lobby" && now.status !== "finished") setNeedsResumeClick(true);
+          if (now.status === "lobby") setArriving("far");
         }
-        normalizedRound = normalized;
-        roundAnswers = fetchedAllAnswers.filter((a) => a.round_id === normalized.id);
-      }
-
-      // ── Commit all state synchronously — React batches into one render ──
-      if (normalizedRound) {
-        prepareRoundClip(normalizedRound, currentRoom.status);
-      }
-      setRoom(currentRoom);
-      if (currentRoom.total_rounds) {
-        setSelectedTotalRounds(currentRoom.total_rounds as 5 | 25 | 50);
-      }
-      setPlayers((roomPlayers ?? []) as RoomPlayer[]);
-      setRound(normalizedRound);
-      setAllRounds(normalizedAllRounds);
-      setAnswers(roundAnswers);
-      setAllAnswers(fetchedAllAnswers);
-      setStatusMsg("");
-    },
-    [supabase],
-  );
+        first = false;
+        prepareRoundClip(state.rounds.find((r) => r.id === now.current_round_id) ?? null, now.status);
+        setGame(state);
+        setResuming(false);
+      },
+    });
+    return () => { feed.stop(); if (feedRef.current === feed) feedRef.current = null; };
+  }, [supabase, roomId, prepareRoundClip]);
 
   const phaseEndsAt = room?.phase_ends_at ? new Date(room.phase_ends_at).getTime() : null;
   const phaseStartedAt = room?.phase_started_at ? new Date(room.phase_started_at).getTime() : null;
@@ -296,12 +205,11 @@ function HostScreen() {
   const opening = room?.status === "playing" && room.current_round_number === 1;
   // The results begin with a ceremony; the music comes back when its fanfare has rung out.
   const finished = room?.status === "finished";
-  const hasPlayers = players.length > 0;
+  const hasPlayers = ranked.length > 0;
   const [skippedCeremony, setSkippedCeremony] = useState<number | null>(null);
   const hallSince = phaseStartedAt === null ? null : phaseStartedAt - (skippedCeremony === phaseStartedAt ? 60_000 : 0);
-  const musicReturnsAt = finished && phaseStartedAt !== null ? phaseStartedAt + (hasPlayers ? ceremonyFor(players.length).crown + 2.8 : 2) * 1000 : null;
+  const musicReturnsAt = finished && phaseStartedAt !== null ? phaseStartedAt + (hasPlayers ? ceremonyFor(ranked.length).crown + 2.8 : 2) * 1000 : null;
   const fadeOutMusic = useLobbyMusic(room?.status, opening ? phaseEndsAt : null, musicReturnsAt);
-  const [arriving, setArriving] = useState<boolean | "far">(false); // the camera is on its way to the lobby, from the hall or the altar
 
   // The last song of the game fades instead of being cut, before the fanfare.
   const lastRound = room != null && room.current_round_number >= (room.total_rounds ?? 5) && (room.status === "revealed" || room.status === "worthy_playing");
@@ -315,8 +223,7 @@ function HostScreen() {
   // video's title and thumbnail, which would give the answer away.
   // Question and reveal share one player, so the song goes on without loading again. The full
   // song gets its own, as `clipKey` says.
-  const roundId = round?.id ?? null;
-  const clipKey = `${roundId}:${room?.status === "worthy_playing" ? "worthy" : "round"}`;
+  const clipKey = `${round?.id ?? null}:${room?.status === "worthy_playing" ? "worthy" : "round"}`;
   const [clip, setClip] = useState<{ key: string | null; on: boolean; ran: boolean; problem: string | null }>({ key: null, on: false, ran: false, problem: null });
   const handlePlayerState = useCallback((state: PlayerDebugState) => {
     setClip((before) => {
@@ -333,181 +240,63 @@ function HostScreen() {
     worthyAutoTriggeredRef.current = false;
   }, [round?.id]);
 
-  // Resume the TV's room after a refresh (if it was used in the last 12 hours).
-  useEffect(() => {
-    if (!supabase || resumeCheckedRef.current) return;
-    resumeCheckedRef.current = true;
-
-    const savedRoomId = window.localStorage.getItem(HOST_ROOM_STORAGE_KEY);
-    if (!savedRoomId) return;
-
-    void (async () => {
-      const { data } = await supabase
-        .from("rooms")
-        .select("id, status, last_active_at, created_at")
-        .eq("id", savedRoomId)
-        .maybeSingle();
-      const lastActive = data ? new Date(data.last_active_at ?? data.created_at).getTime() : 0;
-      // A TV controls only the rooms it created itself.
-      const { data: isMine, error } = await supabase.rpc("hosts_room", { p_room_id: savedRoomId });
-      if (!data || (!error && !isMine) || Date.now() - lastActive > HOST_RESUME_MAX_IDLE_MS) {
-        window.localStorage.removeItem(HOST_ROOM_STORAGE_KEY);
-        return;
-      }
-      if (data.status !== "lobby" && data.status !== "finished") {
-        setNeedsResumeClick(true);
-      }
-      if (data.status === "lobby") setArriving("far");
-      await loadBundle(data.id as string);
-    })().finally(() => setResuming(false));
-  }, [loadBundle, supabase]);
-
-  useEffect(() => {
-    if (!supabase || !room?.id) return;
-
-    const channel = supabase
-      .channel(`host-room-${room.id}`)
-      // Changes made before the live feed is running are never delivered, so read the room
-      // once more when the database confirms it (also after a dropped connection).
-      .on("system", {}, (message: { extension?: string; status?: string }) => {
-        if (message.extension === "postgres_changes" && message.status === "ok") void loadBundle(room.id);
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "rooms", filter: `id=eq.${room.id}` }, () => {
-        void loadBundle(room.id);
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "room_players", filter: `room_id=eq.${room.id}` }, () => {
-        void loadBundle(room.id);
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "rounds", filter: `room_id=eq.${room.id}` }, () => {
-        void loadBundle(room.id);
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "answers", filter: `room_id=eq.${room.id}` }, () => {
-        void loadBundle(room.id);
-      })
-      .subscribe();
-
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [loadBundle, room?.id, supabase]);
-
-  // ── AUTO-ADVANCE 1: phase_ends_at timer ──────────────────────────────────
-  // Fires handleAdvance automatically when the phase deadline expires.
-  useEffect(() => {
-    if (!room?.phase_ends_at || room.status === "lobby" || room.status === "finished") return;
-    if (isAdvancingPhase) return;
-
-    const msRemaining = new Date(room.phase_ends_at).getTime() - serverNow();
-    if (msRemaining <= 0) {
-      void handleAdvance("auto-timer");
-      return;
-    }
-
-    const timer = window.setTimeout(() => {
-      void handleAdvance("auto-timer");
-    }, msRemaining + 50); // +50ms buffer to ensure deadline has passed
-
-    return () => window.clearTimeout(timer);
-  // handleAdvance changes identity when room/round change, so this is intentional
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [room?.phase_ends_at, room?.status, isAdvancingPhase]);
-
-  // ── AUTO-ADVANCE 2: all players answered ────────────────────────────────
-  // Skips straight from clip_playing to revealed the moment everyone answers.
-  useEffect(() => {
-    if (room?.status !== "clip_playing" && room?.status !== "answering") return;
-    if (players.length === 0) return;
-    if (answers.length < players.length) return;
-    if (isAdvancingPhase) return;
-
-    const timer = window.setTimeout(() => {
-      void handleAdvance("all-answered");
-    }, 60);
-
-    return () => window.clearTimeout(timer);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [answers.length, players.length, room?.status, isAdvancingPhase]);
-
-  // ── AUTO-ADVANCE 3: early worthy vote majority ───────────────────────────
-  // During revealed, if >49% vote worthy before the timer, skip immediately.
-  useEffect(() => {
-    if (room?.status !== "revealed") return;
-    if (isAdvancingPhase) return;
-    if (worthyAutoTriggeredRef.current) return;
-    const nonHost = players.filter((p) => !p.is_host);
-    if (nonHost.length === 0) return;
-    const worthyYes = nonHost.filter((p) => p.worthy_vote === true).length;
-    if ((worthyYes / nonHost.length) * 100 > 49) {
-      worthyAutoTriggeredRef.current = true;
-      void handleAdvance("worthy-early-vote");
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [players, room?.status, isAdvancingPhase]);
-
-  // ── AUTO-ADVANCE 4: all players ready in lobby ───────────────────────────────────────
-  // NOTE: auto-start removed — host (or any player via the phone START GAME button) must
-  // manually press START GAME so a single player can't accidentally start the game.
-  // ── AUTO-ADVANCE 5: all players vote to play again ──────────────────────────────────
-  // When the game is finished and every player has tapped "Play Again", restart automatically.
-  useEffect(() => {
-    if (room?.status !== "finished") return;
-    if (isAdvancingPhase) return;
-    const nonHost = players.filter((p) => !p.is_host);
-    if (nonHost.length === 0) return;
-    const allReady = nonHost.every((p) => p.is_ready);
-    if (!allReady) return;
-    void handlePlayAgain();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [players, room?.status, isAdvancingPhase]);
+  // The TV stays awake through the game; a lobby or a result nobody touches lets it sleep in the end.
+  const waiting = room === null ? null : room.status === "lobby" || finished ? `${room.id}:${room.status}:${players.length}` : `${room.id}:${room.current_round_id}`;
+  useWakeLock(waiting, 90);
 
   const handleCreateRoom = async () => {
+    setAsking(null);
     if (!supabase) {
       setStatusMsg(getSupabaseSetupMessage());
       return;
     }
-
-    setIsCreatingRoom(true);
-    setStatusMsg("Summoning room...");
-
+    setCreating(true);
+    creatingRef.current = true;
+    setStatusMsg("");
     try {
-      let createdRoom: Room | null = null;
-
-      for (let attempt = 0; attempt < 5; attempt += 1) {
-        const code = generateRoomCode();
-        const { data, error } = await supabase.rpc("create_room", { p_code: code });
-
-        if (!error && data) {
-          createdRoom = data as Room;
-          break;
-        }
-
-        if (error && error.code !== "23505") {
-          throw error;
-        }
+      let created: { id: string } | null = null;
+      for (let attempt = 0; attempt < 5 && !created; attempt += 1) {
+        // The room this TV has now, if any, closes at the same moment.
+        const { data, error } = await supabase.rpc("open_room", { p_code: generateRoomCode(), p_replaces: room?.id ?? null });
+        if (error && error.code !== "23505") throw error; // that code exists already: try another
+        created = data as { id: string } | null;
       }
-
-      if (!createdRoom) {
-        throw new Error("Could not generate unique room code.");
-      }
-
-      window.localStorage.setItem(HOST_ROOM_STORAGE_KEY, createdRoom.id);
+      if (!created) throw new Error("no free room code");
+      rememberRoom(created.id);
       setNeedsResumeClick(false);
       if (!room) setArriving(true);
-      await loadBundle(createdRoom.id);
+      setRoomId(created.id);
     } catch (error) {
-      setStatusMsg(formatSupabaseErrorMessage(error, "Could not create room."));
+      const message = formatSupabaseErrorMessage(error, "The room could not be created. Please try again.");
+      setStatusMsg(message);
     } finally {
-      setIsCreatingRoom(false);
+      creatingRef.current = false;
+      setCreating(false);
     }
+  };
+  const handleNewRoom = () => { if (players.length) setAsking({ kind: "new-room" }); else void handleCreateRoom(); };
+
+  const handleRemovePlayer = async (id: string) => {
+    if (!supabase || !room) return;
+    const { error } = await supabase.rpc("remove_player", { p_room_id: room.id, p_room_player_id: id });
+    if (error) complain(error, "The player could not be removed. Please try again.");
+    await refresh();
+  };
+  const handleReturnRequest = async (id: string, allow: boolean) => {
+    if (!supabase || !room) return;
+    const { error } = await supabase.rpc("answer_return", { p_room_id: room.id, p_request_id: id, p_allow: allow });
+    if (error) complain(error, "That did not work. Please try again.");
+    await refresh();
   };
 
   const TOTAL_ROUNDS = selectedTotalRounds;
 
   const handleSelectTotalRounds = async (n: 5 | 25 | 50) => {
-    setSelectedTotalRounds(n);
     if (!supabase || !room) return;
-    const { error } = await supabase.from("rooms").update({ total_rounds: n }).eq("id", room.id);
-    if (error) setStatusMsg(formatSupabaseErrorMessage(error, "Could not change the number of rounds."));
+    setGame((now) => now && { ...now, room: { ...now.room, total_rounds: n } }); // at once; the database follows
+    const { error } = await supabase.rpc("host_set_rounds", { p_room_id: room.id, p_total_rounds: n });
+    if (error) complain(error, "The number of rounds could not be changed.");
+    await refresh();
   };
 
   // Starts a game. The database picks the songs, clears any previous game in this
@@ -522,39 +311,34 @@ function HostScreen() {
         p_total_rounds: TOTAL_ROUNDS,
       });
       if (error) throw error;
-      await loadBundle(room.id);
+      await refresh();
     } catch (error) {
-      setStatusMsg(formatSupabaseErrorMessage(error, "Could not start game."));
+      complain(error, "The game could not be started. Please try again.");
     }
   };
-
-  const answersByPlayer = useMemo(() => {
-    const m = new Map<string, AnswerRow>();
-    for (const a of answers) m.set(a.player_id, a);
-    return m;
-  }, [answers]);
 
   // Same ranking as the phones (lib/room.ts): only revealed rounds count, ties go to
   // the faster average answer. Also decides the winner stored when the game ends.
   const leaderboard = useMemo(
-    () => buildLeaderboard(players, allRounds, allAnswers, round?.id),
-    [allAnswers, allRounds, players, round?.id],
+    () => buildLeaderboard(ranked, allRounds, allAnswers, round?.id),
+    [allAnswers, allRounds, ranked, round?.id],
   );
 
   // The answer, the standings before and after this round, and the Worthy votes. Null until the
   // database has revealed the round.
+  const roomStatus = room?.status;
   const reveal = useMemo<TempleReveal | null>(() => {
-    if (!round || (room?.status !== "revealed" && room?.status !== "worthy_playing")) return null;
+    if (!round || (roomStatus !== "revealed" && roomStatus !== "worthy_playing")) return null;
     const correct = round.correct_answer && /^[A-D]$/i.test(round.correct_answer) ? round.correct_answer.toUpperCase() : null;
     const before = buildLeaderboard(players, allRounds.filter((r) => r.id !== round.id), allAnswers);
     return {
       correct: correct ? correct.charCodeAt(0) - 65 : null,
-      title: round.entry_title,
-      artist: round.entry_artist,
-      standings: compareStandings(before, leaderboard, (id) => answersByPlayer.get(id)?.answer_text, round.correct_answer),
+      title: round.entry_title ?? null,
+      artist: round.entry_artist ?? null,
+      standings: compareStandings(before, leaderboard, (id) => answersByPlayer.get(id)?.answer_text, round.correct_answer ?? null),
       votes: players.map((p) => p.worthy_vote ?? null),
     };
-  }, [room?.status, round, players, allRounds, allAnswers, leaderboard, answersByPlayer]);
+  }, [roomStatus, round, players, allRounds, allAnswers, leaderboard, answersByPlayer]);
 
   // Central phase-advance function — called both by buttons (skip) and auto-timers.
   // The database decides the next phase (worthy, next round or finished) and does
@@ -576,13 +360,14 @@ function HostScreen() {
         p_winner_name: leaderboard[0]?.nickname ?? null,
       });
       if (error) throw error;
-      await loadBundle(room.id);
+      await refresh();
     } catch (error) {
-      setStatusMsg(formatSupabaseErrorMessage(error, "Could not advance phase."));
+      complain(error, "The game could not go on. Trying again.");
+      await new Promise((resolve) => window.setTimeout(resolve, 1000)); // the timers try again by themselves
     } finally {
       setIsAdvancingPhase(false);
     }
-  }, [room, leaderboard, supabase, isAdvancingPhase, loadBundle]);
+  }, [room, leaderboard, supabase, isAdvancingPhase, refresh, complain]);
   // The player keeps the callback it was created with, so it goes through this to the newest one.
   const advanceRef = useRef(handleAdvance);
   useEffect(() => { advanceRef.current = handleAdvance; }, [handleAdvance]);
@@ -605,51 +390,104 @@ function HostScreen() {
         p_total_rounds: room.total_rounds ?? TOTAL_ROUNDS,
       });
       if (error) throw error;
-      await loadBundle(room.id);
+      await refresh();
     } catch (error) {
-      setStatusMsg(formatSupabaseErrorMessage(error, "Could not start new game."));
+      complain(error, "The new game could not be started. Please try again.");
+      await new Promise((resolve) => window.setTimeout(resolve, 1000));
     } finally {
       setIsAdvancingPhase(false);
     }
-  }, [TOTAL_ROUNDS, loadBundle, room, supabase]);
+  }, [TOTAL_ROUNDS, refresh, complain, room, supabase]);
+
+  // ── AUTO-ADVANCE 1: phase_ends_at timer ──────────────────────────────────
+  // Fires handleAdvance automatically when the phase deadline expires.
+  useEffect(() => {
+    if (!room?.phase_ends_at || room.status === "lobby" || room.status === "finished") return;
+    if (isAdvancingPhase) return;
+
+    const msRemaining = new Date(room.phase_ends_at).getTime() - serverNow();
+    const timer = window.setTimeout(() => {
+      void handleAdvance("auto-timer");
+    }, Math.max(0, msRemaining + 50)); // +50ms buffer to ensure deadline has passed
+
+    return () => window.clearTimeout(timer);
+  // handleAdvance changes identity when room/round change, so this is intentional
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room?.phase_ends_at, room?.status, isAdvancingPhase]);
+
+  const unanswered = players.filter((p) => !answersByPlayer.has(p.player_id)).length;
+  // ── AUTO-ADVANCE 2: all players answered ────────────────────────────────
+  // Skips straight from clip_playing to revealed the moment everyone answers.
+  useEffect(() => {
+    if (room?.status !== "clip_playing" && room?.status !== "answering") return;
+    if (unanswered > 0 || players.length === 0) return;
+    if (isAdvancingPhase) return;
+
+    const timer = window.setTimeout(() => {
+      void handleAdvance("all-answered");
+    }, 60);
+
+    return () => window.clearTimeout(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unanswered, players.length, room?.status, isAdvancingPhase]);
+
+  // ── AUTO-ADVANCE 3: early worthy vote majority ───────────────────────────
+  // During revealed, if >49% vote worthy before the timer, skip immediately.
+  useEffect(() => {
+    if (room?.status !== "revealed") return;
+    if (isAdvancingPhase) return;
+    if (worthyAutoTriggeredRef.current) return;
+    const nonHost = players.filter((p) => !p.is_host);
+    if (nonHost.length === 0) return;
+    const worthyYes = nonHost.filter((p) => p.worthy_vote === true).length;
+    if ((worthyYes / nonHost.length) * 100 > 49) {
+      const timer = window.setTimeout(() => {
+        worthyAutoTriggeredRef.current = true;
+        void handleAdvance("worthy-early-vote");
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [players, room?.status, isAdvancingPhase]);
+
+  // ── AUTO-ADVANCE 4: all players ready in lobby ───────────────────────────────────────
+  // NOTE: auto-start removed — host (or any player via the phone START GAME button) must
+  // manually press START GAME so a single player can't accidentally start the game.
+  // ── AUTO-ADVANCE 5: all players vote to play again ──────────────────────────────────
+  // When the game is finished and every player has tapped "Play Again", restart automatically.
+  useEffect(() => {
+    if (room?.status !== "finished") return;
+    if (isAdvancingPhase) return;
+    const nonHost = players.filter((p) => !p.is_host);
+    if (nonHost.length === 0) return;
+    const allReady = nonHost.every((p) => p.is_ready);
+    if (!allReady) return;
+    const timer = window.setTimeout(() => void handlePlayAgain(), 0);
+    return () => window.clearTimeout(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [players, room?.status, isAdvancingPhase]);
 
   const handleReturnToMenu = useCallback(async () => {
     if (!supabase || !room) return;
-    try {
-      await supabase.from("room_players").update({ is_ready: false, worthy_vote: null }).eq("room_id", room.id).eq("is_host", false);
-      await supabase
-        .from("rooms")
-        .update({
-          status: "lobby",
-          current_round_id: null,
-          current_round_number: 0,
-          phase_started_at: null,
-          phase_ends_at: null,
-          winner_name: null,
-        })
-        .eq("id", room.id);
-      await loadBundle(room.id);
-    } catch (error) {
-      setStatusMsg(formatSupabaseErrorMessage(error, "Could not return to menu."));
-    }
-  }, [loadBundle, room, supabase]);
+    const { error } = await supabase.rpc("host_to_lobby", { p_room_id: room.id });
+    if (error) complain(error, "The way back to the lobby is closed. Please try again.");
+    await refresh();
+  }, [refresh, complain, room, supabase]);
 
   // Skipping is shared: the ceremony is timed from `phase_started_at`, so moving that back tells
   // the phones (and this TV after a refresh) that everything has been shown.
   const handleSkipCeremony = useCallback(() => {
     if (!supabase || !room || phaseStartedAt === null) return;
     setSkippedCeremony(phaseStartedAt);
-    void supabase.from("rooms").update({ phase_started_at: new Date(phaseStartedAt - 60_000).toISOString() }).eq("id", room.id).eq("status", "finished").then(() => {});
+    void supabase.rpc("host_skip_ceremony", { p_room_id: room.id }).then(() => {});
   }, [phaseStartedAt, room, supabase]);
 
   const configuredSiteUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? "").trim().replace(/\/$/, "");
-  const [runtimeOrigin, setRuntimeOrigin] = useState("");
-  useEffect(() => { setRuntimeOrigin(window.location.origin.replace(/\/$/, "")); }, []);
+  const [runtimeOrigin] = useState(() => (typeof window === "undefined" ? "" : window.location.origin)); // only ever drawn behind the host gate, in the browser
   // Prefer the actual browser origin (always accurate) over the env var which may point to an old deployment
   const siteUrl = runtimeOrigin || configuredSiteUrl || "http://localhost:3002";
   const joinPageUrl = `${siteUrl}/join`;
   const qrTarget = room ? `${joinPageUrl}?room=${room.code}` : joinPageUrl;
-  const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(qrTarget)}`;
 
   // Changing this key makes the player (re)start the current clip; the resume click
   // bumps it so sound starts again after a refresh.
@@ -666,13 +504,13 @@ function HostScreen() {
     <TvLobby
       roomCode={room!.code}
       joinUrl={joinPageUrl}
-      qrCodeUrl={qrCodeUrl}
+      qrText={qrTarget}
       players={opening ? players.map((p) => ({ ...p, is_ready: true })) : players}
       totalRounds={selectedTotalRounds}
       creatingRoom={isCreatingRoom}
       leaving={opening}
       arriving={arriving}
-      onCreateRoom={() => void handleCreateRoom()}
+      onCreateRoom={handleNewRoom}
       onSelectRounds={(n) => void handleSelectTotalRounds(n)}
       onStart={() => void handleStartGame()}
     />
@@ -684,9 +522,9 @@ function HostScreen() {
     const phaseSeconds = phase === "reveal" || phase === "worthy" ? getPhaseDurationSeconds(room!.status) : clipSeconds;
     const thisClip = clip.key === clipKey ? clip : null;
     const late = (phase === "question" || phase === "reveal" || phase === "worthy") && !needsResumeClick && !thisClip?.ran && phaseSeconds - phaseSecondsLeft >= 5;
-    const problem = thisClip?.problem ?? (!late ? null
+    const problem = !thisClip?.problem && !late ? null
       : phase === "question" ? "YouTube is not sending this clip. You can still answer, or skip to the next one."
-      : phase === "reveal" ? "YouTube is not sending this video." : "YouTube is not sending this video. Press CONTINUE to go on.");
+      : phase === "reveal" ? "YouTube is not sending this video." : "YouTube is not sending this video. Press CONTINUE to go on.";
     return (
       <TvTemple
         phase={phase}
@@ -761,7 +599,7 @@ function HostScreen() {
 
   const renderHall = () => (
     <TvHall
-      ranking={leaderboard.map((p) => ({ id: p.playerId, nickname: p.nickname, score: p.score, averageMs: p.avgAnswerMs, again: players.some((q) => q.player_id === p.playerId && q.is_ready) }))}
+      ranking={leaderboard.map((p) => ({ id: p.playerId, nickname: p.nickname, score: p.score, averageMs: p.avgAnswerMs, again: players.some((q) => q.player_id === p.playerId && q.is_ready), gone: !players.some((q) => q.player_id === p.playerId) }))}
       startedAt={hallSince}
       onSkip={skippedCeremony === phaseStartedAt ? undefined : handleSkipCeremony}
       onPlayAgain={() => void handlePlayAgain()}
@@ -777,12 +615,12 @@ function HostScreen() {
     if (!room) return resuming ? { place: "realm", view: "gate" } : { place: "realm", view: "altar", charging: isCreatingRoom };
     if (inLobby) return { place: "sanctuary" };
     if (opening && phaseStartedAt && phaseEndsAt) return { place: "opening", startsAt: phaseStartedAt, endsAt: phaseEndsAt };
-    if (finished) return { place: "hall", since: hallSince ?? 0, players: players.length };
+    if (finished) return { place: "hall", since: hallSince ?? 0, players: ranked.length };
     return { place: "theatre", view, since: phaseStartedAt ?? 0 };
-  }, [inLobby, opening, finished, view, phaseStartedAt, phaseEndsAt, hallSince, players.length, room, resuming, isCreatingRoom]);
+  }, [inLobby, opening, finished, view, phaseStartedAt, phaseEndsAt, hallSince, ranked.length, room, resuming, isCreatingRoom]);
   const worthyYes = players.filter((p) => p.worthy_vote === true).length;
   const stage: Scene = {
-    cheers: room?.status === "clip_playing" ? answers.length : 0,
+    cheers: room?.status === "clip_playing" ? answersByPlayer.size : 0,
     verdict: view === "reveal" ? reveal?.correct ?? null : null,
     standings: view === "reveal",
     votes: view === "reveal" ? worthyYes : 0,
@@ -800,9 +638,9 @@ function HostScreen() {
         stage={stage}
         encores={finished ? players.filter((p) => p.is_ready).length : 0}
         dim={room?.status === "leaderboard"}
-        wait={resuming && !room}
+        wait={resuming && !room && !offline}
       >
-        {!room && (resuming ? <TvGate /> : <TvSummoning creating={isCreatingRoom} message={isCreatingRoom ? "" : statusMsg} onCreateRoom={() => void handleCreateRoom()} />)}
+        {!room && (resuming ? (offline ? <ClosedGate problem="No connection to Olympus. Your room is waiting; the gate opens as soon as the connection is back." onRetry={() => void refresh()} /> : <TvGate />) : <TvSummoning creating={isCreatingRoom} message={isCreatingRoom ? "" : statusMsg} onCreateRoom={() => void handleCreateRoom()} />)}
         <TempleRehearsal />
         <HallRehearsal />
         {(inLobby || opening) && renderLobby()}
@@ -811,13 +649,16 @@ function HostScreen() {
         {room?.status === "leaderboard" && ( // an older kind of round; the database no longer makes it
           <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center" }}>{renderLeaderboard()}</div>
         )}
+        {room && !needsResumeClick && (
+          <HostDesk
+            place={inTemple || opening ? "temple" : finished ? "hall" : "lobby"}
+            players={players} requests={game?.requests ?? []} roomCode={room.code}
+            offline={offline} message={statusMsg}
+            asking={asking} onAsk={setAsking}
+            onRemove={(id) => void handleRemovePlayer(id)} onReturn={(id, allow) => void handleReturnRequest(id, allow)} onNewRoom={() => void handleCreateRoom()}
+          />
+        )}
       </TvWorld>
-
-      {statusMsg && room && (
-        <div style={{ position: "absolute", bottom: 10, left: "50%", transform: "translateX(-50%)", zIndex: 100, borderRadius: 8, border: "1px solid rgba(255,255,255,.2)", background: "rgba(0,0,0,.45)", padding: "6px 10px", fontSize: 12, color: `${TX}cc` }}>
-          {statusMsg}
-        </div>
-      )}
 
       {needsResumeClick && room && (
         <button

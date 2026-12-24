@@ -94,15 +94,13 @@ export function createLocalQuizEntry(entry: Omit<QuizEntry, "id"> & { id?: strin
   });
 }
 
+/** The database refuses the 25th (see supabase/migrations). */
+export const MAX_PLAYERS = 24;
+
 export function generateRoomCode(length = 5): string {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  let code = "";
-
-  for (let index = 0; index < length; index += 1) {
-    code += alphabet[Math.floor(Math.random() * alphabet.length)];
-  }
-
-  return code;
+  // 32 letters fit evenly into a byte, so every code is equally likely and none can be foreseen.
+  return Array.from(crypto.getRandomValues(new Uint8Array(length)), (byte) => alphabet[byte % alphabet.length]).join("");
 }
 
 export function selectQuizEntryForRound(entries: QuizEntry[], roundNumber: number): QuizEntry | null {
@@ -345,7 +343,7 @@ export function buildLeaderboard(
     const leftAvg = left.avgAnswerMs ?? Infinity;
     const rightAvg = right.avgAnswerMs ?? Infinity;
     if (leftAvg !== rightAvg) return leftAvg - rightAvg;
-    return left.nickname.localeCompare(right.nickname);
+    return left.nickname.localeCompare(right.nickname, "en"); // the same on every device, whatever its language
   });
 }
 

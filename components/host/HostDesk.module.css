@@ -1,0 +1,86 @@
+/* The host's controls. Colours and --u come from TvWorld.module.css. */
+.desk { position: absolute; inset: 0; z-index: 8; pointer-events: none; }
+.desk > * { pointer-events: auto; }
+.desk h2 { margin: 0; font-family: var(--display); font-weight: 700; letter-spacing: 0.06em; color: #ffe3a3; }
+
+.desk .open, .drawer button {
+  border: 1px solid rgba(185, 196, 234, 0.4);
+  background: rgba(9, 13, 40, 0.72);
+  color: var(--mist);
+  font-size: calc(16 * var(--u));
+  letter-spacing: 0.08em;
+}
+.desk .open { position: absolute; left: calc(18 * var(--u)); bottom: calc(12 * var(--u)); padding: calc(8 * var(--u)) calc(16 * var(--u)); opacity: 0.8; }
+.desk[data-place="hall"] .open { bottom: calc(18 * var(--u)); }
+.desk .open:hover, .desk .open:focus-visible, .drawer button:hover { opacity: 1; color: var(--star); border-color: var(--star); }
+
+/* As wide as the left column of the temple, so the video stays free. 24 names fit. */
+.drawer {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(372 * var(--u));
+  padding: calc(20 * var(--u)) calc(24 * var(--u));
+  display: flex;
+  flex-direction: column;
+  gap: calc(10 * var(--u));
+  background: rgba(7, 10, 34, 0.96);
+  border-right: calc(2 * var(--u)) solid var(--gold);
+  animation: slide 0.3s ease-out;
+}
+@keyframes slide { from { transform: translateX(-100%); } }
+.drawer header { display: flex; align-items: center; justify-content: space-between; }
+.drawer h2 { font-size: calc(25 * var(--u)); }
+.drawer h2 small { font-size: 0.8em; color: var(--mist); }
+.drawer header button { padding: calc(6 * var(--u)) calc(14 * var(--u)); }
+.drawer ul { list-style: none; margin: 0; padding: 0; min-height: 0; overflow-y: auto; }
+.drawer li { display: flex; align-items: center; justify-content: space-between; gap: calc(12 * var(--u)); height: calc(33 * var(--u)); border-bottom: 1px solid rgba(185, 196, 234, 0.14); }
+.drawer li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(20 * var(--u)); font-weight: 600; }
+.drawer li button { padding: calc(3 * var(--u)) calc(9 * var(--u)); font-size: calc(13 * var(--u)); }
+.drawer li button:hover { color: #ffc4b8; border-color: #ff9d86; }
+
+.request { position: absolute; width: calc(300 * var(--u)); right: calc(24 * var(--u)); top: calc(24 * var(--u)); animation: appear 0.4s ease-out; }
+/* Over the lower half of the left stele: neither the question, the video nor an answer. */
+.desk[data-place="temple"] .request { right: auto; left: calc(18 * var(--u)); top: calc(430 * var(--u)); }
+.card { padding: calc(14 * var(--u)) calc(16 * var(--u)); text-align: center; background: rgba(9, 13, 40, 0.96); }
+.card p { margin: 0; font-size: calc(19 * var(--u)); line-height: 1.35; }
+.card strong { color: #ffe3a3; }
+.card .proof { color: var(--mist); font-size: calc(17 * var(--u)); }
+.card b { font-family: var(--display); font-size: calc(34 * var(--u)); line-height: 1; color: #fff6de; vertical-align: -0.12em; }
+.card div { display: flex; justify-content: center; gap: calc(10 * var(--u)); margin-top: calc(10 * var(--u)); }
+.card small { display: block; margin-top: calc(8 * var(--u)); font-size: calc(15 * var(--u)); color: var(--mist); }
+.card button { flex: 1; padding: calc(9 * var(--u)) 0; font-size: calc(17 * var(--u)); letter-spacing: 0.06em; }
+.card .allow { border: 1px solid #ffe9b8; color: #1a1230; background: linear-gradient(to bottom, #ffe7ad, #e5b14f 55%, #c98f34); }
+.card .refuse, .serious { border: 1px solid rgba(196, 210, 250, 0.6); color: #eef1ff; background: rgba(9, 13, 40, 0.9); }
+.card .refuse:hover, .serious:hover:not(:disabled) { border-color: #ff9d86; color: #ffc4b8; }
+
+.question { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(5, 7, 26, 0.72); animation: appear 0.2s ease-out; }
+.box { padding: calc(34 * var(--u)) calc(48 * var(--u)); max-width: calc(760 * var(--u)); text-align: center; background: rgba(9, 13, 40, 0.97); }
+.box h2 { font-size: calc(36 * var(--u)); margin-bottom: calc(14 * var(--u)); }
+.box p { margin: 0; font-size: calc(22 * var(--u)); line-height: 1.5; }
+.choice { display: flex; justify-content: center; gap: calc(18 * var(--u)); margin-top: calc(28 * var(--u)); }
+.serious { padding: calc(18 * var(--u)) calc(34 * var(--u)); font-size: calc(21 * var(--u)); letter-spacing: 0.08em; white-space: nowrap; }
+@keyframes appear { from { opacity: 0; } }
+
+.desk > .note {
+  position: absolute;
+  left: 50%;
+  bottom: calc(10 * var(--u));
+  transform: translateX(-50%);
+  margin: 0;
+  padding: calc(8 * var(--u)) calc(24 * var(--u));
+  background: rgba(9, 13, 40, 0.94);
+  border: 1px solid var(--gold-soft);
+  font-size: calc(20 * var(--u));
+  font-weight: 600;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+.desk > .note[data-shown] { opacity: 1; }
+/* In the lobby and the hall the middle belongs to the buttons. */
+.desk[data-place="lobby"] > .note, .desk[data-place="hall"] > .note { bottom: auto; top: calc(14 * var(--u)); }
+
+@media (prefers-reduced-motion: reduce) {
+  .drawer, .request, .question { animation: none; }
+}

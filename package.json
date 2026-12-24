@@ -11,6 +11,7 @@
     "db:stop": "supabase stop",
     "db:reset": "node scripts/dev-db.mjs reset",
     "test:game": "node scripts/test-game.mjs",
+    "test:rooms": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-rooms.mjs",
     "test:songs": "node scripts/test-songs.mjs"
   },
   "dependencies": {
@@ -22,7 +23,8 @@
     "next": "^16.5.3",
     "react": "19.2.4",
     "react-dom": "19.2.4",
-    "three": "^0.187.0"
+    "three": "^0.187.0",
+    "uqr": "^0.1.3"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { PhoneJoin } from "@/components/phone/PhoneJoin";
 import { PhoneHall, PhoneLobby, PhoneNotice, PhoneOpening, PhoneQuestion, PhoneReveal, PhoneStandings, PhoneWorthy, type RoundChoice } from "@/components/phone/PhoneScreens";
+import { PhoneReturn } from "@/components/phone/PhoneReturn";
 import { PhoneStage } from "@/components/phone/PhoneShell";
 import { phoneMarksFor } from "@/lib/ceremony";
 import { usePassed } from "@/lib/use-passed";
@@ -13,7 +14,7 @@ import { useSecondsLeft } from "@/lib/use-seconds-left";
 // The phone's screens with made-up data: no room and no database. For a real phone or a narrow
 // window: /preview/phone?state=question, plus &seconds=20&text=long, &answer=right, wrong or
 // none, &place=1&players=8&tie, &ready, &voted. &bare hides the row of buttons.
-const STATES = ["join", "lobby", "opening", "intro", "question", "reveal", "worthy", "hall", "standings", "loading", "expired", "offline"] as const;
+const STATES = ["join", "taken", "already", "waiting", "lobby", "opening", "intro", "question", "reveal", "worthy", "hall", "standings", "loading", "expired", "removed", "offline", "notice"] as const;
 type State = (typeof STATES)[number];
 const OPTIONS = ["Blinding Lights", "I Took A Pill In Ibiza", "Someone Like You", "Levitating"];
 const LONG = ["Supercalifragilisticexpialidocious (From Mary Poppins, Remastered 2004)", "Everything I Do, I Do It for You", "It's the End of the World as We Know It", "Zombie"];
@@ -55,10 +56,15 @@ function Screens() {
       case "question": return <PhoneQuestion round={2} totalRounds={5} question={long ? "Which legendary artist recorded this song for the soundtrack of a film from the nineties?" : "What is the name of this song?"} options={options} selected={picked} secondsLeft={left} startsAt={at} endsAt={at + seconds * 1000} clockKnown problem={params.has("problem") ? "Too late: this round is closed." : null} onAnswer={setPicked} />;
       case "reveal": return <PhoneReveal key={at} round={2} totalRounds={5} options={options} correct="B" mine={answer === "right" ? "B" : answer === "wrong" ? "A" : null} gain={answer === "right" ? 146 : 0} title={long ? "(Everything I Do) I Do It for You (From “Robin Hood: Prince of Thieves”)" : "I Took A Pill In Ibiza (Seeb Remix)"} artist={long ? "Bryan Adams" : "Mike Posner"} vote={vote} onVote={setVote} />;
       case "worthy": return <PhoneWorthy title={long ? "(Everything I Do) I Do It for You (From “Robin Hood: Prince of Thieves”)" : "I Took A Pill In Ibiza (Seeb Remix)"} artist="Mike Posner" />;
-      case "hall": return <PhoneHall told={told} players={players} nickname={name} place={place} score={params.has("tie") && place < 2 ? 728 : Math.max(0, 728 - place * 41)} champion={{ nickname: place === 0 ? name : long ? "Persephone Great" : "Persephone", score: 728 }} bySpeed={params.has("tie")} again={ready} votes={ready ? 3 : 2} onAgain={() => setReady(true)} />;
+      case "hall": return <PhoneHall told={told} players={players} voters={Number(params.get("voters") ?? players)} nickname={name} place={place} score={params.has("tie") && place < 2 ? 728 : Math.max(0, 728 - place * 41)} champion={{ nickname: place === 0 ? name : long ? "Persephone Great" : "Persephone", score: 728 }} bySpeed={params.has("tie")} again={ready} votes={ready ? 3 : 2} onAgain={() => setReady(true)} />;
       case "standings": return <PhoneStandings rows={["Persephone", name, "Darius", "Soph"].map((nickname, i) => ({ id: nickname, nickname, score: 450 - i * 70, gain: i % 2 ? 0 : 120, me: i === 1 }))} />;
+      case "taken": return <PhoneReturn step="taken" nickname={name} onMe={() => go("waiting")} onOther={() => go("join")} />;
+      case "already": return <PhoneReturn step="already" nickname={name} onContinue={() => go("lobby")} onOther={() => go("join")} />;
+      case "waiting": return <PhoneReturn step="waiting" nickname={name} number={47} problem={params.has("problem") ? "Connection lost. Trying again…" : ""} onCancel={() => go("join")} />;
+      case "removed": return <PhoneNotice title="You have left Olympus" message="The host removed you from this room. You can ask to come back with the same name." action={{ label: "JOIN AGAIN", href: "/preview/phone" }} />;
+      case "notice": return <PhoneLobby code="KEU8D" nickname={name} ready readyCount={4} players={24} totalRounds={rounds} onReady={() => {}} onSelectRounds={setRounds} onStart={() => {}} notice={params.has("good") ? "Connected again" : "Someone asks the host to play as you. Is it not you? Tell the host!"} good={params.has("good")} />;
       case "loading": return <PhoneNotice title="One moment" message="Finding your place on Olympus" busy />;
-      case "expired": return <PhoneNotice title="The gate has closed" message="Your game session has expired. Please join the room again." action={{ label: "JOIN AGAIN", href: "/preview/phone" }} />;
+      case "expired": return <PhoneNotice title="This room has closed" message="If the night goes on, the code of the new room is on the TV." action={{ label: "JOIN AGAIN", href: "/preview/phone" }} />;
       case "offline": return <PhoneNotice title="Olympus is out of reach" message="No connection to the game. Check your Wi-Fi and try again." action={{ label: "TRY AGAIN", onClick: () => go("loading") }} />;
     }
   })();

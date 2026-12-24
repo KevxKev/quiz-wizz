@@ -70,6 +70,7 @@
 .vibration[aria-pressed="true"] { color: var(--gold); }
 
 .notice { position: absolute; z-index: 5; left: 50%; top: calc(max(10px, env(safe-area-inset-top)) + 46px); transform: translate(-50%, -8px); width: max-content; max-width: 88%; padding: calc(9 * var(--s)) calc(16 * var(--s)); font-size: calc(14.5 * var(--s)); font-weight: 600; text-align: center; background: rgba(38, 12, 34, 0.95); border: 1px solid #e59a9a; opacity: 0; pointer-events: none; transition: opacity 0.3s, transform 0.3s; }
+.notice[data-good] { background: rgba(14, 38, 40, 0.95); border-color: #9fdcb8; }
 .notice[data-shown] { opacity: 1; transform: translate(-50%, 0); }
 
 /* ── Plates and buttons ──────────────────────────────────── */
@@ -138,6 +139,7 @@
 .message { display: flex; flex-direction: column; justify-content: flex-end; gap: calc(20 * var(--s)); padding-bottom: 6px; animation: appear 0.5s ease 0.25s both; }
 .message h1 { font: 700 calc(25 * var(--s)) / 1.2 var(--display); letter-spacing: 0.05em; color: #ffe2a0; text-align: center; }
 .message p { margin-top: calc(8 * var(--s)); font-size: calc(17 * var(--s)); line-height: 1.45; text-align: center; text-wrap: balance; }
+.token { display: block; margin: calc(12 * var(--s)) 0 0; text-align: center; font: 800 calc(92 * var(--s)) / 1 var(--display); color: #ffe2a0; }
 .message .waiting { display: flex; justify-content: center; margin-top: calc(16 * var(--s)); color: var(--gold); }
 @keyframes appear { from { opacity: 0; transform: translateY(calc(10 * var(--s))); } }
 

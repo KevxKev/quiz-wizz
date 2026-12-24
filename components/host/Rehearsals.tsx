@@ -9,7 +9,6 @@ import { TempleRehearsal } from "./TvTemple";
 import { TvWorldContext } from "./TvWorld";
 
 const PLAYERS = [{ id: "1", nickname: "Achilles", is_ready: true }, { id: "2", nickname: "Penelope", is_ready: false }];
-const CODE = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 const STAGE = { scene: "ready", calm: false, plates: null, signs: null, board: undefined, tablet: undefined } as const;
 const nothing = () => {};
 
@@ -19,7 +18,7 @@ function LobbyRehearsal() {
   return (
     <TvWorldContext value={STAGE}>
       <div className={hall.rehearsal} aria-hidden inert>
-        <TvLobby roomCode="" joinUrl="" qrCodeUrl={CODE} players={PLAYERS} totalRounds={5} creatingRoom={false} onCreateRoom={nothing} onSelectRounds={nothing} onStart={nothing} />
+        <TvLobby roomCode="" joinUrl="" qrText="olympus" players={PLAYERS} totalRounds={5} creatingRoom={false} onCreateRoom={nothing} onSelectRounds={nothing} onStart={nothing} />
       </div>
     </TvWorldContext>
   );

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { gateStyles as css, TvGate } from "@/components/host/TvGate";
 import { Frame, TvWorld } from "@/components/host/TvWorld";
 import ui from "@/components/host/TvWorld.module.css";
-import { getSupabaseBrowserClient, getSupabaseSetupMessage } from "@/lib/supabase";
+import { formatSupabaseErrorMessage, getSupabaseBrowserClient, getSupabaseSetupMessage } from "@/lib/supabase";
 
 type Client = NonNullable<ReturnType<typeof getSupabaseBrowserClient>>;
 
@@ -13,15 +13,18 @@ const GATE = { place: "realm", view: "gate" } as const;
 
 let pending: Promise<string> | null = null;
 
-/** Makes sure this browser has a pass; resolves to an error message, or "" when all is well. */
+/** Makes sure this browser has a pass; resolves to what went wrong in plain words, or "" when all is well. */
 function ensureGuestPass(supabase: Client) {
   pending ??= (async () => {
     const { data } = await supabase.auth.getSession();
     if (data.session) return "";
     const { error } = await supabase.auth.signInAnonymously();
-    return error ? error.message : "";
+    if (error) throw error;
+    return "";
   })()
-    .catch((error: unknown) => (error instanceof Error ? error.message : "Unknown error"))
+    .catch((error: { status?: number }) => (error.status === 429
+      ? "Too many screens have opened Olympus from here. Please wait a few minutes and try again."
+      : formatSupabaseErrorMessage(error, "Olympus cannot be reached right now. Please try again in a moment.")))
     .finally(() => { pending = null; });
   return pending;
 }
@@ -48,7 +51,7 @@ export function HostGate({ children }: { children: ReactNode }) {
   const enter = useCallback(async () => {
     if (!supabase) return;
     const message = await ensureGuestPass(supabase);
-    setProblem(message && `Could not reach the game server: ${message}`);
+    setProblem(message);
     setReady(!message);
   }, [supabase]);
 

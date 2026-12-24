@@ -129,6 +129,8 @@ function Rehearsal({ places, place, from }: { places: Places; place: Place; from
       return result;
     };
     const frame = () => new Promise((next) => requestAnimationFrame(next));
+    /** This holds the picture for a moment, which must never fall into a flight. */
+    const landed = async () => { do await frame(); while (!cancelled && get().camera.userData.flying); };
     void (async () => {
       // One large image per frame, so that no frame has to wait for all of them.
       const images = new Set<THREE.Texture>();
@@ -137,12 +139,13 @@ function Rehearsal({ places, place, from }: { places: Places; place: Place; from
         if (m?.lightMap) images.add(m.lightMap);
       });
       for (const image of images) {
-        await frame();
+        await landed();
         if (cancelled) return;
         gl.initTexture(image);
       }
-      await frame();
+      await landed();
       await swapped(() => gl.compileAsync(scene, camera));
+      await landed();
       swapped(() => gl.render(scene, camera));
       stand.dispose();
     })();
@@ -210,7 +213,7 @@ export default function OlympusScene({ show, flames, power, encores, listening, 
   // The best moment to prepare the theatre: the camera rests in front of the altar.
   useEffect(() => {
     if (!begun || !altar) return;
-    const timer = window.setTimeout(() => setNear(true), 4200);
+    const timer = window.setTimeout(() => setNear(true), 6500);
     return () => window.clearTimeout(timer);
   }, [begun, altar]);
   const [atAltar, setAtAltar] = useState(altar);
@@ -248,6 +251,8 @@ export default function OlympusScene({ show, flames, power, encores, listening, 
     <Canvas
       dpr={[Math.min(1, dprLimit), dprLimit]}
       frameloop={paused ? "never" : "always"}
+      // Asking the graphics card about every finished shader makes it stop and wait; only of use to developers.
+      onCreated={({ gl }) => { gl.debug.checkShaderErrors = process.env.NODE_ENV !== "production"; }}
       gl={{ antialias: false, powerPreference: "high-performance", stencil: false }}
       camera={{ fov: CAMERA.fov, near: 1, far: 900, position: CAMERA.home }}
     >

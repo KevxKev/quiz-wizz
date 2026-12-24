@@ -26,6 +26,12 @@ const db = async (path, options = {}) => {
   return response.status === 204 ? null : response.json();
 };
 const asPhone = (path) => fetch(`${API}/rest/v1/${path}`, { headers: { apikey: env.NEXT_PUBLIC_SUPABASE_ANON_KEY } });
+/** What the database tells this phone about the game, read the way the phone reads it. */
+const pictureOn = async (phone) => {
+  const me = await phone.page.evaluate(() => JSON.parse(localStorage.getItem("quiz-wizz-player-session")));
+  const response = await fetch(`${API}/rest/v1/rpc/player_state`, { method: "POST", headers: { apikey: env.NEXT_PUBLIC_SUPABASE_ANON_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ p_room_player_id: me.roomPlayerId, p_secret: me.secret }) });
+  return response.json();
+};
 
 const startedAt = Date.now();
 let failures = 0;
@@ -91,8 +97,9 @@ const openScreen = async (name, viewport, { phone = false, clockOff = 0 } = {}) 
     track(socket.url());
     if (!socket.url().includes("/realtime/")) return;
     socket.on("framereceived", ({ payload }) => {
-      if (String(payload).includes("Subscribed to PostgreSQL")) screen.liveReady = true;
-      if (String(payload).includes("postgres_changes") && String(payload).includes("commit_timestamp")) screen.liveUpdates += 1;
+      const message = String(payload);
+      if (/realtime:(host|room):/.test(message) && message.includes("phx_reply") && message.includes('"ok"')) screen.liveReady = true;
+      if (message.includes("changed") && message.includes("revision")) screen.liveUpdates += 1;
     });
   });
   page.on("domcontentloaded", () => { screen.loads += 1; }); // real page loads only
@@ -172,8 +179,7 @@ try {
   check("the gate had no page errors", vault.errors.length === 0, vault.errors[0]);
   await vault.page.context().close();
 
-  // The TV misses players who join before its live connection is up (it catches up on the
-  // next change), so wait for it like a real party would, and report how long it took.
+  // Everything also arrives without the live connection, only a little later.
   const connecting = Date.now();
   await until("TV live connection", () => tv.liveReady, 30000);
   check("TV live connection is ready", true, `${((Date.now() - connecting) / 1000).toFixed(1)}s after the room`);
@@ -187,7 +193,8 @@ try {
     if (name === "Ares") {
       await phone.page.getByPlaceholder("Enter nickname").fill("zeus");
       await phone.page.getByRole("button", { name: /enter olympus/i }).click();
-      check("a name already in use is refused", await sees(phone, "Nickname already taken"));
+      check("a name already in use is not given away, only offered back through the host", await sees(phone, "is already on Olympus") && await phone.page.evaluate(() => localStorage.getItem("quiz-wizz-player-session")) === null);
+      await phone.page.getByRole("button", { name: "USE ANOTHER NAME" }).click();
     }
     await phone.page.getByPlaceholder("Enter nickname").fill(name);
     await phone.page.getByRole("button", { name: /enter olympus/i }).click();
@@ -222,7 +229,7 @@ try {
       const r = rounds.get(a.round_id);
       if (a.answer_text !== r.correct_answer) continue;
       const bonusWindow = (r.clip_end_seconds - r.clip_start_seconds + 6 - 2) * 1000;
-      expected[nameOf.get(a.player_id)] += Math.round(100 + Math.max(0, 50 * (1 - a.answered_after_ms / bonusWindow)));
+      expected[nameOf.get(a.player_id)] += Math.round(Math.round((100 + Math.max(0, 50 * (1 - a.answered_after_ms / bonusWindow))) * 100) / 100); // first to hundredths, then to whole points
     }
     return expected;
   };
@@ -256,10 +263,11 @@ try {
     const ring = await zeus.page.locator("[role=timer] circle").last().evaluate((circle) => parseFloat(getComputedStyle(circle).animationDuration));
     check("the phone's ring empties in the time this round really has", Math.abs(ring - given) < 0.05, `${ring}s`);
     if (number === 1) check("another guest cannot read the answer", await isEmpty(await asStranger(`round_secrets?round_id=eq.${roundId}`)));
-    const [visible] = await (await asPhone(`rounds?id=eq.${roundId}`)).json();
-    check("question reaches all phones; answer still hidden from them", visible.correct_answer === null && visible.youtube_video_id === null && visible.entry_title === null);
+    const picture = await pictureOn(ares), visible = picture.rounds.find((r) => r.id === roundId);
+    check("question reaches all phones; answer still hidden from them", visible.answer_options.length === 4 && visible.correct_answer === null && !visible.youtube_video_id && !visible.entry_title && !picture.answers.some(([n]) => n === number));
     if (number === 1) {
-      check("phones cannot read the song list", [401, 403].includes((await asPhone("quiz_entries?select=*")).status));
+      const closed = await Promise.all(["quiz_entries", "rooms", "rounds", "answers", "room_players", "players", "round_secrets", "player_secrets", "return_requests"].map((table) => asPhone(`${table}?select=*`)));
+      check("phones cannot read any table, the song list included", closed.every((response) => [401, 403].includes(response.status)), closed.map((r) => r.status).join());
       const video = await until("video plays", async () => {
         if (STAND_IN) return tv.page.evaluate(() => window.__video?.state === 1 && window.__video.time);
         for (const frame of tv.page.frames()) {

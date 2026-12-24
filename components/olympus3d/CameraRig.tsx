@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { serverNow } from "@/lib/server-clock";
 
 import { CAMERA, ceremonyFor, FLIGHTS, FRAMINGS, HALL_FRAMINGS, LIGHT, OPENING, REALM, STOPS, THEATRE, WORTHY, type Destination, type Framing, type RealmView, type Vec3 } from "./layout";
+import { addCarry, flightAt, passed as flown, planFlight, rest, takeAlong, turnBetween, type Flight, type Momentum } from "./flight";
 
 /** Where the camera belongs. The opening runs on the database clock, so it ends exactly when
     the first question begins, whatever happens to the frame rate. */
@@ -31,7 +32,7 @@ export const placeOf = (show: Show): Place => (show.place === "opening" || show.
 type Shot = { at: THREE.Vector3; turn: THREE.Quaternion; fov: number; x: number; y: number };
 const shot = (): Shot => ({ at: new THREE.Vector3(), turn: new THREE.Quaternion(), fov: 40, x: 0, y: 0 });
 
-const { lerp, smoothstep, degToRad, radToDeg } = THREE.MathUtils;
+const { lerp, smoothstep, smootherstep, degToRad, radToDeg } = THREE.MathUtils;
 const UP = new THREE.Vector3(0, 1, 0);
 const matrix = new THREE.Matrix4();
 const target = new THREE.Vector3();
@@ -72,7 +73,7 @@ const CLIMB = new THREE.CatmullRomCurve3([
   new THREE.Vector3(0, 11.2, -15), new THREE.Vector3(0, 13.2, -28), new THREE.Vector3(0, 13.6, -39.4),
 ]);
 function climbShot(s: Shot, k: number) {
-  CLIMB.getPoint(k * k * (1.7 - 0.7 * k), s.at);
+  CLIMB.getPointAt(Math.min(1, k * k * (1.7 - 0.7 * k)), s.at);
   aim(s, 0, lerp(s.at.y, 14, smoothstep(k, 0, 0.6)), -70);
   s.fov = lerp(CAMERA.fov, 50, smoothstep(k, 0.4, 1));
   const centred = 1 - smoothstep(k, 0, 0.6);
@@ -105,47 +106,53 @@ function realmShot(s: Shot, view: RealmView, t: number, w: number, h: number, ca
 
 /** A flight between two stops: along a curve that never cuts through marble. */
 type Stage = RealmView | "lobby";
-type Tour = { k: number; seconds: number; path: THREE.CatmullRomCurve3; sight: THREE.CatmullRomCurve3; end: THREE.Vector3; rolling: boolean; panorama?: boolean };
+type Tour = { k: number; seconds: number; flight: Flight; end: THREE.Vector3; panorama?: boolean };
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-function planTour(from: Shot, goal: Shot, to: Stage, last: Stage | null, rolling: boolean): Tour {
+function planTour(from: Shot, goal: Shot, to: Stage, last: Stage | null, momentum: Momentum): Tour {
   const path = [from.at.clone()], sight = [v(0, 0, -45).applyQuaternion(from.turn).add(from.at)];
   const via = (at: THREE.Vector3, look: THREE.Vector3) => { path.push(at); sight.push(look); };
-  const { gate, altar } = REALM, axis = gate.at[1] + 6.4, beyond = v(0, altar.at[1] + 7.5, altar.at[2]);
+  const { gate, altar } = REALM, axis = gate.at[1] + 6.4;
+  // Already on the way somewhere else: go on for a moment, then turn.
+  if (momentum.move.length() > 3) via(momentum.move.clone().multiplyScalar(0.4).add(from.at), momentum.move.clone().multiplyScalar(0.4).add(sight[0]));
   if (from.at.y > 26 && from.at.x > 14 && from.at.z < 40) via(v(134, 36, 30), v(0, 0, 0)); // still behind the temple: go on round it
   const outside = from.at.z > gate.at[2] - 2 || Math.abs(from.at.x) > 14;
   if (to === "altar" || (to === "lobby" && last !== "menu")) {
-    if (outside && Math.abs(from.at.x) > 14) via(v(from.at.x * 0.5, lerp(from.at.y, axis, 0.62), gate.at[2] + 40), v(0, gate.at[1] + 11, gate.at[2]));
-    if (outside && from.at.z < gate.at[2] + 24) via(v(0, axis, gate.at[2] + 24), v(0, axis, gate.at[2]));
-    if (outside) via(v(0, axis + 0.6, gate.at[2] - 1), beyond);
-    if (to === "lobby") via(v(0, altar.at[1] + 14.2, altar.at[2] + 3), v(0, 10, -45));
+    // From the side, one wide bend out in front of the gate, looking through it from early on.
+    const { x, y, z } = from.at, aside = outside && Math.abs(x) > 14;
+    if (aside && (Math.abs(x) > 40 || z < gate.at[2] + 14)) via(v(x * 0.63, lerp(y, axis, 0.46), gate.at[2] + 48), v(x * 0.22, axis + 3.6, gate.at[2] - 48));
+    if (aside) via(v(x * 0.17, axis + 2.6, gate.at[2] + 34), v(x * 0.04, axis + 1.6, gate.at[2] - 48));
+    if (outside && z > gate.at[2] + 12 || aside) via(v(0, axis + 0.6, gate.at[2] + 10), v(0, axis + 2.6, gate.at[2] - 58));
+    if (to === "lobby") {
+      if (z > altar.at[2] + 14) via(v(0, altar.at[1] + 12.5, altar.at[2] + 8), v(0, 6, -20));
+      via(v(0, altar.at[1] + 16, altar.at[2] - 10), v(0, 8, -45));
+    }
   } else if (to === "menu" || to === "gate") {
     const inner = last === "altar" || last === "lobby";
     if (inner && from.at.z < gate.at[2] - 4) via(v(0, axis, gate.at[2] + 14), v(0, axis, gate.at[2]));
-    if (inner || last === "gate" || (last === "menu" && to === "gate")) via(v(-36, 9, gate.at[2] + 34), v(-6, 0, gate.at[2] - 14));
+    if (last === "menu" && to === "gate") via(v(-34, 12, gate.at[2] + 54), v(-12, -2, gate.at[2] - 28));
+    else if (inner || last === "gate") via(v(-36, 9, gate.at[2] + 34), v(-6, 0, gate.at[2] - 14));
   }
   path.push(goal.at.clone());
   sight.push(v(0, 0, -45).applyQuaternion(goal.turn).add(goal.at));
-  const curve = new THREE.CatmullRomCurve3(path, false, "centripetal");
-  return { k: 0, end: goal.at.clone(), path: curve, sight: new THREE.CatmullRomCurve3(sight, false, "centripetal"), rolling, seconds: THREE.MathUtils.clamp(1.3 + curve.getLength() / 52, 1.9, to === "vault" || to === "harbour" ? 2.7 : 4.2) };
+  const flight = planFlight(path, sight, from.turn, goal.turn);
+  const seconds = THREE.MathUtils.clamp(1.8 + flight.total / 36, 2.2, to === "vault" || to === "harbour" ? 2.7 : to === "lobby" ? 4.6 : 5.2);
+  takeAlong(flight, seconds, momentum);
+  return { k: 0, end: goal.at.clone(), flight, seconds };
 }
 const onWay = shot();
 /** `now` holds the goal as it is this moment; it becomes the place on the way there. */
 function followTour(now: Shot, from: Shot, tour: Tour) {
-  const { k } = tour;
-  const soft = k * k * (3 - 2 * k);
-  const e = tour.panorama ? 1 - Math.pow(1 - soft, 1.35) : tour.rolling ? 1 - Math.pow(1 - k, 2.4) : THREE.MathUtils.smootherstep(k, 0, 1);
-  tour.path.getPointAt(e, onWay.at);
-  tour.sight.getPoint(tour.path.getUtoTmapping(e, null as unknown as number), seen);
-  aim(onWay, seen.x, seen.y, seen.z);
-  mixTurn(onWay.turn, from.turn, onWay.turn, smoothstep(e, 0, 0.3));
-  const home = smoothstep(e, 0.7, 1);
-  // The curve ends at the goal as it was planned; the camera's breathing has moved it since.
+  const { k, flight } = tour;
+  const e = tour.panorama ? 1 - Math.pow(1 - k * k * (3 - 2 * k), 1.35) : flown(k, flight.pace);
+  flightAt(flight, e, onWay.at, onWay.turn);
+  // The way ends at the goal as it was planned; the camera's breathing has moved it since.
+  const home = smootherstep(e, 0.5, 1);
   now.at.sub(tour.end).multiplyScalar(home).add(onWay.at);
   mixTurn(now.turn, onWay.turn, now.turn, home);
-  const lens = smoothstep(e, 0.05, 0.95);
-  now.fov = lerp(from.fov, now.fov, lens);
-  now.x = lerp(from.x, now.x, lens);
-  now.y = lerp(from.y, now.y, lens);
+  now.fov = lerp(from.fov, now.fov, e);
+  now.x = lerp(from.x, now.x, e);
+  now.y = lerp(from.y, now.y, e);
+  if (!tour.panorama) addCarry(flight, k * tour.seconds, now);
 }
 
 /** The game opens: once round the whole of Olympus, from high behind the temple beside the
@@ -154,6 +161,8 @@ const PANORAMA: { at: Vec3; look: Vec3 }[] = [
   { at: [75, 29, -165], look: [8, 14, -60] }, { at: [127, 34, -98], look: [4, 11, -46] }, { at: [139, 38, -8], look: [14, 4, -22] },
   { at: [112, 38, 78], look: [4, 0, 6] }, { at: [38, 34, 134], look: [-8, 0, 0] },
 ];
+/** How quickly the eye follows the highlighted destination of the main menu. */
+const GLANCE = 3.4;
 const PANORAMA_SECONDS = 15, PANORAMA_TURN = 0.33;
 let panoramaShown = false; // once each time the game is opened
 function planPanorama(from: Shot, goal: Shot): Tour {
@@ -164,7 +173,7 @@ function planPanorama(from: Shot, goal: Shot): Tour {
   from.x = -0.06;
   from.y = 0;
   const path = [...PANORAMA.map(({ at }) => v(...at)), goal.at.clone()], sight = [...PANORAMA.map(({ look }) => v(...look)), v(-13, 3, -40)];
-  return { k: 0, end: goal.at.clone(), path: new THREE.CatmullRomCurve3(path, false, "centripetal"), sight: new THREE.CatmullRomCurve3(sight, false, "centripetal"), rolling: false, panorama: true, seconds: PANORAMA_SECONDS };
+  return { k: 0, end: goal.at.clone(), flight: planFlight(path, sight, from.turn, null), panorama: true, seconds: PANORAMA_SECONDS };
 }
 
 const copyFraming = (f: Framing): Framing => ({ ...f, eye: [...f.eye] });
@@ -183,13 +192,13 @@ const party = copyFraming(FRAMINGS.party);
 function followRound(now: Framing, from: Framing, view: "question" | "reveal" | "worthy", passed: number, calm: boolean) {
   if (view !== "worthy") {
     // The right answer lights up first, then the camera makes room for the standings.
-    const k = calm ? 1 : view === "reveal" ? smoothstep(passed, 0.45, 1.75) : smoothstep(passed, 0, 0.9);
+    const k = calm ? 1 : view === "reveal" ? smootherstep(passed, 0.4, 1.9) : smootherstep(passed, 0, 1);
     mixFraming(now, from, FRAMINGS[view], k);
     return;
   }
   const { party: hold, approach } = WORTHY;
   party.zoom = FRAMINGS.party.zoom * (calm ? 1 : 1 + 0.014 * Math.max(0, Math.min(hold, passed)));
-  mixFraming(goal, party, FRAMINGS.film, calm ? Number(passed >= hold) : smoothstep(passed, hold, hold + approach));
+  mixFraming(goal, party, FRAMINGS.film, calm ? Number(passed >= hold) : smootherstep(passed, hold, hold + approach));
   mixFraming(now, from, goal, calm ? 1 : 1 - Math.pow(1 - smoothstep(passed, 0, 1), 1.6));
 }
 
@@ -202,7 +211,7 @@ function followCeremony(now: Framing, players: number, passed: number, calm: boo
   Object.assign(now, copyFraming(stars));
   /** Each move starts from wherever the ones before it have got to. */
   const move = (to: Framing, start: number, seconds: number) => {
-    const k = THREE.MathUtils.smootherstep(t, start, start + seconds);
+    const k = smootherstep(t, start, start + seconds);
     if (k === 0) return;
     mixFraming(nearer, now, to, k);
     Object.assign(now, copyFraming(nearer));
@@ -219,7 +228,7 @@ function followCeremony(now: Framing, players: number, passed: number, calm: boo
     tied to the plane of the facade: what `f` shows of it stays put on screen, so page text and
     video stay on it, while everything in front of and behind it drifts. */
 function theatreShot(s: Shot, sweep: number, f: Framing, t: number, w: number, h: number, calm: boolean) {
-  const e = sweep * sweep * (3 - 2 * sweep); // lingers at the entrance, then settles
+  const e = smootherstep(sweep, 0, 1); // lingers at the entrance, then settles
   const drift = calm ? 0 : smoothstep(sweep, 0.7, 1);
   const { entrance, unit } = THEATRE, { eye } = f;
   s.at.set(
@@ -262,14 +271,17 @@ export function CameraRig({ show, calm, begun, board, onPlace }: { show: Show; c
     /** The flight out of the last place, 0–1, and where it goes; the opening waits for it. */
     flight: 1, flown: false, flying: HALL_FRAMINGS.stars as Framing, wait: 0, night: 0, since: 0,
     /** Where the camera stands outside the temple, and its flight there. */
-    stage: null as Stage | null, tour: null as Tour | null, /** How fast the panorama passes; more than 1 when someone does not want to wait. */ pace: 1, glance: new THREE.Vector3(), moon: 0,
+    stage: null as Stage | null, tour: null as Tour | null, /** How fast the panorama passes; more than 1 when someone does not want to wait. */ pace: 1, glance: new THREE.Vector3(), glancing: new THREE.Vector3(), moon: 0,
+    /** How the camera is moving, and where it was one picture ago. */
+    momentum: rest(), before: shot(), beat: 1 / 60,
   });
 
   useFrame(({ clock, camera, scene }, dt) => {
     const cam = camera as THREE.PerspectiveCamera;
     const st = state.current, { now, from } = st, fr = frame.current;
     const t = clock.elapsedTime, { width: w, height: h } = size;
-    const step = Math.min(dt, 1 / 30); // slow first frames (shaders compiling) count little
+    // Slow frames (shaders compiling) count little, and small differences between frames not at all.
+    const step = st.beat = lerp(st.beat, Math.min(dt, 1 / 30), 0.15);
 
     if (st.place !== show.place) {
       st.place = show.place;
@@ -296,7 +308,7 @@ export function CameraRig({ show, calm, begun, board, onPlace }: { show: Show; c
       where = st.where;
       const rising = st.flying === HALL_FRAMINGS.stars, seconds = rising ? FLIGHTS.rise : FLIGHTS.seconds;
       st.flight = Math.min(1, st.flight + step / seconds);
-      const soft = smoothstep(st.flight, 0, 1);
+      const soft = smootherstep(st.flight, 0, 1);
       mixFraming(fr.now, fr.from, st.flying, rising ? soft : st.flight * st.flight * (1.6 - 0.6 * st.flight));
       theatreShot(now, 1, fr.now, t, w, h, calm);
       if (board.current) pinBoard(board.current, fr.now, u, fr);
@@ -305,7 +317,10 @@ export function CameraRig({ show, calm, begun, board, onPlace }: { show: Show; c
     } else if (show.place === "sanctuary" || show.place === "realm") {
       const stage: Stage = show.place === "realm" ? show.view : "lobby", { glance } = st, realm = show.place === "realm" ? show : null;
       const sign = realm?.view === "menu" && realm.focus && !calm ? REALM.signs[realm.focus] : null;
-      glance.lerp(seen.set(sign ? (sign[0] + 19) * 0.07 : 0, sign ? (sign[1] - 6) * 0.05 : 0, 0), 1 - Math.exp(-step * 2.2));
+      // The eye swings over to the highlighted place like a weight on a spring.
+      seen.set(sign ? (sign[0] + 19) * 0.07 : 0, sign ? (sign[1] - 6) * 0.05 : 0, 0).sub(glance).multiplyScalar(GLANCE * GLANCE);
+      st.glancing.addScaledVector(seen.addScaledVector(st.glancing, -2 * GLANCE), step);
+      glance.addScaledVector(st.glancing, step);
       const look = () => {
         if (realm) realmShot(now, realm.view, t, w, h, calm, glance);
         else cam.userData.arrived = sanctuaryShot(now, st.travelled, t, w, h, calm);
@@ -319,9 +334,8 @@ export function CameraRig({ show, calm, begun, board, onPlace }: { show: Show; c
         } else if (st.stage !== null && !calm) {
           from.at.copy(now.at); from.turn.copy(now.turn); from.fov = now.fov; from.x = now.x; from.y = now.y;
           if (!realm) st.travelled = CAMERA.arrival.seconds;
-          const rolling = st.tour !== null && st.tour.k > 0.12 && st.tour.k < 0.9;
           look();
-          st.tour = planTour(from, now, stage, st.stage, rolling);
+          st.tour = planTour(from, now, stage, st.stage, st.momentum);
         }
         st.stage = stage;
         panoramaShown = true;
@@ -349,7 +363,7 @@ export function CameraRig({ show, calm, begun, board, onPlace }: { show: Show; c
       } else {
         climbShot(now, Math.max(0, passed - st.wait) / (enter - st.wait));
         light = smoothstep(passed, enter - 1.1, enter - 0.1);
-        const b = st.blend ? smoothstep(passed, 0, 1.8) : 1;
+        const b = st.blend ? smootherstep(passed, 0, 2) : 1;
         now.at.lerpVectors(from.at, now.at, b);
         mixTurn(now.turn, from.turn, now.turn, b);
         now.fov = lerp(from.fov, now.fov, b);
@@ -396,12 +410,19 @@ export function CameraRig({ show, calm, begun, board, onPlace }: { show: Show; c
     if (panorama < 1) st.moon = panorama < PANORAMA_TURN ? 0 : 1;
     else st.moon = THREE.MathUtils.damp(st.moon, show.place === "realm" && (show.view === "menu" || show.view === "harbour" || show.view === "vault") ? 1 : 0, calm || t < 0.5 ? 99 : 1.5, step);
     cam.userData.outside = outside;
+    cam.userData.flying = st.tour !== null || st.flight < 1;
     cam.userData.moon = st.moon;
     // The names in the main menu wait until their islands are nearly in place.
     cam.userData.skip = panorama < 0.7 && !(show.place === "realm" && show.hurry) ? 1 : 0;
     cam.userData.far = panorama > PANORAMA_TURN;
     cam.userData.signs = show.place === "realm" && show.view === "menu" && st.tour ? smoothstep(st.tour.k, 0.72, 0.95) : 1;
     if (scene.fog instanceof THREE.FogExp2) scene.fog.density = THREE.MathUtils.damp(scene.fog.density, show.place === "realm" ? STOPS[show.view].fog : LIGHT.haze, calm || t < 0.5 ? 99 : 1.3, step);
+
+    const { momentum, before } = st;
+    momentum.move.subVectors(now.at, before.at).divideScalar(step);
+    turnBetween(momentum.turn, before.turn, now.turn).divideScalar(step);
+    momentum.lens = [(now.fov - before.fov) / step, (now.x - before.x) / step, (now.y - before.y) / step];
+    before.at.copy(now.at); before.turn.copy(now.turn); before.fov = now.fov; before.x = now.x; before.y = now.y;
 
     cam.position.copy(now.at);
     cam.quaternion.copy(now.turn);

@@ -3,8 +3,8 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
-  Avatar, Btn, Columns, G, Laurel,
-  Panel, Ring, StarField, TX,
+  Avatar, Btn, G, Laurel,
+  Panel, Ring, TX,
 } from "@/components/olympus";
 import { lobbyLight, TvLobby } from "@/components/host/TvLobby";
 import { TempleRehearsal, TvTemple } from "@/components/host/TvTemple";
@@ -148,7 +148,7 @@ function WorldWithMockPlayers({ start, at }: { start: PreviewPhase; at: number }
           <TvLobby
             roomCode={MOCK_ROOM.code}
             joinUrl="http://localhost:4100/join"
-            qrCodeUrl="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=http%3A%2F%2Flocalhost%3A4100%2Fjoin"
+            qrText="http://localhost:4100/join?room=KEU8D"
             players={players}
             totalRounds={rounds}
             creatingRoom={false}
@@ -287,7 +287,7 @@ function ArrivalScreens({ start }: { start: Arrival }) {
         {stop === "altar" && <TvSummoning creating={creating} message={error ? "Could not create room. Check the connection and try again." : ""} onCreateRoom={() => { setError(false); setCreating(true); }} />}
         {stop === "lobby" && (
           <TvLobby
-            roomCode={MOCK_ROOM.code} joinUrl="http://localhost:4100/join" qrCodeUrl="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=http%3A%2F%2Flocalhost%3A4100%2Fjoin"
+            roomCode={MOCK_ROOM.code} joinUrl="http://localhost:4100/join" qrText="http://localhost:4100/join?room=KEU8D"
             players={[]} totalRounds={5} creatingRoom={false} arriving onCreateRoom={() => {}} onSelectRounds={() => {}} onStart={() => {}}
           />
         )}
@@ -431,8 +431,6 @@ export default function PreviewPage() {
 
       {/* Phase viewport — matches host page dimensions */}
       <div style={{ position: "relative", height: "calc(100vh - 53px)", overflow: "hidden", display: "flex", flexDirection: "column" }}>
-        <StarField />
-        <Columns />
         {/* Every tab has a world of its own, which starts afresh. */}
         <WorldStage key={phase}>{renderPhase()}</WorldStage>
       </div>

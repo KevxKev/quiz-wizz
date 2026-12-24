@@ -3,32 +3,37 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 
-import { PhoneStage } from "@/components/phone/PhoneShell";
 import { PhoneJoin } from "@/components/phone/PhoneJoin";
+import { PhoneReturn } from "@/components/phone/PhoneReturn";
+import { PhoneStage } from "@/components/phone/PhoneShell";
+import { readAsPlayer } from "@/lib/game-state";
 import { feel } from "@/lib/haptics";
-import {
-  formatPlayerErrorMessage,
-  getGameErrorCode,
-  getSupabaseBrowserClient,
-  getSupabaseSetupMessage,
-} from "@/lib/supabase";
+import { forgetSession, readReturn, readSession, saveReturn, saveSession, sessionFrom, useInBrowser, type PendingReturn } from "@/lib/player-session";
+import { formatPlayerErrorMessage, getGameErrorCode, getSupabaseBrowserClient, getSupabaseSetupMessage, logProblem } from "@/lib/supabase";
 import type { PlayerSession } from "@/types/game";
 
-const SESSION_STORAGE_KEY = "quiz-wizz-player-session";
 /** The way through the gate. The game is already loading behind it. */
 const CROSSING_MS = 1000;
+const ASK_EVERY_MS = 2000;
+
+type Step = { at: "form" } | { at: "taken"; code: string; nickname: string } | { at: "already"; session: PlayerSession } | { at: "waiting"; request: PendingReturn };
+type Entered = Parameters<typeof sessionFrom>[0] & { error?: string; can_return?: boolean };
+
+const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 function JoinPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const supabase = useMemo(() => getSupabaseBrowserClient(), []);
-  const prefilledRoomCode = useMemo(() => searchParams.get("room")?.toUpperCase() ?? "", [searchParams]);
 
-  const [roomCode, setRoomCode] = useState(prefilledRoomCode);
-  const [nickname, setNickname] = useState("");
+  const [roomCode, setRoomCode] = useState(() => searchParams.get("room")?.toUpperCase() ?? "");
+  // Whoever scans the code of the room they are in only has to press the button.
+  const [nickname, setNickname] = useState(() => { const session = readSession(); return session && session.roomCode === roomCode ? session.nickname : ""; });
   const [problem, setProblem] = useState("");
-  const [isJoining, setIsJoining] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [crossing, setCrossing] = useState(false);
+  // A reload while the host is deciding changes nothing.
+  const [step, setStep] = useState<Step>(() => { const request = readReturn(); return request ? { at: "waiting", request } : { at: "form" }; });
 
   useEffect(() => { router.prefetch("/answer"); }, [router]);
   useEffect(() => {
@@ -38,91 +43,144 @@ function JoinPageInner() {
     return () => window.clearTimeout(timer);
   }, [crossing, router]);
 
-  const handleJoin = async () => {
-    if (!supabase) {
-      setProblem(getSupabaseSetupMessage());
-      return;
-    }
+  const cross = () => {
+    feel("joined");
+    setStep({ at: "form" });
+    setCrossing(true);
+  };
 
-    const normalizedCode = roomCode.trim().toUpperCase();
-    const trimmedNickname = nickname.trim();
-
-    if (normalizedCode.length < 4) {
-      setProblem("Enter a valid room code.");
-      return;
-    }
-
-    if (trimmedNickname.length < 2) {
-      setProblem("Name must be at least 2 characters.");
-      return;
-    }
-
-    setIsJoining(true);
+  const attempt = async (what: () => Promise<void>, fallback: string) => {
+    setBusy(true);
     setProblem("");
-
     try {
-      // The database checks the code and name, and returns a secret that proves
-      // this phone is this player for every later action.
-      const { data, error } = await supabase.rpc("join_room", {
-        p_code: normalizedCode,
-        p_nickname: trimmedNickname,
-      });
-
-      if (error) {
-        if (getGameErrorCode(error) === "room_not_found") {
-          setProblem(`Room ${normalizedCode} not found.`);
-          return;
-        }
-        throw error;
-      }
-
-      const joined = data as {
-        room_id: string;
-        room_code: string;
-        player_id: string;
-        room_player_id: string;
-        nickname: string;
-        secret: string;
-      };
-
-      const session: PlayerSession = {
-        roomId: joined.room_id,
-        roomCode: joined.room_code,
-        playerId: joined.player_id,
-        roomPlayerId: joined.room_player_id,
-        nickname: joined.nickname,
-        secret: joined.secret,
-      };
-
-      window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
-      feel("joined");
-      setCrossing(true);
+      await what();
     } catch (error) {
-      setProblem(formatPlayerErrorMessage(error, "Could not join room."));
+      setProblem(formatPlayerErrorMessage(error, fallback));
     } finally {
-      setIsJoining(false);
+      setBusy(false);
     }
   };
 
-  return (
-    <PhoneJoin
-      roomCode={roomCode}
-      nickname={nickname}
-      onRoomCode={setRoomCode}
-      onNickname={setNickname}
-      onJoin={() => void handleJoin()}
-      joining={isJoining}
-      crossing={crossing}
-      problem={problem}
-    />
-  );
+  const handleJoin = () => {
+    const code = roomCode.trim().toUpperCase();
+    const name = nickname.trim().replace(/\s+/g, " ");
+    if (!supabase) return setProblem(getSupabaseSetupMessage());
+    if (code.length < 4) return setProblem("Enter the room code from the TV.");
+    if (name.length < 2) return setProblem("Name must be at least 2 characters.");
+
+    void attempt(async () => {
+      // A phone that is still in this room goes on as the same player.
+      const session = readSession();
+      if (session?.secret && session.roomCode === code) {
+        const reading = await readAsPlayer(supabase, session.roomPlayerId, session.secret)(null, AbortSignal.timeout(8000));
+        if (!("gone" in reading)) {
+          if (sameName(session.nickname, name)) cross(); else setStep({ at: "already", session });
+          return;
+        }
+        forgetSession(session);
+      }
+
+      // The database checks the code and name, and returns a secret that proves
+      // this phone is this player for every later action.
+      const { data, error } = await supabase.rpc("enter_room", { p_code: code, p_nickname: name });
+      if (error) throw error;
+      const entered = data as Entered;
+      if (entered.error === "nickname_taken" && entered.can_return) return setStep({ at: "taken", code, nickname: name });
+      if (entered.error === "room_not_found") return setProblem(`Room ${code} not found. Check the code on the TV.`);
+      if (entered.error) throw new Error(entered.error);
+      saveSession(sessionFrom(entered));
+      cross();
+    }, "The gate did not open. Please try again.");
+  };
+
+  const handleReturn = (code: string, name: string) => void attempt(async () => {
+    if (!supabase) return;
+    const { data, error } = await supabase.rpc("request_return", { p_code: code, p_nickname: name });
+    if (error) throw error;
+    const asked = data as { error?: string; request_id: string; token: string; number: number; nickname: string };
+    if (asked.error) throw new Error(asked.error);
+    const request = { requestId: asked.request_id, token: asked.token, number: asked.number, nickname: asked.nickname, roomCode: code };
+    saveReturn(request);
+    setStep({ at: "waiting", request });
+  }, "The host could not be asked. Please try again.");
+
+  // Asks what the host decided. Only this phone's token opens the answer.
+  const waiting = step.at === "waiting" ? step.request : null;
+  useEffect(() => {
+    if (!supabase || !waiting) return;
+    let over = false, timer = 0;
+    const back = (message: string) => {
+      saveReturn(null);
+      setRoomCode(waiting.roomCode);
+      setNickname(waiting.nickname);
+      setProblem(message);
+      setStep({ at: "form" });
+    };
+    const ask = async () => {
+      const { data, error } = await supabase.rpc("return_status", { p_request_id: waiting.requestId, p_token: waiting.token }).abortSignal(AbortSignal.timeout(8000));
+      if (over) return;
+      if (error) {
+        logProblem("The host's answer could not be read.", error);
+        setProblem(getGameErrorCode(error) ? formatPlayerErrorMessage(error, "") : "Connection lost. Trying again…");
+      } else {
+        const { status, session } = data as { status: string; session?: Entered };
+        setProblem("");
+        if (status === "approved" && session) {
+          saveReturn(null);
+          saveSession(sessionFrom(session));
+          feel("joined");
+          setStep({ at: "form" });
+          setCrossing(true);
+          return;
+        }
+        if (status === "refused") return back(`The host did not let you in as ${waiting.nickname}. Choose another name, or ask again.`);
+        if (status !== "pending") return back("No answer came in time, or the room has closed. Please try again.");
+      }
+      timer = window.setTimeout(() => void ask(), ASK_EVERY_MS);
+    };
+    void ask();
+    return () => { over = true; window.clearTimeout(timer); };
+  }, [supabase, waiting]);
+
+  const handleCancel = () => {
+    if (!waiting) return;
+    void supabase?.rpc("cancel_return", { p_request_id: waiting.requestId, p_token: waiting.token }).then(() => {});
+    saveReturn(null);
+    setRoomCode(waiting.roomCode);
+    setProblem("");
+    setStep({ at: "form" });
+  };
+  const handleOther = () => { setProblem(""); setNickname(step.at === "already" ? step.session.nickname : ""); setStep({ at: "form" }); };
+
+  switch (step.at) {
+    case "taken":
+      return <PhoneReturn step="taken" nickname={step.nickname} busy={busy} problem={problem} onMe={() => handleReturn(step.code, step.nickname)} onOther={handleOther} />;
+    case "already":
+      return <PhoneReturn step="already" nickname={step.session.nickname} onContinue={cross} onOther={handleOther} />;
+    case "waiting":
+      return <PhoneReturn step="waiting" nickname={step.request.nickname} number={step.request.number} problem={problem} onCancel={handleCancel} />;
+    default:
+      return (
+        <PhoneJoin
+          roomCode={roomCode}
+          nickname={nickname}
+          onRoomCode={setRoomCode}
+          onNickname={setNickname}
+          onJoin={handleJoin}
+          joining={busy}
+          crossing={crossing}
+          problem={problem}
+        />
+      );
+  }
 }
 
 export default function JoinPage() {
+  const ready = useInBrowser();
   return (
     <PhoneStage>
       <Suspense fallback={null}>
-        <JoinPageInner />
+        {ready && <JoinPageInner />}
       </Suspense>
     </PhoneStage>
   );

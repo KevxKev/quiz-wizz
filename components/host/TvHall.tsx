@@ -18,6 +18,8 @@ export type Finalist = {
   score: number;
   /** Average time of the right answers, which decides between equal scores. */
   averageMs?: number | null;
+  /** Removed after the end: keeps the place, has no vote. */
+  gone?: boolean;
   /** Voted to play again. */
   again: boolean;
 };
@@ -81,8 +83,9 @@ export function TvHall({ ranking, startedAt, onSkip, onPlayAgain, onMainMenu }: 
   // Each block stands there without a name first.
   const risen = [done >= 5, done >= 3, done >= 1], told = [done >= 6, done >= 4, done >= 2];
   const waiting = done === 1 && players > 2 ? "THIRD PLACE" : done === 3 && players > 1 ? "SECOND PLACE" : done === 5 ? "AND THE CHAMPION IS" : null;
-  const votes = ranking.filter((p) => p.again).length;
-  const everyone = players > 0 && votes === players;
+  const voters = ranking.filter((p) => !p.gone);
+  const votes = voters.filter((p) => p.again).length;
+  const everyone = voters.length > 0 && votes === voters.length;
   const rival = ranking[1];
   const byTime = rival !== undefined && rival.score === champion.score && champion.averageMs != null && rival.averageMs != null && champion.averageMs < rival.averageMs;
 
@@ -125,10 +128,10 @@ export function TvHall({ ranking, startedAt, onSkip, onPlayAgain, onMainMenu }: 
           <>
             <section className={`${css.stele} ${css.votes}`} data-shown={done >= 7 ? "" : undefined} style={stele} aria-label="Play-again votes">
               <h2>ANOTHER GAME?</h2>
-              <p className={css.count} data-all={everyone ? "" : undefined}><strong key={votes}>{votes}</strong> / {players}</p>
+              <p className={css.count} data-all={everyone ? "" : undefined}><strong key={votes}>{votes}</strong> / {voters.length}</p>
               <p className={css.hint}>{everyone ? "The gods are pleased" : "Vote on your phone"}</p>
               <ul style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, "--row": voterRow, "--text": Math.min(22, voterRow * 0.6) } as CSSProperties}>
-                {ranking.slice(0, 40).map((p) => (
+                {voters.slice(0, 40).map((p) => (
                   <li key={p.id} data-in={p.again ? "" : undefined}>
                     <svg viewBox="0 0 24 24" aria-label={p.again ? "voted" : "not yet"}><path d="M12 2c1 5 6 7 6 13a6 6 0 0 1-12 0c0-3 2-4 2.500-7 1.500 1 2.300 2 2.500 3.500C12 9 12.500 6 12 2Z" /></svg>
                     <span>{p.nickname}</span>

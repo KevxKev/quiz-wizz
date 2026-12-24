@@ -6,6 +6,9 @@ import { useContext, type CSSProperties } from "react";
 import type { FlameState } from "@/components/olympus3d/Flames";
 import { PLACES } from "@/components/olympus3d/layout";
 
+import { MAX_PLAYERS } from "@/lib/room";
+
+import { QrCode } from "./QrCode";
 import css from "./TvLobby.module.css";
 import { Frame, TvWorldContext } from "./TvWorld";
 import ui from "./TvWorld.module.css";
@@ -18,7 +21,8 @@ export type TvLobbyProps = {
   roomCode: string;
   /** Address players type, e.g. https://example.com/join */
   joinUrl: string;
-  qrCodeUrl: string;
+  /** What the QR code opens: the join page with this room's code. */
+  qrText: string;
   players: TvLobbyPlayer[];
   totalRounds: number;
   creatingRoom: boolean;
@@ -41,7 +45,7 @@ export function lobbyLight(players: TvLobbyPlayer[]): { flames: FlameState[]; po
   };
 }
 
-export function TvLobby({ roomCode, joinUrl, qrCodeUrl, players, totalRounds, creatingRoom, leaving = false, arriving = false, onCreateRoom, onSelectRounds, onStart }: TvLobbyProps) {
+export function TvLobby({ roomCode, joinUrl, qrText, players, totalRounds, creatingRoom, leaving = false, arriving = false, onCreateRoom, onSelectRounds, onStart }: TvLobbyProps) {
   const { scene, plates } = useContext(TvWorldContext);
   const seated = players.slice(0, PLACES);
   const extra = players.slice(PLACES);
@@ -65,12 +69,11 @@ export function TvLobby({ roomCode, joinUrl, qrCodeUrl, players, totalRounds, cr
 
         <Frame className={css.codeFrame}>
           <p className={css.label}>ROOM CODE</p>
-          <div className={css.code} style={{ "--wide": roomCode.match(/[MWQ]/g)?.length ?? 0 } as CSSProperties}>{roomCode}</div>
+          <div key={roomCode} className={css.code} style={{ "--wide": roomCode.match(/[MWQ]/g)?.length ?? 0 } as CSSProperties}>{roomCode}</div>
         </Frame>
         <div className={css.scan}>
           <div className={css.qr}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={qrCodeUrl} alt={`QR code for room ${roomCode}`} />
+            <QrCode text={qrText} label={`QR code for room ${roomCode}`} />
           </div>
           <div className={css.how}>
             <strong>Scan to join</strong>
@@ -104,7 +107,7 @@ export function TvLobby({ roomCode, joinUrl, qrCodeUrl, players, totalRounds, cr
         )}
         <Frame className={css.dockFrame}>
           <div className={css.count}>
-            <strong>{players.length > PLACES ? players.length : `${players.length} / ${PLACES}`}</strong>
+            <strong>{players.length} / {MAX_PLAYERS}</strong>
             <span>{players.length === 0 ? "Scan the code to light a flame" : `${readyCount} of ${players.length} ready`}</span>
           </div>
           <div className={css.rounds} role="group" aria-label="Rounds">

@@ -61,11 +61,13 @@ export type PhoneShellProps = Backdrop & {
   header?: ReactNode;
   /** Something went wrong, but the game goes on. */
   notice?: string;
+  /** The notice is good news. */
+  good?: boolean;
   children: ReactNode;
 };
 
 /** The frame of every phone screen: which place is behind it, the top line, the content. */
-export function PhoneShell({ place, look = "place", mood = "night", journey = "none", since = 0, next, header, notice, children }: PhoneShellProps) {
+export function PhoneShell({ place, look = "place", mood = "night", journey = "none", since = 0, next, header, notice, good = false, children }: PhoneShellProps) {
   const show = useContext(StageContext);
   const [from] = useState(since);
   useLayoutEffect(() => show({ place, look, mood, journey, since: from, next }), [show, place, look, mood, journey, from, next]);
@@ -78,7 +80,7 @@ export function PhoneShell({ place, look = "place", mood = "night", journey = "n
         </header>
         {children}
       </div>
-      <p className={css.notice} role="status" data-shown={notice ? "" : undefined}>{notice}</p>
+      <p className={css.notice} role="status" data-shown={notice ? "" : undefined} data-good={good ? "" : undefined}>{notice}</p>
     </>
   );
 }

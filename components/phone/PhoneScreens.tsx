@@ -11,7 +11,9 @@ import { PhoneFlame } from "./PhoneFlame";
 import { PhoneButton, PhoneLink, PhoneShell, Plate, Waiting, type Place } from "./PhoneShell";
 
 /** What every screen of a running game may need besides its own content. */
-type Common = { notice?: string };
+type Common = { notice?: string;
+  /** The notice is good news. */
+  good?: boolean };
 
 export const RoomChip = ({ code, name }: { code: string; name?: string }) => (
   <p className={css.chip}><span>ROOM</span> <strong>{code}</strong>{name && <em>{name}</em>}</p>
@@ -66,9 +68,9 @@ export type PhoneLobbyProps = Common & {
   onReady: () => void; onSelectRounds: (rounds: RoundChoice) => void; onStart: () => void;
 };
 /** The player's own brazier at the foot of the temple. READY sets it alight in gold, here and on the TV. */
-export function PhoneLobby({ code, nickname, ready, readyCount, players, totalRounds, onReady, onSelectRounds, onStart, notice }: PhoneLobbyProps) {
+export function PhoneLobby({ code, nickname, ready, readyCount, players, totalRounds, onReady, onSelectRounds, onStart, notice, good }: PhoneLobbyProps) {
   return (
-    <PhoneShell place="temple" mood={ready ? "gold" : "night"} next={AFTER_LOBBY} notice={notice} header={<RoomChip code={code} />}>
+    <PhoneShell place="temple" mood={ready ? "gold" : "night"} next={AFTER_LOBBY} notice={notice} good={good} header={<RoomChip code={code} />}>
       <div className={css.lobby} data-ready={ready ? "" : undefined}>
         <div className={css.nameplate}>
           <p>YOU ARE IN</p>
@@ -115,17 +117,17 @@ function Brazier({ gold }: { gold: boolean }) {
 // ── Before a question ────────────────────────────────────────────────────────
 export type PhoneOpeningProps = Common & { round: number; totalRounds: number; secondsLeft: number; since: number };
 /** Before the first question the TV walks into the temple; the phone climbs along and counts 3, 2, 1. */
-export function PhoneOpening({ round, totalRounds, secondsLeft, since, notice }: PhoneOpeningProps) {
+export function PhoneOpening({ round, totalRounds, secondsLeft, since, notice, good }: PhoneOpeningProps) {
   if (round !== 1) {
     return (
-      <PhoneShell place="hall-night" look="sky" notice={notice}>
+      <PhoneShell place="hall-night" look="sky" notice={notice} good={good}>
         <div className={css.intro}><p>GET READY</p><h1>{roundTitle(round, totalRounds)}</h1><Rule /></div>
       </PhoneShell>
     );
   }
   const counting = secondsLeft > 0 && secondsLeft <= 3;
   return (
-    <PhoneShell place="temple" journey="climb" since={since} mood={counting ? "wine" : "night"} notice={notice}>
+    <PhoneShell place="temple" journey="climb" since={since} mood={counting ? "wine" : "night"} notice={notice} good={good}>
       <div className={css.intro} data-counting={counting ? "" : undefined} data-climbing={counting ? undefined : ""}>
         {counting ? <strong key={secondsLeft} className={css.number} role="timer">{secondsLeft}</strong> : <><p>THE TEMPLE OPENS</p><h1>Look at the TV</h1><Rule /></>}
         <p className={css.under}>{counting ? "Look at the TV" : `${totalRounds} songs await`}</p>
@@ -157,10 +159,10 @@ export type PhoneQuestionProps = Common & {
   selected: string | null; secondsLeft: number; startsAt: number | null; endsAt: number | null; clockKnown: boolean;
   problem: string | null; onAnswer: (letter: string) => void;
 };
-export function PhoneQuestion({ round, totalRounds, question, options, selected, secondsLeft, startsAt, endsAt, clockKnown, problem, onAnswer, notice }: PhoneQuestionProps) {
+export function PhoneQuestion({ round, totalRounds, question, options, selected, secondsLeft, startsAt, endsAt, clockKnown, problem, onAnswer, notice, good }: PhoneQuestionProps) {
   return (
     <PhoneShell
-      place="hall-night" look="sky" notice={notice}
+      place="hall-night" look="sky" notice={notice} good={good}
       header={<p className={css.chip}><strong>{roundTitle(round, totalRounds)}</strong><em>of {totalRounds}</em></p>}
     >
       <div className={css.question} data-locked={selected ? "" : undefined}>
@@ -195,13 +197,13 @@ export type PhoneRevealProps = Common & {
   title: string | null; artist: string | null;
   vote: boolean | null; onVote: (worthy: boolean) => void;
 };
-export function PhoneReveal({ round, totalRounds, options, mine, correct, gain, title, artist, vote, onVote, notice }: PhoneRevealProps) {
+export function PhoneReveal({ round, totalRounds, options, mine, correct, gain, title, artist, vote, onVote, notice, good }: PhoneRevealProps) {
   const outcome = mine === null ? "none" : mine === correct ? "right" : "wrong";
   const index = (answer: string | null) => (answer && /^[A-D]$/.test(answer) ? answer.charCodeAt(0) - 65 : -1);
   const text = (answer: string | null) => options[index(answer)] ?? answer ?? "-";
   return (
     <PhoneShell
-      place="hall-night" look="sky" mood={outcome === "right" ? "gold" : "silver"} notice={notice}
+      place="hall-night" look="sky" mood={outcome === "right" ? "gold" : "silver"} notice={notice} good={good}
       header={<p className={css.chip}><strong>{roundTitle(round, totalRounds)}</strong><em>of {totalRounds}</em></p>}
     >
       <div className={css.reveal} data-outcome={outcome}>
@@ -247,9 +249,9 @@ export function PhoneReveal({ round, totalRounds, options, mine, correct, gain, 
 }
 
 // ── The gods have spoken ─────────────────────────────────────────────────────
-export function PhoneWorthy({ title, artist, notice }: Common & { title: string | null; artist: string | null }) {
+export function PhoneWorthy({ title, artist, notice, good }: Common & { title: string | null; artist: string | null }) {
   return (
-    <PhoneShell place="worthy" mood="wine" notice={notice}>
+    <PhoneShell place="worthy" mood="wine" notice={notice} good={good}>
       <div className={css.worthy}>
         <div className={css.lintel}>THE GODS HAVE SPOKEN</div>
         <div className={css.framed}>
@@ -276,6 +278,8 @@ export function PhoneWorthy({ title, artist, notice }: Common & { title: string 
 export type PhoneHallProps = Common & {
   /** How much of the TV's ceremony is over (phoneMarksFor), 0–6. The champion is named at 6. */
   told: number; players: number;
+  /** Still in the room: a new game waits for these. */
+  voters: number;
   /** This phone's player. */
   nickname: string;
   /** From 0; -1 if this player is not in the ranking. */
@@ -288,7 +292,7 @@ export type PhoneHallProps = Common & {
 const PLACE_NAMES = ["CHAMPION", "SECOND PLACE", "THIRD PLACE"], NUMERALS = ["I", "II", "III"];
 const LEAVES = Array.from({ length: 16 }, (_, i) => i);
 
-export function PhoneHall({ told, players, nickname, place, score, champion, bySpeed, again, votes, onAgain, notice }: PhoneHallProps) {
+export function PhoneHall({ told, players, voters, nickname, place, score, champion, bySpeed, again, votes, onAgain, notice, good }: PhoneHallProps) {
   const crowned = told >= 6 && champion !== null;
   // The second and the third hear it from the TV first, then their own phone says it.
   const mineTold = crowned || (place === 1 && told >= 4) || (place === 2 && told >= 2);
@@ -297,7 +301,7 @@ export function PhoneHall({ told, players, nickname, place, score, champion, byS
   if (!crowned) {
     const stage = told >= 5 ? "AND THE CHAMPION IS" : players > 1 && told >= 3 ? "SECOND PLACE" : told >= 1 && players > 2 ? "THIRD PLACE" : "THE GAME IS OVER";
     return (
-      <PhoneShell place="hall-night" notice={notice}>
+      <PhoneShell place="hall-night" notice={notice} good={good}>
         <div className={css.suspense} data-last={told >= 5 ? "" : undefined}>
           <p key={stage} className={css.stage} role="status">{stage}</p>
           <Plate className={css.own}>
@@ -311,7 +315,7 @@ export function PhoneHall({ told, players, nickname, place, score, champion, byS
   const name = won ? champion.nickname : nickname;
   const nearly = !won && place > 0 && score === champion.score;
   return (
-    <PhoneShell place="hall" mood="gold" notice={notice}>
+    <PhoneShell place="hall" mood="gold" notice={notice} good={good}>
       <div className={css.hall} data-won={won ? "" : undefined}>
         <div className={css.leaves} aria-hidden>{LEAVES.map((i) => <i key={i} style={{ "--i": i, "--x": (i * 61) % 100, "--t": 7 + (i * 3) % 6 } as CSSProperties} />)}</div>
         <header className={css.champion}>
@@ -333,9 +337,9 @@ export function PhoneHall({ told, players, nickname, place, score, champion, byS
             </div>
           </Plate>
           {again
-            ? <p className={css.voted} role="status">VOTED YES ✓<small>{votes} of {players} want another game</small></p>
+            ? <p className={css.voted} role="status">VOTED YES ✓<small>{votes} of {voters} want another game</small></p>
             : <PhoneButton onClick={onAgain}>PLAY AGAIN</PhoneButton>}
-          {!again && <p className={css.tally}>{votes === 0 ? "A new game starts when everyone votes" : `${votes} of ${players} want another game`}</p>}
+          {!again && <p className={css.tally}>{votes === 0 ? "A new game starts when everyone votes" : `${votes} of ${voters} want another game`}</p>}
         </div>
       </div>
     </PhoneShell>
@@ -344,9 +348,9 @@ export function PhoneHall({ told, players, nickname, place, score, champion, byS
 
 // ── Standings ────────────────────────────────────────────────────────────────
 /** An older kind of round; the database no longer makes it. */
-export function PhoneStandings({ rows, notice }: Common & { rows: { id: string; nickname: string; score: number; gain: number; me: boolean }[] }) {
+export function PhoneStandings({ rows, notice, good }: Common & { rows: { id: string; nickname: string; score: number; gain: number; me: boolean }[] }) {
   return (
-    <PhoneShell place="hall-night" look="sky" notice={notice}>
+    <PhoneShell place="hall-night" look="sky" notice={notice} good={good}>
       <div className={css.standings}>
         <h1>STANDINGS</h1>
         <ol>{rows.map((p, i) => <li key={p.id} data-me={p.me ? "" : undefined}><b>{i + 1}</b><span>{p.nickname}</span>{p.gain > 0 && <em>+{p.gain}</em>}<strong>{p.score.toLocaleString("en-US")}</strong></li>)}</ol>

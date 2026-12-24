@@ -49,6 +49,8 @@ export interface RoomPlayer {
   is_host: boolean;
   is_ready?: boolean | null;
   worthy_vote?: boolean | null;
+  /** Removed by the host after the game had ended: still in its results, but no longer voting. */
+  removed?: boolean;
   joined_at?: string;
 }
 

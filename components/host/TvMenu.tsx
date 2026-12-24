@@ -10,6 +10,7 @@ import { DESTINATIONS, type Destination } from "@/components/olympus3d/layout";
 
 import { ARRIVAL, playSound, prepareSounds } from "./stage-sounds";
 import { wasAdmitted } from "@/components/AdminGate";
+import { savedRoom } from "@/lib/host-room";
 import { LyreMark } from "@/components/LyreMark";
 import css from "./TvMenu.module.css";
 import { TvWorld, TvWorldContext } from "./TvWorld";
@@ -18,12 +19,14 @@ import { useSilentScreen } from "./WorldStage";
 
 const PLACES: Record<Destination, { href: string; name: string; about: string; show: Show; flight: number }> = {
   join: { href: "/join", name: "JOIN A GAME", about: "On your phone, with the room code", show: { place: "realm", view: "harbour" }, flight: 1500 },
-  // The camera goes on flying while the next page opens.
+  // The camera goes on flying while the next page opens; that one leads on to the altar, so the
+  // flight goes there at once. Only a TV that still has a room waits at the gate.
   host: { href: "/host", name: "HOST A GAME", about: "On your TV. Create a room and run the show", show: { place: "realm", view: "gate" }, flight: 420 },
   entry: { href: "/submit", name: "ADD ENTRY", about: "Songs, clips and answers for the vault", show: { place: "realm", view: "vault" }, flight: 1700 },
 };
 const Rehearsals = dynamic(() => import("./Rehearsals"), { ssr: false });
 const MENU: Show = { place: "realm", view: "menu" };
+const ALTAR: Show = { place: "realm", view: "altar" };
 
 /** The main menu: a view over Olympus. Its three destinations are places in that world, and
     ordinary links at the same time. `onChoose` replaces the navigation (for the preview). */
@@ -54,11 +57,12 @@ export function TvMenu({ onChoose }: { onChoose?: (destination: Destination) => 
     return () => { window.clearTimeout(fade); window.clearTimeout(go); };
   }, [leaving, onChoose, router]);
 
-  const show: Show = leaving ? PLACES[leaving].show : { ...MENU, focus, hurry } as Show;
+  const [toAltar, setToAltar] = useState(false);
+  const show: Show = leaving ? (leaving === "host" && toAltar ? ALTAR : PLACES[leaving].show) : { ...MENU, focus, hurry } as Show;
   return (
     <TvWorld show={show} dim={night} lightOnPhones>
       {!silent && <Rehearsals />}
-      <Destinations focus={focus} leaving={leaving} onFocus={setFocus} onLeave={setLeaving} replaced={onChoose} />
+      <Destinations focus={focus} leaving={leaving} onFocus={setFocus} onLeave={(to) => { setToAltar(!savedRoom()); setLeaving(to); }} replaced={onChoose} />
     </TvWorld>
   );
 }

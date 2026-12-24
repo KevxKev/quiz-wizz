@@ -13,30 +13,14 @@ export function hasSupabaseEnv() {
   return Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 }
 
+/** Technical details are for whoever develops the game, never for the people playing it. */
+export function logProblem(what: string, error?: unknown) {
+  if (process.env.NODE_ENV !== "production") console.warn(`[Olympus Night] ${what}`, error ?? "");
+}
+
 export function getSupabaseSetupMessage() {
-  return "Supabase is not configured yet. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to .env.local, then restart the dev server.";
-}
-
-export function getSupabaseEnvTemplate() {
-  return [
-    "NEXT_PUBLIC_SITE_URL=http://192.168.2.15:3001",
-    "NEXT_PUBLIC_SUPABASE_URL=https://YOUR-PROJECT-REF.supabase.co",
-    "NEXT_PUBLIC_SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_KEY",
-  ].join("\n");
-}
-
-export function getSupabaseProjectHost() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-
-  if (!url) {
-    return null;
-  }
-
-  try {
-    return new URL(url).host;
-  } catch {
-    return null;
-  }
+  logProblem("NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY is missing. Run `npm run db:start`, then restart the dev server.");
+  return "Olympus is not open yet. Please come back later.";
 }
 
 function extractSupabaseErrorText(error: unknown, fallback: string) {
@@ -66,21 +50,13 @@ function extractSupabaseErrorText(error: unknown, fallback: string) {
   return fallback;
 }
 
-export function isSupabaseSchemaError(error: unknown) {
-  const message = extractSupabaseErrorText(error, "").toLowerCase();
-
-  return (
-    message.includes("relation") ||
-    message.includes("does not exist") ||
-    message.includes("could not find the table") ||
-    message.includes("schema cache") ||
-    message.includes("column")
-  );
-}
-
-// Error codes raised by the database functions (see supabase/2026-12-23_secure_game.sql).
+// Error codes raised by the database functions (see supabase/migrations).
 const GAME_ERROR_MESSAGES: Record<string, string> = {
   room_not_found: "Room not found. Check the code on the TV.",
+  room_full: "Olympus is full: this room already has 24 players.",
+  too_many_codes: "Too many wrong codes from this network. Please wait ten minutes.",
+  too_many_requests: "The host has already been asked. Please wait for an answer on the TV.",
+  nickname_unknown: "Nobody with that name is in this room.",
   nickname_taken: "Nickname already taken in this room.",
   nickname_invalid: "Name must be 2 to 16 characters.",
   not_in_room: "Your game session has expired. Please join the room again.",
@@ -90,7 +66,7 @@ const GAME_ERROR_MESSAGES: Record<string, string> = {
   vote_closed: "Voting is closed for this round.",
   answer_invalid: "That answer isn't valid.",
   rounds_invalid: "Pick 5, 25 or 50 rounds.",
-  no_songs: "No active songs in the vault. Add songs first.",
+  no_songs: "The Library of the Muses has no songs yet. Add some first.",
 };
 
 export function getGameErrorCode(error: unknown): string | null {
@@ -98,51 +74,23 @@ export function getGameErrorCode(error: unknown): string | null {
   return Object.keys(GAME_ERROR_MESSAGES).find((code) => message.includes(code)) ?? null;
 }
 
-export function formatSupabaseErrorMessage(error: unknown, fallback = "Supabase request failed.") {
-  if (!error) {
-    return fallback;
-  }
+const NO_CONNECTION = /failed to fetch|networkerror|load failed|network connection|aborterror|signal is aborted/i;
+export const isConnectionError = (error: unknown) => NO_CONNECTION.test(extractSupabaseErrorText(error, ""));
 
-  const message = extractSupabaseErrorText(error, fallback);
-  const normalizedMessage = message.toLowerCase();
-
-  if (!hasSupabaseEnv()) {
-    return getSupabaseSetupMessage();
-  }
-
+/** What went wrong, in words for the people in the room. The details go to the development log. */
+export function formatSupabaseErrorMessage(error: unknown, fallback = "That did not work. Please try again.") {
+  if (!error) return fallback;
   const gameErrorCode = getGameErrorCode(error);
-  if (gameErrorCode) {
-    return GAME_ERROR_MESSAGES[gameErrorCode];
-  }
-
-  if (normalizedMessage.includes("permission denied") || normalizedMessage.includes("row-level security")) {
-    return "Not allowed. If you are the host, sign in again.";
-  }
-
-  if (isSupabaseSchemaError(error)) {
-    return "The database is missing tables or functions. Run `supabase/2026-12-23_secure_game.sql` in the Supabase SQL Editor, then refresh the app.";
-  }
-
-  if (
-    normalizedMessage.includes("invalid api key") ||
-    normalizedMessage.includes("jwt") ||
-    normalizedMessage.includes("apikey")
-  ) {
-    return "Your Supabase URL or anon key looks invalid. Re-copy them from Supabase Dashboard → Project Settings → API, then restart the dev server.";
-  }
-
-  if (normalizedMessage.includes("failed to fetch") || normalizedMessage.includes("networkerror")) {
-    return "The browser could not reach Supabase. Check that the project is online, the URL in .env.local is correct, and the app was restarted after saving the file.";
-  }
-
-  return message || fallback;
+  if (gameErrorCode) return GAME_ERROR_MESSAGES[gameErrorCode];
+  logProblem(fallback, error);
+  if (isConnectionError(error)) return "No connection to Olympus. Check the internet connection and try again.";
+  if (/permission denied|row-level security|jwt/i.test(extractSupabaseErrorText(error, ""))) return "This needs permission. Please sign in again.";
+  return fallback;
 }
 
-/** The same, in words for a player: no connection is a matter of Wi-Fi, not of settings. */
+/** The same for a phone: no connection is usually a matter of Wi-Fi. */
 export function formatPlayerErrorMessage(error: unknown, fallback: string) {
-  if (/failed to fetch|networkerror|load failed|network connection/i.test(extractSupabaseErrorText(error, ""))) {
-    return "No connection to the game. Check your Wi-Fi and try again.";
-  }
+  if (isConnectionError(error)) return "No connection to the game. Check your Wi-Fi and try again.";
   return formatSupabaseErrorMessage(error, fallback);
 }
 

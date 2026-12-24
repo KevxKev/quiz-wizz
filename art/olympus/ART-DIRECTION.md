@@ -183,6 +183,8 @@ One quiet hall for the host's work. The Library (`/entries`) is where songs are 
 - **The game opens with one flight round all of Olympus:** from the dancers' islet behind the temple, past the vault and the altar, over the Divine Gate to the main menu (`PANORAMA` in `CameraRig.tsx`). It plays once each time the game is opened, never on the way back and never before the lobby. Any click or key takes the camera to the menu in about two seconds.
 - **No sound when a destination of the menu is highlighted;** only choosing one is heard.
 - **One floor.** The forecourt with its star belongs to the sanctuary, so it is the same on arrival and in the lobby. Nothing in view may appear or vanish when a flight ends.
+- **Every flight is one movement** (`flight.ts`). The way and the direction of view are rounded off beforehand, and time runs by how much the picture changes, so the camera never jerks or hurries a turn. A flight that gets a new destination keeps its momentum. Fly straight to where the next page leads: from HOST A GAME the camera goes directly through the gate to the altar.
+- **Moves begin and end at rest:** `smootherstep`, not `smoothstep`. Anything heavy waits until `camera.userData.flying` is false.
 - **Turning:** use `mixTurn`, never `slerpQuaternions` with the same object as input and output; that one silently does not turn and ends in a jump.
 - **The gate** stays open until the camera is through. Names and panels appear only when the camera is nearly there.
 - **Leaving the 3D world** (player page, library) always passes through a short night.
@@ -198,6 +200,7 @@ One quiet hall for the host's work. The Library (`/entries`) is where songs are 
 
 - **See it without a game:** `npm run dev`, then `/preview` (buttons at the top, or `/preview?players=8&ready=3`). For the gateway: `/preview?arrival=menu`, `gate`, `problem`, `sign-in`, `altar` or `lobby`. For the temple: `/preview?phase=opening` or `/preview?phase=question&mode=audio-only&players=8&answered=3`. For the reveal: `/preview?phase=reveal&players=8&votes=2`, with `&case=ties`, `nobody right`, `nobody answered` or `first round`, and `&text=long`. For the celebration: `/preview?phase=worthy`. For the results: `/preview?phase=hall&players=8&votes=3`, with `&finish=tie for first`, `all equal` or `no points`.
 - **See the phone:** `/preview`, button "Phones", or `/preview/phone` on a real phone. Any state directly: `/preview/phone?state=question`, with `join`, `lobby`, `opening`, `intro`, `question`, `reveal`, `worthy`, `hall`, `standings`, `loading`, `expired` or `offline`. Extras: `&ready`, `&picked=B`, `&answer=wrong`, `&voted`, `&after=30&place=2&players=8&tie`, `&text=long`, `&bare`.
+- **Rooms and players on phones:** `/preview/phone?state=taken`, `already`, `waiting`, `removed` or `notice`.
 - **See the Library and the Scriptorium:** `/preview`, buttons "Library" and "Scriptorium", with invented songs and nothing saved. Directly: `/preview/treasury?room=library&songs=300` or `?room=scriptorium&edit=song-3`, with `&case=loading`, `empty`, `unreachable` or `refused`.
 - **Test song administration:** `npm run test:songs`, on the local database only. Never at the same time as `npm run test:game`: they share the same songs.
 - **2D version:** add `?scene=off`. It is also used automatically when 3D is missing or fails. Reduced-motion settings stop the camera.
@@ -205,7 +208,22 @@ One quiet hall for the host's work. The Library (`/entries`) is where songs are 
 - **Code:** `components/host/WorldStage.tsx` (keeps the one 3D world alive across pages), `TvWorld.tsx` (the world behind all TV screens), `TvMenu.tsx`, `TvGate.tsx`, `TvSummoning.tsx`, `TvLobby.tsx`, `TvTemple.tsx`, `TvReveal.tsx` and `TvHall.tsx` (interface), `components/olympus3d/` (3D), `components/phone/` (phones). None of them touches game logic.
 - **Real YouTube playback** works in a normal browser (confirmed by hand in December 2026). YouTube does not send video to automated browsers, so the automated test plays with a stand-in. It proves that the game gives the player the right orders, not that a given clip still plays.
 
+## Confirmed decisions (24 December 2026)
+
+1. **At most 24 players** in a room. Done.
+2. **ENTER OLYMPUS:** a first click before the opening flight, so that its music may play. Later.
+3. **Only the host removes a player**, by hand. Nobody is removed or left out for being inactive. Done.
+4. **The song administration is called LIBRARY OF THE MUSES** everywhere, also in the main menu. Later.
+5. **The Worthy celebration after seven rounds without one stays.**
+6. **The gods get a subtle moonlit outline** and stay mysterious silhouettes. Later.
+7. **A real, light 3D Library of the Muses**, in the phase for cinematic continuity. Later.
+
+## The host's desk
+
+The host's controls (`HostDesk.tsx`) stay out of the show: one quiet PLAYERS button at the bottom left, in every part of the game. Nothing serious happens without a question, and the first, golden button always leaves everything as it is. Whoever lost their phone shows a two-digit number; the TV shows the same number beside LET IN and REFUSE. Messages say what happens to the game, never why in technical terms.
+
 ## Still to do, on request
 
-1. Continuity, sound and performance across the whole game.
-2. Final artistic refinement.
+1. Performance and loading (next).
+2. Continuity and sound across the whole game.
+3. Final artistic refinement.

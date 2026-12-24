@@ -19,6 +19,11 @@ Playing needs no login: open http://localhost:4100/host for the TV. Only the son
 |---|---|
 | `npm run db:reset` | Deletes local data and starts over with the sample data |
 | `npm run test:game` | Plays a full game with one TV and three phones (needs steps 1–3). Add `-- --show` to watch |
+| `npm run test:rooms` | 24 players, removing and returning, votes, privacy, late network answers, new rooms (about a minute) |
+| `npm run test:rooms -- --marathon` | 24 players × 50 rounds; every score is calculated a second time and compared on the TV and all phones |
+| `npm run test:songs` | The Library and the Scriptorium |
+
+Run these tests one after the other: they share the same songs.
 
 Browse the local data at http://127.0.0.1:54323 while the database is running.
 
@@ -43,10 +48,24 @@ created. Before this version goes live, the live project needs these, in this or
 
 The current live site keeps working after both.
 
-3. When the new version goes live, and not before, run
-   `migrations/20261223200000_opening_cinematic.sql`. It makes the introduction of the first round
-   12 seconds long instead of 1, for the opening of the Temple of Dionysus. Question time does not
-   change.
+The rest belongs to the moment the new version goes live. Choose a time when nobody is playing.
+
+3. Just before: `migrations/20261223200000_opening_cinematic.sql`, then
+   `migrations/20261224120000_reliable_rooms.sql`. The first makes the introduction of the first
+   round 12 seconds long instead of 1. The second adds the limit of 24 players, removing and
+   returning, closed rooms, and one numbered picture of the game for each screen. The old version
+   keeps working after both, only with the longer introduction.
+4. Put the new version live and play one short round.
+5. Then `migrations/20261224130000_private_rooms.sql`. It closes the tables to the public, so
+   room codes can no longer be listed. **The old version stops working at this point**; going
+   back to it means restoring those permissions first.
+
+Also check in the dashboard:
+
+- **Authentication → Rate limits:** each new TV browser uses one anonymous sign-in, by default 30 an
+  hour from one network. Phones need none.
+- **Realtime → Settings:** private channels must be allowed. Without live messages the game still
+  works, but reacts up to five seconds later.
 
 ## Files
 

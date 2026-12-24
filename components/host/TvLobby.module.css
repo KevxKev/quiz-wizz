@@ -58,11 +58,12 @@
   white-space: nowrap;
   color: #ffeec2;
   text-shadow: 0 0 calc(26 * var(--u)) rgba(240, 180, 80, 0.55);
+  animation: arrive 1.1s ease both; /* a new room, a new code */
 }
 
 .scan { display: flex; align-items: center; gap: calc(22 * var(--u)); }
 .qr { flex: none; padding: calc(10 * var(--u)); background: #fff; line-height: 0; box-shadow: 0 0 0 1px var(--gold), 0 0 calc(34 * var(--u)) rgba(120, 160, 255, 0.28); }
-.qr img { width: calc(172 * var(--u)); height: calc(172 * var(--u)); display: block; }
+.qr svg { width: calc(172 * var(--u)); height: calc(172 * var(--u)); display: block; }
 .how { min-width: 0; display: flex; flex-direction: column; gap: calc(6 * var(--u)); font-size: calc(18 * var(--u)); line-height: 1.35; color: var(--mist); }
 .how strong { font-size: calc(26 * var(--u)); color: var(--star); font-weight: 700; }
 .how em { font-style: normal; font-weight: 700; font-size: calc(20 * var(--u)); color: #ffe3a3; overflow-wrap: anywhere; }
@@ -142,10 +143,11 @@
 }
 .rounds button:hover { color: var(--star); border-color: var(--star); }
 .rounds button[aria-pressed="true"] { color: #ffeec2; border-color: var(--gold); background: rgba(233, 189, 98, 0.2); }
-.extra { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: calc(8 * var(--u)); max-width: calc(860 * var(--u)); }
-.extra li { padding: calc(4 * var(--u)) calc(14 * var(--u)); font-size: calc(18 * var(--u)); font-weight: 700; background: rgba(8, 12, 38, 0.82); border-top: calc(2 * var(--u)) solid #6fb4ff; }
+/* Guests 9 to 24, between the front braziers. */
+.extra { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, calc(112 * var(--u))); justify-content: center; gap: calc(5 * var(--u)) calc(6 * var(--u)); }
+.extra li { min-width: 0; padding: calc(2 * var(--u)) calc(6 * var(--u)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-size: calc(15 * var(--u)); font-weight: 700; background: rgba(8, 12, 38, 0.86); border-top: calc(2 * var(--u)) solid #6fb4ff; }
 .extra li[data-ready] { border-top-color: #ffc45c; }
 
 @media (prefers-reduced-motion: reduce) {
-  .plate, .stage[data-arriving][data-scene="ready"] { animation: none; }
+  .plate, .code, .stage[data-arriving][data-scene="ready"] { animation: none; }
 }

@@ -245,7 +245,9 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
     const runningVideoRef = useRef<string | null>(null);
     const [debugState, setDebugState] = useState<PlayerDebugState>(DEFAULT_PLAYER_DEBUG_STATE);
 
+    // Development only: it names the video, which would give the answer away.
     const logEvent = useCallback((message: string, details?: unknown) => {
+      if (process.env.NODE_ENV === "production") return;
       if (details !== undefined) {
         console.info(`[Olympus Night][YouTube] ${message}`, details);
         return;
@@ -545,7 +547,7 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
           const message =
             error instanceof Error ? error.message : "The YouTube IFrame API failed to load.";
 
-          console.error("[Olympus Night][YouTube] API script load failure", error);
+          if (process.env.NODE_ENV !== "production") console.error("[Olympus Night][YouTube] API script load failure", error);
           updateDebugState((current) => ({
             ...current,
             apiStatus: "failed",
@@ -633,7 +635,7 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
             const errorCode = typeof event.data === "number" ? event.data : null;
             const errorMessage = getYouTubeErrorMessage(errorCode);
 
-            console.error("[Olympus Night][YouTube] Player error", { errorCode });
+            if (process.env.NODE_ENV !== "production") console.error("[Olympus Night][YouTube] Player error", { errorCode });
             clearStopMonitor();
             updateDebugState((current) => ({
               ...current,
@@ -814,7 +816,7 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
         <div className={naked ? "relative h-full w-full overflow-hidden bg-black" : "relative aspect-video overflow-hidden rounded-2xl bg-black"}>
           <div ref={playerMountRef} className="h-full w-full" />
 
-          {fallbackMessage ? (
+          {fallbackMessage && !naked ? ( // where it stands alone, the page around it explains
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-950/90 px-6 text-center text-sm text-slate-100 backdrop-blur-sm">
               {fallbackMessage}
             </div>
