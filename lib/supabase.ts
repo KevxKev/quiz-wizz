@@ -85,6 +85,7 @@ const GAME_ERROR_MESSAGES: Record<string, string> = {
   nickname_invalid: "Name must be 2 to 16 characters.",
   not_in_room: "Your game session has expired. Please join the room again.",
   not_allowed: "Only the host can do that.",
+  room_code_invalid: "That room code isn't valid.",
   round_closed: "Too late: this round is closed.",
   vote_closed: "Voting is closed for this round.",
   answer_invalid: "That answer isn't valid.",
@@ -135,6 +136,14 @@ export function formatSupabaseErrorMessage(error: unknown, fallback = "Supabase 
   }
 
   return message || fallback;
+}
+
+/** The same, in words for a player: no connection is a matter of Wi-Fi, not of settings. */
+export function formatPlayerErrorMessage(error: unknown, fallback: string) {
+  if (/failed to fetch|networkerror|load failed|network connection/i.test(extractSupabaseErrorText(error, ""))) {
+    return "No connection to the game. Check your Wi-Fi and try again.";
+  }
+  return formatSupabaseErrorMessage(error, fallback);
 }
 
 export function createSupabaseBrowserClient() {

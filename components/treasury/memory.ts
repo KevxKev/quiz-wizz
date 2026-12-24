@@ -1,0 +1,25 @@
+import type { Letter } from "@/lib/song-entry";
+import type { PlaybackMode, QuizEntry } from "@/types/game";
+
+export type View = { search: string; mode: "all" | PlaybackMode; category: string; sort: "newest" | "title" | "artist" };
+export type Form = {
+  video: string; start: string; mode: PlaybackMode;
+  title: string; artist: string; category: string; creator: string;
+  prompt: string; options: string[]; correct: Letter | null;
+};
+export const EVERYTHING: View = { search: "", mode: "all", category: "", sort: "newest" };
+
+/** What the two pages remember while the tab is open, so that going from one to the other and
+    back loses nothing: neither the place in the list nor a half-written song. */
+const fresh = () => ({
+  songs: null as QuizEntry[] | null,
+  view: EVERYTHING,
+  selected: null as string | null,
+  scroll: 0,
+  /** The song that was just saved; the Library points it out once. */
+  saved: null as string | null,
+  /** Unsaved forms, by the ID of the song, or "new". */
+  drafts: new Map<string, Form>(),
+});
+export const memory = fresh();
+export const forgetEverything = () => { Object.assign(memory, fresh()); };

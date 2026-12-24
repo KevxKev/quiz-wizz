@@ -10,7 +10,8 @@
     "db:start": "node scripts/dev-db.mjs start",
     "db:stop": "supabase stop",
     "db:reset": "node scripts/dev-db.mjs reset",
-    "test:game": "node scripts/test-game.mjs"
+    "test:game": "node scripts/test-game.mjs",
+    "test:songs": "node scripts/test-songs.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",

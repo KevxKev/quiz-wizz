@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Cinzel, Plus_Jakarta_Sans } from "next/font/google";
 
+import { WorldStage } from "@/components/host/WorldStage";
+
 import "./globals.css";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -25,7 +27,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`${plusJakartaSans.variable} ${cinzel.variable}`}>
-      <body>{children}</body>
+      <body>
+        <WorldStage>{children}</WorldStage>
+      </body>
     </html>
   );
 }

@@ -10,7 +10,8 @@ It has the same structure and rules as the live one, with made-up songs and play
 3. `npm run dev` starts the game at http://localhost:4100 (Ctrl+C stops it).
 4. `npm run db:stop` stops the database when you are done. Your local data is kept.
 
-Host login: http://localhost:4100/host, username `devhost`. The password is in `.env.local`.
+Playing needs no login: open http://localhost:4100/host for the TV. Only the song list
+(http://localhost:4100/entries) asks for one: username `devhost`, password in `.env.local`.
 
 ## Other commands
 
@@ -31,6 +32,21 @@ Browse the local data at http://127.0.0.1:54323 while the database is running.
 - Real phones can't join a local game: the database address only works on this computer.
 - "permission denied" on a port after a restart: Windows reserved it. Run
   `npm run dev -- --port 4200`, or restart Windows.
+
+## Putting the login-free TV live
+
+The TV signs in as an anonymous guest by itself, and each guest controls only the rooms they
+created. Before this version goes live, the live project needs these, in this order:
+
+1. Supabase dashboard → Authentication → allow **anonymous sign-ins**.
+2. Run `migrations/20261223180000_host_without_login.sql` in the SQL editor.
+
+The current live site keeps working after both.
+
+3. When the new version goes live, and not before, run
+   `migrations/20261223200000_opening_cinematic.sql`. It makes the introduction of the first round
+   12 seconds long instead of 1, for the opening of the Temple of Dionysus. Question time does not
+   change.
 
 ## Files
 

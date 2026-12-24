@@ -1,4 +1,4 @@
-// Starts (or resets) the local Supabase database, creates the development host login
+// Starts (or resets) the local Supabase database, creates the login for the song list
 // and points .env.local at it. Only ever talks to this computer.
 //   npm run db:start   start, keeping existing local data
 //   npm run db:reset   start over with fresh sample data
@@ -27,6 +27,7 @@ const isLocal = (url) => URL.canParse(url ?? "") && LOCAL_HOSTS.includes(new URL
 
 run("start");
 if (process.argv[2] === "reset") run("db reset --local");
+else run("migration up --local");
 
 const status = JSON.parse(run("status --output json", { stdio: ["ignore", "pipe", "ignore"], encoding: "utf8" }));
 const apiUrl = status.API_URL;
@@ -75,12 +76,12 @@ writeFileSync(
     "NEXT_PUBLIC_SITE_URL=http://localhost:4100",
     `NEXT_PUBLIC_SUPABASE_URL=${apiUrl}`,
     `NEXT_PUBLIC_SUPABASE_ANON_KEY=${publicKey}`,
-    "# Login for http://localhost:4100/host",
+    "# Login for the song list, http://localhost:4100/entries (playing needs none)",
     `DEV_HOST_USERNAME=${HOST_USERNAME}`,
     `DEV_HOST_PASSWORD=${password}`,
     "",
   ].join("\n"),
 );
 
-console.log(`\nLocal database ready. Host login: ${HOST_USERNAME} (password in ${ENV_FILE}).`);
+console.log(`\nLocal database ready. Song list login: ${HOST_USERNAME} (password in ${ENV_FILE}).`);
 console.log("Next: npm run dev, then open http://localhost:4100");

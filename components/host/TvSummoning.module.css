@@ -1,0 +1,33 @@
+/* The Summoning. Colours, --u and shared pieces come from TvWorld.module.css. */
+.stage { position: absolute; inset: 0; }
+.scrim { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to top, rgba(6, 9, 32, 0.88) 0%, rgba(6, 9, 32, 0.62) 17%, rgba(6, 9, 32, 0) 36%); }
+.call {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  right: 0;
+  bottom: calc(34 * var(--u));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.stage[data-scene="ready"] .call { animation: appear 1s ease 0.9s both; }
+.call h1 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: calc(40 * var(--u));
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  line-height: 1.1;
+  color: #ffeec2;
+  text-shadow: 0 0 calc(26 * var(--u)) rgba(240, 180, 80, 0.55), 0 0 calc(10 * var(--u)) rgba(6, 9, 32, 0.9);
+}
+.call p { margin: calc(4 * var(--u)) 0 calc(16 * var(--u)); font-size: calc(20 * var(--u)); line-height: 1.4; color: var(--star); }
+.call button { padding: calc(17 * var(--u)) calc(64 * var(--u)); font-size: calc(26 * var(--u)); }
+@keyframes appear { from { opacity: 0; } }
+.stage[data-scene="flat"] .call { bottom: 0; top: 0; justify-content: center; }
+.stage[data-scene="flat"] .scrim { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .stage .call { animation: none; }
+}

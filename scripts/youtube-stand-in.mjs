@@ -1,0 +1,19 @@
+// A stand-in for YouTube's player, for tests: YouTube sends no video to automated browsers.
+export const STAND_IN_API = `window.YT = { Player: function (el, config) {
+  const box = document.createElement("div"), me = window.__video = { muted: false, volume: 100, state: -1, time: 0, plays: 0, number: (window.__video?.number ?? 0) + 1 };
+  box.style.cssText = "height:100%;background:linear-gradient(120deg,#123c5c,#c2577a 45%,#f0b25a 70%,#2d1b58)";
+  el.replaceWith(box);
+  let clock = 0;
+  const to = (state) => { me.state = state; config.events.onStateChange({ data: state, target: api }); };
+  const stop = () => { clearInterval(clock); };
+  const play = (at) => { stop(); me.time = at; me.plays += 1; to(3); setTimeout(() => { to(1); clock = setInterval(() => { me.time += 0.1; }, 100); }, 300); };
+  const api = {
+    cueVideoById: (o) => { stop(); me.time = o.startSeconds; to(5); }, loadVideoById: (o) => play(o.startSeconds),
+    seekTo: (t) => { me.time = t; }, playVideo: () => { if (me.state !== 1 && me.state !== 3) play(me.time); }, stopVideo: () => { stop(); to(5); },
+    mute: () => { me.muted = true; }, unMute: () => { me.muted = false; }, setVolume: (v) => { me.volume = v; }, getCurrentTime: () => me.time,
+    destroy: () => { stop(); box.remove(); },
+  };
+  me.finish = () => { stop(); to(0); };
+  setTimeout(() => config.events.onReady({ data: 0, target: api }), 200);
+  return api;
+} }; window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIReady();`;

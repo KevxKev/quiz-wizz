@@ -1,12 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { Btn, Columns, G, Laurel, Meander, Panel, StarField, TX } from "@/components/olympus";
+import { gateStyles as css, TvGate } from "@/components/host/TvGate";
+import { Frame, TvWorld } from "@/components/host/TvWorld";
+import ui from "@/components/host/TvWorld.module.css";
+import { useLobbyMusic } from "@/components/host/useLobbyMusic";
+import { useSilentScreen } from "@/components/host/WorldStage";
 import { getSupabaseBrowserClient, getSupabaseSetupMessage } from "@/lib/supabase";
 
-// The host login is a Supabase account whose address is built from the username,
+// The song manager's login is a Supabase account whose address is built from the username,
 // e.g. "Kevin" → kevin@olympus-night.invalid (".invalid" can never receive mail).
 const LOGIN_EMAIL_DOMAIN = "olympus-night.invalid";
 
@@ -14,16 +18,24 @@ export function usernameToLoginEmail(username: string) {
   return `${username.trim().toLowerCase()}@${LOGIN_EMAIL_DOMAIN}`;
 }
 
-type GateState = "checking" | "signed-out" | "not-admin" | "admin";
+/** "opening": the right password was given and the doors are swinging open. */
+export type GateState = "checking" | "signed-out" | "not-admin" | "opening" | "admin";
 
-/** Shows its children only to the signed-in host (an account listed in app_admins). */
+/** This tab has passed the gate before: coming back, nobody waits while the account is checked
+    once more. The database checks every single request in any case. */
+let admitted = false;
+export const wasAdmitted = () => admitted;
+
+/** Protects the song list: shows its children only to an account listed in app_admins. */
 export function AdminGate({ children }: { children: ReactNode }) {
   const supabase = useMemo(() => getSupabaseBrowserClient(), []);
-  const [state, setState] = useState<GateState>(() => (supabase ? "checking" : "signed-out"));
+  const [state, setState] = useState<GateState>(() => (!supabase ? "signed-out" : admitted ? "admin" : "checking"));
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState(() => (supabase ? "" : getSupabaseSetupMessage()));
   const [busy, setBusy] = useState(false);
+  const signedInHere = useRef(false);
+  useEffect(() => { if (state !== "checking") admitted = state === "admin"; }, [state]);
 
   useEffect(() => {
     if (!supabase) return;
@@ -33,13 +45,19 @@ export function AdminGate({ children }: { children: ReactNode }) {
     const check = async () => {
       const { data: sessionData } = await supabase.auth.getSession();
       if (cancelled) return;
-      if (!sessionData.session) {
+      // A TV's automatic guest pass can't manage songs: offer the sign-in form.
+      if (!sessionData.session || sessionData.session.user.is_anonymous) {
         setState("signed-out");
         return;
       }
       const { data, error } = await supabase.rpc("is_admin");
       if (cancelled) return;
-      setState(!error && data === true ? "admin" : "not-admin");
+      if (error || data !== true) {
+        setState("not-admin");
+        return;
+      }
+      // The doors open for someone who has just signed in, and never delay anyone else.
+      setState((now) => (now === "admin" || !signedInHere.current ? "admin" : "opening"));
     };
 
     void check();
@@ -67,12 +85,14 @@ export function AdminGate({ children }: { children: ReactNode }) {
     }
     setBusy(true);
     setMessage("");
+    signedInHere.current = true;
     const { error } = await supabase.auth.signInWithPassword({
       email: usernameToLoginEmail(username),
       password,
     });
     setBusy(false);
     if (error) {
+      signedInHere.current = false;
       setMessage(
         error.message.toLowerCase().includes("invalid login")
           ? "Wrong username or password."
@@ -83,6 +103,11 @@ export function AdminGate({ children }: { children: ReactNode }) {
     setPassword("");
   };
 
+  const enter = useCallback(() => {
+    signedInHere.current = false;
+    setState("admin");
+  }, []);
+
   const signOut = async () => {
     await supabase?.auth.signOut();
     setState("signed-out");
@@ -92,109 +117,83 @@ export function AdminGate({ children }: { children: ReactNode }) {
     return <>{children}</>;
   }
 
-  const inputStyle: React.CSSProperties = {
-    width: "100%",
-    padding: "13px 16px",
-    background: "rgba(255,255,255,.05)",
-    border: `1.5px solid ${G}44`,
-    borderRadius: 10,
-    color: TX,
-    fontFamily: "Plus Jakarta Sans,sans-serif",
-    fontSize: 17,
-    outline: "none",
-  };
-
   return (
-    <main style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "32px 20px", position: "relative" }}>
-      <StarField />
-      <Columns />
-      <div style={{ width: "100%", maxWidth: 400, display: "flex", flexDirection: "column", gap: 22, position: "relative", zIndex: 2 }}>
-        <div style={{ textAlign: "center" }}>
-          <Laurel size={36}>
-            <h1 className="gold-shimmer" style={{ fontFamily: "Cinzel,serif", fontSize: 34, fontWeight: 900, letterSpacing: ".1em", margin: 0 }}>
-              HOST ONLY
-            </h1>
-          </Laurel>
-          <p style={{ color: `${TX}55`, fontSize: 13, marginTop: 8 }}>
-            Sign in to run the TV screen and manage songs.
-          </p>
-        </div>
-
-        {state === "checking" ? (
-          <p style={{ color: `${TX}66`, textAlign: "center" }}>Checking sign-in...</p>
-        ) : state === "not-admin" ? (
-          <Panel style={{ padding: 22, textAlign: "center", display: "flex", flexDirection: "column", gap: 14 }}>
-            <p style={{ color: TX }}>This account can&apos;t host Olympus Night.</p>
-            <Btn onClick={() => void signOut()} variant="ghost" size="sm">Sign out</Btn>
-          </Panel>
-        ) : (
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void signIn();
-            }}
-          >
-            <Panel style={{ padding: "24px 20px", display: "flex", flexDirection: "column", gap: 14 }}>
-              <Meander side="top" />
-              <label style={{ fontSize: 11, letterSpacing: ".2em", color: `${TX}55` }}>
-                USERNAME
-                <input
-                  style={{ ...inputStyle, marginTop: 6 }}
-                  autoComplete="username"
-                  value={username}
-                  onChange={(event) => setUsername(event.target.value)}
-                />
-              </label>
-              <label style={{ fontSize: 11, letterSpacing: ".2em", color: `${TX}55` }}>
-                PASSWORD
-                <input
-                  style={{ ...inputStyle, marginTop: 6 }}
-                  type="password"
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                />
-              </label>
-              <button
-                type="submit"
-                disabled={busy}
-                style={{
-                  marginTop: 4,
-                  padding: "14px 0",
-                  borderRadius: 10,
-                  border: "none",
-                  background: `linear-gradient(135deg,#7B5000,${G},#E8C55A)`,
-                  color: "#07051a",
-                  fontFamily: "Cinzel,serif",
-                  fontWeight: 900,
-                  fontSize: 17,
-                  letterSpacing: ".1em",
-                  cursor: busy ? "default" : "pointer",
-                  opacity: busy ? 0.6 : 1,
-                }}
-              >
-                {busy ? "SIGNING IN..." : "SIGN IN"}
-              </button>
-            </Panel>
-          </form>
-        )}
-
-        {message && <p style={{ color: "#E8A0A0", fontSize: 13, textAlign: "center" }}>{message}</p>}
-
-        <p style={{ textAlign: "center", fontSize: 13 }}>
-          <Link href="/join" style={{ color: `${G}cc` }}>Joining a game? Go to the player page</Link>
-        </p>
-      </div>
-    </main>
+    <VaultGate
+      state={state}
+      username={username}
+      password={password}
+      message={message}
+      busy={busy}
+      onUsername={setUsername}
+      onPassword={setPassword}
+      onSignIn={() => void signIn()}
+      onSignOut={() => void signOut()}
+      onPassed={enter}
+    />
   );
 }
 
-/** Small sign-out button for host pages. */
-export function SignOutButton() {
-  const supabase = useMemo(() => getSupabaseBrowserClient(), []);
+export type VaultGateProps = {
+  state: Exclude<GateState, "admin">;
+  username: string;
+  password: string;
+  message: string;
+  busy: boolean;
+  onUsername: (value: string) => void;
+  onPassword: (value: string) => void;
+  onSignIn: () => void;
+  onSignOut: () => void;
+  onPassed: () => void;
+};
+
+/** The Divine Gate in front of the song vault, with the sign-in beside it. Only looks; the
+    account itself is checked above. */
+export function VaultGate({ state, username, password, message, busy, onUsername, onPassword, onSignIn, onSignOut, onPassed }: VaultGateProps) {
+  const silent = useSilentScreen();
+  useLobbyMusic(undefined, null, null, silent);
+  const open = state === "opening";
+  // Behind the doors another picture begins: the night closes just before.
+  const [dusk, setDusk] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const timer = window.setTimeout(() => setDusk(true), 1080);
+    return () => { window.clearTimeout(timer); setDusk(false); };
+  }, [open]);
   return (
-    <Btn onClick={() => void supabase?.auth.signOut()} variant="ghost" size="sm">
-      Sign out
-    </Btn>
+    <div style={{ position: "relative", height: "100dvh", overflow: "hidden" }}>
+      <TvWorld show={{ place: "realm", view: "vault", open }} wait={state === "checking"} dim={dusk} lightOnPhones>
+        {state === "checking" ? <TvGate /> : (
+          <TvGate title="THE LIBRARY OF THE MUSES" lead="Sign in to care for the songs. Playing needs no account." open={open} onPassed={onPassed}>
+            {state === "not-admin" ? (
+              <Frame className={css.notice}>
+                <p>This account can&apos;t manage songs.</p>
+                <button type="button" className={css.quiet} onClick={onSignOut}>Sign out</button>
+              </Frame>
+            ) : (
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  onSignIn();
+                }}
+              >
+                <Frame className={css.form}>
+                  <label>
+                    USERNAME
+                    <input autoComplete="username" autoCapitalize="none" value={username} onChange={(event) => onUsername(event.target.value)} />
+                  </label>
+                  <label>
+                    PASSWORD
+                    <input type="password" autoComplete="current-password" value={password} onChange={(event) => onPassword(event.target.value)} />
+                  </label>
+                  <button type="submit" className={ui.primary} disabled={busy}>{busy ? "SIGNING IN..." : "SIGN IN"}</button>
+                </Frame>
+              </form>
+            )}
+            <p className={css.error} role="alert">{message}</p>
+            <p className={css.aside}><Link href="/join">Joining a game? Go to the player page</Link></p>
+          </TvGate>
+        )}
+      </TvWorld>
+    </div>
   );
 }

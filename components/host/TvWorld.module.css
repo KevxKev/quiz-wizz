@@ -1,0 +1,67 @@
+/* The TV's stage: colours and pieces shared by all Celestial Olympus screens. Everything is
+   sized in --u: one pixel on a 1600×900 screen, scaled with the TV, so text is as readable
+   on a 4K set as on a laptop. */
+.world {
+  --u: min(calc(100cqw / 1600), calc(100cqh / 900)); /* of this stage itself, like the 3D camera */
+  container-type: size;
+  --gold: #e9bd62;
+  --gold-soft: rgba(233, 189, 98, 0.5);
+  --star: #f4f3ff;
+  --mist: #b9c4ea;
+  --night: rgba(9, 13, 40, 0.74);
+  --display: var(--font-cinzel), Cinzel, serif;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  z-index: 1;
+  color: var(--star);
+  font-family: var(--font-plus-jakarta), sans-serif;
+  background: linear-gradient(to bottom, #060a24 0%, #121b48 58%, #2a3c78 74%, #111a42 100%);
+}
+
+/* Its own layer, so the columns stay behind the answers. */
+.flat { position: absolute; inset: 0; isolation: isolate; }
+.scene { position: absolute; inset: 0; opacity: 0; transition: opacity 1.8s ease; }
+.world[data-scene="ready"] .scene { opacity: 1; }
+
+/* Screens that are not redesigned yet stay readable in front of the temple. */
+.dusk { position: absolute; inset: 0; background: rgba(6, 8, 30, 0.88); opacity: 0; transition: opacity 0.35s ease; pointer-events: none; }
+.world[data-dim] .dusk { opacity: 1; }
+
+/* ── Greek frame ─────────────────────────────────────────── */
+.frame {
+  position: relative;
+  background: var(--night);
+  border: 1px solid var(--gold-soft);
+  outline: 1px solid rgba(233, 189, 98, 0.2);
+  outline-offset: calc(5 * var(--u));
+}
+.corner { position: absolute; width: calc(26 * var(--u)); height: calc(26 * var(--u)); color: var(--gold); }
+.tl { top: -1px; left: -1px; }
+.tr { top: -1px; right: -1px; transform: scaleX(-1); }
+.bl { bottom: -1px; left: -1px; transform: scaleY(-1); }
+.br { bottom: -1px; right: -1px; transform: scale(-1); }
+
+/* ── Buttons ─────────────────────────────────────────────── */
+.world button { font-family: var(--font-plus-jakarta), sans-serif; font-weight: 700; cursor: pointer; transition: background 0.2s, color 0.2s, box-shadow 0.3s, filter 0.2s; }
+.world button:focus-visible { outline: calc(3 * var(--u)) solid #a9ccff; outline-offset: calc(3 * var(--u)); }
+.world button:disabled { opacity: 0.55; cursor: default; }
+.primary {
+  padding: calc(18 * var(--u)) calc(40 * var(--u));
+  border: 1px solid #ffe9b8;
+  color: #1a1230;
+  font-size: calc(21 * var(--u));
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  background: linear-gradient(to bottom, #ffe7ad, #e5b14f 55%, #c98f34);
+  box-shadow: 0 0 calc(24 * var(--u)) rgba(240, 180, 80, 0.3);
+}
+.primary:hover:not(:disabled) { filter: brightness(1.1); }
+.primary[data-calling] { animation: calling 2.4s ease-in-out infinite; }
+@keyframes calling {
+  50% { box-shadow: 0 0 calc(54 * var(--u)) rgba(255, 200, 100, 0.85); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .primary[data-calling] { animation: none; }
+  .scene, .dusk { transition: none; }
+}

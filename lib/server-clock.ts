@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 // The database stamps every phase start/end, so countdowns on the TV and on phones
@@ -8,6 +8,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 let offsetMs = 0; // database clock minus this device's clock
 let pendingSync: Promise<void> | null = null;
+let known = false; // measured at least once
+const listeners = new Set<() => void>();
 
 /** Current time by the database clock, in milliseconds. */
 export function serverNow() {
@@ -37,6 +39,8 @@ export function syncServerClock(supabase: SupabaseClient) {
 
     if (best) {
       offsetMs = best.offsetMs;
+      known = true;
+      listeners.forEach((notify) => notify());
     }
   })().finally(() => {
     pendingSync = null;
@@ -49,8 +53,17 @@ export function syncServerClock(supabase: SupabaseClient) {
 export function useServerClockSync(supabase: SupabaseClient | null) {
   useEffect(() => {
     if (!supabase) return;
-    void syncServerClock(supabase);
+    let retry = 0;
+    // Without an answer, try again soon: until then nothing may be shown that depends on it.
+    const measure = () => void syncServerClock(supabase).then(() => { if (!known && !stopped) retry = window.setTimeout(measure, 2000); });
+    let stopped = false;
+    measure();
     const id = window.setInterval(() => void syncServerClock(supabase), 5 * 60 * 1000);
-    return () => window.clearInterval(id);
+    return () => { stopped = true; window.clearTimeout(retry); window.clearInterval(id); };
   }, [supabase]);
 }
+
+const listen = (notify: () => void) => { listeners.add(notify); return () => { listeners.delete(notify); }; };
+/** False until this device knows the database's time. A phone's own clock can be minutes off,
+    so anything secret that depends on the time has to wait for this. */
+export const useServerClockKnown = () => useSyncExternalStore(listen, () => known, () => false);

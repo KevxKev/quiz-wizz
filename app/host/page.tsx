@@ -2,30 +2,36 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { TimedYouTubePlayer, type TimedYouTubePlayerHandle } from "@/components/host/TimedYouTubePlayer";
+import { lobbyLight, TvLobby } from "@/components/host/TvLobby";
+import { TimedYouTubePlayer, type PlayerDebugState, type TimedYouTubePlayerHandle } from "@/components/host/TimedYouTubePlayer";
+import { compareStandings, votesNeeded } from "@/components/host/standings";
+import { TempleRehearsal, TvTemple, type TemplePhase, type TempleReveal } from "@/components/host/TvTemple";
+import { HallRehearsal, TvHall } from "@/components/host/TvHall";
+import { TvGate } from "@/components/host/TvGate";
+import { TvSummoning } from "@/components/host/TvSummoning";
+import { TvWorld } from "@/components/host/TvWorld";
+import { useLobbyMusic } from "@/components/host/useLobbyMusic";
+import { useSecondsLeft } from "@/lib/use-seconds-left";
 
 import {
   Avatar,
-  Bolt,
   Btn,
-  Columns,
   G,
   Laurel,
-  Meander,
-  OPTION_COLORS,
   Panel,
   Ring,
-  StarField,
   TX,
 } from "@/components/olympus";
-import { AdminGate } from "@/components/AdminGate";
-import { initialStatus } from "@/lib/game-machine";
+import { HostGate } from "@/components/HostGate";
 import {
   buildLeaderboard,
   DEFAULT_REVEALED_REPLAY_SECONDS,
   generateRoomCode,
   getPhaseDurationSeconds,
 } from "@/lib/room";
+import type { Show } from "@/components/olympus3d/CameraRig";
+import { ceremonyFor } from "@/components/olympus3d/layout";
+import type { Scene } from "@/components/olympus3d/mood";
 import { serverNow, useServerClockSync } from "@/lib/server-clock";
 import {
   formatSupabaseErrorMessage,
@@ -64,23 +70,11 @@ type AnswerRow = {
   answered_after_ms: number | null;
 };
 
-function phaseSeconds(status: Room["status"], round: RoundRow | null) {
-  if (!round) {
-    return getPhaseDurationSeconds(status);
-  }
-
-  return getPhaseDurationSeconds(status, {
-    clip_start_seconds: round.clip_start_seconds ?? 0,
-    clip_end_seconds: round.clip_end_seconds ?? 15,
-  });
-}
-
 export default function HostPage() {
-  // Only the signed-in host (Kevin) can run the TV screen.
   return (
-    <AdminGate>
+    <HostGate>
       <HostScreen />
-    </AdminGate>
+    </HostGate>
   );
 }
 
@@ -88,8 +82,6 @@ function HostScreen() {
   const supabase = useMemo(() => getSupabaseBrowserClient(), []);
   useServerClockSync(supabase);
   const clipPlayerRef = useRef<TimedYouTubePlayerHandle>(null);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const soundtrackFadeRef = useRef<number | null>(null);
 
   // Shared player config — driven by prepareRoundClip, consumed by all three render phases
   const [preparedClip, setPreparedClip] = useState<{
@@ -113,6 +105,8 @@ function HostScreen() {
   // After a refresh mid-game the browser blocks sound until someone clicks.
   const [needsResumeClick, setNeedsResumeClick] = useState(false);
   const [resumeNonce, setResumeNonce] = useState(0);
+  // Until it is known whether this TV still has a room, the gate stays closed.
+  const [resuming, setResuming] = useState(() => window.localStorage.getItem(HOST_ROOM_STORAGE_KEY) !== null);
   const resumeCheckedRef = useRef(false);
 
   const [room, setRoom] = useState<Room | null>(null);
@@ -124,7 +118,6 @@ function HostScreen() {
   const [statusMsg, setStatusMsg] = useState("");
   const [isCreatingRoom, setIsCreatingRoom] = useState(false);
   const [isAdvancingPhase, setIsAdvancingPhase] = useState(false);
-  const [phaseSecondsLeft, setPhaseSecondsLeft] = useState(0);
   const [selectedTotalRounds, setSelectedTotalRounds] = useState<5 | 25 | 50>(5);
 
   // Pre-loads clip config into state so the single player is always warm when a phase mounts
@@ -140,11 +133,13 @@ function HostScreen() {
           autoPlayRequestKey: status === "clip_playing" ? r.id : null,
         });
       } else if (status === "revealed") {
-        const replayStart = (r.clip_start_seconds ?? 0) + 15;
+        // The player lets a running song go on from where it is, for as long as the reveal
+        // lasts. Only after a refresh does it start again, at the clip's first second.
+        const clipStart = r.clip_start_seconds ?? 0;
         setPreparedClip({
           videoId: r.youtube_video_id,
-          startSeconds: replayStart,
-          endSeconds: replayStart + DEFAULT_REVEALED_REPLAY_SECONDS,
+          startSeconds: clipStart,
+          endSeconds: clipStart + DEFAULT_REVEALED_REPLAY_SECONDS,
           playbackMode: "audio-video",
           autoPlayRequestKey: `${r.id}-revealed`,
         });
@@ -168,8 +163,7 @@ function HostScreen() {
       // ── Fetch all data first, then commit to state in one synchronous block ──
       // This prevents React from rendering with a partial state where room.status
       // has advanced (e.g. "revealed") but preparedClip still has old values
-      // (e.g. startSeconds = clip_start instead of clip_start + 15), which would
-      // cause the player to mount and seek to the wrong position.
+      // (e.g. the end of the question's clip), which would stop the song at the wrong moment.
 
       const { data: roomData, error: roomError } = await supabase
         .from("rooms")
@@ -258,7 +252,7 @@ function HostScreen() {
         normalized.answer_options = Array.isArray(normalized.answer_options) ? normalized.answer_options : [];
         if (!normalized.youtube_video_id) {
           // Until the reveal, the video is hidden from phones in round_secrets;
-          // the signed-in host can read it there.
+          // the TV that created the room can read it there.
           const { data: secret, error: secretError } = await supabase
             .from("round_secrets")
             .select("youtube_video_id")
@@ -292,20 +286,47 @@ function HostScreen() {
     [supabase],
   );
 
+  const phaseEndsAt = room?.phase_ends_at ? new Date(room.phase_ends_at).getTime() : null;
+  const phaseStartedAt = room?.phase_started_at ? new Date(room.phase_started_at).getTime() : null;
+  // Counted with the database clock, which stamped the phase deadline.
+  const phaseSecondsLeft = useSecondsLeft(phaseEndsAt);
+
+  // The pause before the first question is the opening: the camera walks into the temple.
+  // The question's own time starts only when the database moves on to "clip_playing".
+  const opening = room?.status === "playing" && room.current_round_number === 1;
+  // The results begin with a ceremony; the music comes back when its fanfare has rung out.
+  const finished = room?.status === "finished";
+  const hasPlayers = players.length > 0;
+  const [skippedCeremony, setSkippedCeremony] = useState<number | null>(null);
+  const hallSince = phaseStartedAt === null ? null : phaseStartedAt - (skippedCeremony === phaseStartedAt ? 60_000 : 0);
+  const musicReturnsAt = finished && phaseStartedAt !== null ? phaseStartedAt + (hasPlayers ? ceremonyFor(players.length).crown + 2.8 : 2) * 1000 : null;
+  const fadeOutMusic = useLobbyMusic(room?.status, opening ? phaseEndsAt : null, musicReturnsAt);
+  const [arriving, setArriving] = useState<boolean | "far">(false); // the camera is on its way to the lobby, from the hall or the altar
+
+  // The last song of the game fades instead of being cut, before the fanfare.
+  const lastRound = room != null && room.current_round_number >= (room.total_rounds ?? 5) && (room.status === "revealed" || room.status === "worthy_playing");
   useEffect(() => {
-    if (!room?.phase_ends_at) {
-      setPhaseSecondsLeft(phaseSeconds(room?.status ?? "lobby", round));
-      return;
-    }
+    if (!lastRound || phaseEndsAt === null) return;
+    const timer = window.setTimeout(() => void clipPlayerRef.current?.fadeOut(850), Math.max(0, phaseEndsAt - serverNow() - 850));
+    return () => window.clearTimeout(timer);
+  }, [lastRound, phaseEndsAt]);
 
-    // Counted with the database clock, which stamped the phase deadline.
-    const end = new Date(room.phase_ends_at).getTime();
-    const tick = () => setPhaseSecondsLeft(Math.max(0, Math.ceil((end - serverNow()) / 1000)));
-    tick();
-    const id = window.setInterval(tick, 1000);
-
-    return () => window.clearInterval(id);
-  }, [room?.phase_ends_at, room?.status, round]);
+  // The picture stays hidden until the clip really runs: before that YouTube shows the
+  // video's title and thumbnail, which would give the answer away.
+  // Question and reveal share one player, so the song goes on without loading again. The full
+  // song gets its own, as `clipKey` says.
+  const roundId = round?.id ?? null;
+  const clipKey = `${roundId}:${room?.status === "worthy_playing" ? "worthy" : "round"}`;
+  const [clip, setClip] = useState<{ key: string | null; on: boolean; ran: boolean; problem: string | null }>({ key: null, on: false, ran: false, problem: null });
+  const handlePlayerState = useCallback((state: PlayerDebugState) => {
+    setClip((before) => {
+      const wasOn = before.key === clipKey && before.on;
+      const on = state.playbackState === "playing" || (wasOn && (state.playbackState === "buffering" || state.playbackState === "paused"));
+      const problem = state.errorFired ? state.errorMessage : null;
+      const ran = on || (before.key === clipKey && before.ran);
+      return before.key === clipKey && before.on === on && before.problem === problem ? before : { key: clipKey, on, ran, problem };
+    });
+  }, [clipKey]);
 
   // New round → allow the early worthy trigger again.
   useEffect(() => {
@@ -327,15 +348,18 @@ function HostScreen() {
         .eq("id", savedRoomId)
         .maybeSingle();
       const lastActive = data ? new Date(data.last_active_at ?? data.created_at).getTime() : 0;
-      if (!data || Date.now() - lastActive > HOST_RESUME_MAX_IDLE_MS) {
+      // A TV controls only the rooms it created itself.
+      const { data: isMine, error } = await supabase.rpc("hosts_room", { p_room_id: savedRoomId });
+      if (!data || (!error && !isMine) || Date.now() - lastActive > HOST_RESUME_MAX_IDLE_MS) {
         window.localStorage.removeItem(HOST_ROOM_STORAGE_KEY);
         return;
       }
       if (data.status !== "lobby" && data.status !== "finished") {
         setNeedsResumeClick(true);
       }
+      if (data.status === "lobby") setArriving("far");
       await loadBundle(data.id as string);
-    })();
+    })().finally(() => setResuming(false));
   }, [loadBundle, supabase]);
 
   useEffect(() => {
@@ -343,6 +367,11 @@ function HostScreen() {
 
     const channel = supabase
       .channel(`host-room-${room.id}`)
+      // Changes made before the live feed is running are never delivered, so read the room
+      // once more when the database confirms it (also after a dropped connection).
+      .on("system", {}, (message: { extension?: string; status?: string }) => {
+        if (message.extension === "postgres_changes" && message.status === "ok") void loadBundle(room.id);
+      })
       .on("postgres_changes", { event: "*", schema: "public", table: "rooms", filter: `id=eq.${room.id}` }, () => {
         void loadBundle(room.id);
       })
@@ -361,85 +390,6 @@ function HostScreen() {
       void supabase.removeChannel(channel);
     };
   }, [loadBundle, room?.id, supabase]);
-
-  // Background music — init on mount, random start position
-  useEffect(() => {
-    const audio = new Audio("/dionysos-after-dark.mp3");
-    audio.loop = true;
-    audio.volume = 0.35;
-    audioRef.current = audio;
-
-    const tryPlay = () => { void audio.play().catch(() => {}); };
-
-    const onMetadata = () => {
-      if (audio.duration && Number.isFinite(audio.duration)) {
-        audio.currentTime = Math.random() * audio.duration;
-      }
-      tryPlay();
-    };
-    audio.addEventListener("loadedmetadata", onMetadata, { once: true });
-    tryPlay();
-
-    const onInteraction = () => {
-      if (audio.paused) tryPlay();
-      window.removeEventListener("click", onInteraction);
-      window.removeEventListener("keydown", onInteraction);
-      window.removeEventListener("touchstart", onInteraction);
-    };
-    window.addEventListener("click", onInteraction);
-    window.addEventListener("keydown", onInteraction);
-    window.addEventListener("touchstart", onInteraction);
-
-    return () => {
-      window.removeEventListener("click", onInteraction);
-      window.removeEventListener("keydown", onInteraction);
-      window.removeEventListener("touchstart", onInteraction);
-      audio.removeEventListener("loadedmetadata", onMetadata);
-      audio.pause();
-      audio.src = "";
-      audioRef.current = null;
-    };
-  }, []);
-
-  // Music fades in during lobby/finished, fades out during gameplay
-  useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
-
-    const isLobby = !room || room.status === "lobby";
-    const isFinished = room?.status === "finished";
-    const targetVolume = isLobby || isFinished ? 0.35 : 0;
-    const fadeDurationMs = targetVolume === 0 ? 500 : 700;
-    const stepMs = 25;
-    const steps = Math.ceil(fadeDurationMs / stepMs);
-    const startVolume = audio.volume;
-    const delta = (targetVolume - startVolume) / steps;
-
-    if (soundtrackFadeRef.current !== null) {
-      window.clearInterval(soundtrackFadeRef.current);
-      soundtrackFadeRef.current = null;
-    }
-
-    let stepCount = 0;
-    soundtrackFadeRef.current = window.setInterval(() => {
-      stepCount += 1;
-      audio.volume = Math.max(0, Math.min(1, startVolume + delta * stepCount));
-      if (stepCount >= steps) {
-        audio.volume = targetVolume;
-        if (soundtrackFadeRef.current !== null) {
-          window.clearInterval(soundtrackFadeRef.current);
-          soundtrackFadeRef.current = null;
-        }
-      }
-    }, stepMs);
-
-    return () => {
-      if (soundtrackFadeRef.current !== null) {
-        window.clearInterval(soundtrackFadeRef.current);
-        soundtrackFadeRef.current = null;
-      }
-    };
-  }, [room?.status]);
 
   // ── AUTO-ADVANCE 1: phase_ends_at timer ──────────────────────────────────
   // Fires handleAdvance automatically when the phase deadline expires.
@@ -524,11 +474,7 @@ function HostScreen() {
 
       for (let attempt = 0; attempt < 5; attempt += 1) {
         const code = generateRoomCode();
-        const { data, error } = await supabase
-          .from("rooms")
-          .insert({ code, status: initialStatus(), current_round_number: 0 })
-          .select("*")
-          .single();
+        const { data, error } = await supabase.rpc("create_room", { p_code: code });
 
         if (!error && data) {
           createdRoom = data as Room;
@@ -544,25 +490,9 @@ function HostScreen() {
         throw new Error("Could not generate unique room code.");
       }
 
-      const { data: hostPlayer, error: hostPlayerError } = await supabase
-        .from("players")
-        .insert({ nickname: "Host Screen" })
-        .select("*")
-        .single();
-
-      if (hostPlayerError) throw hostPlayerError;
-
-      const { error: hostLinkError } = await supabase.from("room_players").insert({
-        room_id: createdRoom.id,
-        player_id: hostPlayer.id,
-        nickname: "Host Screen",
-        is_host: true,
-      });
-
-      if (hostLinkError) throw hostLinkError;
-
       window.localStorage.setItem(HOST_ROOM_STORAGE_KEY, createdRoom.id);
       setNeedsResumeClick(false);
+      if (!room) setArriving(true);
       await loadBundle(createdRoom.id);
     } catch (error) {
       setStatusMsg(formatSupabaseErrorMessage(error, "Could not create room."));
@@ -584,6 +514,7 @@ function HostScreen() {
   // room (so it also works after "Main menu") and ignores a second press.
   const handleStartGame = async () => {
     if (!supabase || !room) return;
+    setArriving(false);
 
     try {
       const { error } = await supabase.rpc("start_game", {
@@ -610,7 +541,20 @@ function HostScreen() {
     [allAnswers, allRounds, players, round?.id],
   );
 
-  const answeredCount = answers.length;
+  // The answer, the standings before and after this round, and the Worthy votes. Null until the
+  // database has revealed the round.
+  const reveal = useMemo<TempleReveal | null>(() => {
+    if (!round || (room?.status !== "revealed" && room?.status !== "worthy_playing")) return null;
+    const correct = round.correct_answer && /^[A-D]$/i.test(round.correct_answer) ? round.correct_answer.toUpperCase() : null;
+    const before = buildLeaderboard(players, allRounds.filter((r) => r.id !== round.id), allAnswers);
+    return {
+      correct: correct ? correct.charCodeAt(0) - 65 : null,
+      title: round.entry_title,
+      artist: round.entry_artist,
+      standings: compareStandings(before, leaderboard, (id) => answersByPlayer.get(id)?.answer_text, round.correct_answer),
+      votes: players.map((p) => p.worthy_vote ?? null),
+    };
+  }, [room?.status, round, players, allRounds, allAnswers, leaderboard, answersByPlayer]);
 
   // Central phase-advance function — called both by buttons (skip) and auto-timers.
   // The database decides the next phase (worthy, next round or finished) and does
@@ -639,6 +583,16 @@ function HostScreen() {
       setIsAdvancingPhase(false);
     }
   }, [room, leaderboard, supabase, isAdvancingPhase, loadBundle]);
+  // The player keeps the callback it was created with, so it goes through this to the newest one.
+  const advanceRef = useRef(handleAdvance);
+  useEffect(() => { advanceRef.current = handleAdvance; }, [handleAdvance]);
+  const handleSongEnded = useCallback(() => void advanceRef.current("video-ended"), []);
+
+  const handleSkip = useCallback(async () => {
+    const song = lastRound ? clipPlayerRef.current?.fadeOut(450) : null;
+    await Promise.all([fadeOutMusic(), song]);
+    await handleAdvance("skip");
+  }, [fadeOutMusic, handleAdvance, lastRound]);
 
   // Same start function as START GAME; the database avoids last game's songs.
   const handlePlayAgain = useCallback(async () => {
@@ -680,6 +634,14 @@ function HostScreen() {
     }
   }, [loadBundle, room, supabase]);
 
+  // Skipping is shared: the ceremony is timed from `phase_started_at`, so moving that back tells
+  // the phones (and this TV after a refresh) that everything has been shown.
+  const handleSkipCeremony = useCallback(() => {
+    if (!supabase || !room || phaseStartedAt === null) return;
+    setSkippedCeremony(phaseStartedAt);
+    void supabase.from("rooms").update({ phase_started_at: new Date(phaseStartedAt - 60_000).toISOString() }).eq("id", room.id).eq("status", "finished").then(() => {});
+  }, [phaseStartedAt, room, supabase]);
+
   const configuredSiteUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? "").trim().replace(/\/$/, "");
   const [runtimeOrigin, setRuntimeOrigin] = useState("");
   useEffect(() => { setRuntimeOrigin(window.location.origin.replace(/\/$/, "")); }, []);
@@ -701,418 +663,64 @@ function HostScreen() {
   };
 
   const renderLobby = () => (
-    <div style={{
-      display: "flex",
-      flexDirection: "column",
-      height: "100vh",
-      width: "100%",
-      padding: "28px 60px 32px",
-      gap: 0,
-      position: "relative",
-      zIndex: 2,
-    }}>
-
-      {/* ── TOP: Title ── */}
-      <div style={{ textAlign: "center", flexShrink: 0 }}>
-        <Laurel size={44}>
-          <h1 className="gold-shimmer flicker" style={{ fontFamily: "Cinzel,serif", fontSize: 68, fontWeight: 900, letterSpacing: ".12em", lineHeight: 1, margin: 0 }}>
-            OLYMPUS NIGHT
-          </h1>
-        </Laurel>
-        <p style={{ color: `${G}77`, fontFamily: "Cinzel,serif", fontSize: 13, letterSpacing: ".35em", marginTop: 4 }}>
-          MUSIC QUIZ · PARTY EDITION
-        </p>
-      </div>
-
-      {/* ── MIDDLE: Room info left · Player grid right ── */}
-      <div style={{ flex: 1, display: "flex", gap: 40, alignItems: "center", minHeight: 0, marginTop: 20 }}>
-
-        {/* LEFT — join URL + room code + QR */}
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14, flexShrink: 0, width: 380 }}>
-          <p style={{ color: `${TX}55`, letterSpacing: ".12em", fontSize: 13, textAlign: "center" }}>
-            JOIN AT <strong style={{ color: TX }}>{joinPageUrl}</strong>
-          </p>
-
-          {room ? (
-            <>
-              <Panel glow style={{ padding: "14px 20px", textAlign: "center", position: "relative", width: "100%" }}>
-                <Meander side="top" />
-                <Meander side="bottom" />
-                <p style={{ color: `${TX}33`, fontSize: 10, letterSpacing: ".3em", marginBottom: 4 }}>ROOM CODE</p>
-                <div className="gold-shimmer" style={{ fontFamily: "Cinzel,serif", fontSize: 72, fontWeight: 900, letterSpacing: ".15em", lineHeight: 1 }}>
-                  {room.code}
-                </div>
-              </Panel>
-
-              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
-                <div style={{
-                  background: "white",
-                  borderRadius: 20,
-                  padding: 10,
-                  boxShadow: `0 0 0 1.5px ${G}44, 0 8px 32px rgba(0,0,0,.5)`,
-                  lineHeight: 0,
-                }}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={qrCodeUrl} alt={`QR code for room ${room.code}`} style={{ width: 150, height: 150, borderRadius: 12, display: "block" }} />
-                </div>
-                <p style={{ color: `${TX}44`, fontSize: 10, letterSpacing: ".2em" }}>SCAN TO JOIN</p>
-              </div>
-              <Btn onClick={() => void handleCreateRoom()} disabled={isCreatingRoom} variant="ghost" size="sm">
-                {isCreatingRoom ? "SUMMONING" : "NEW ROOM"}
-              </Btn>
-            </>
-          ) : (
-            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}>
-              {statusMsg && <p style={{ color: `${TX}66`, fontSize: 13, textAlign: "center" }}>{statusMsg}</p>}
-              <Btn onClick={handleCreateRoom} disabled={isCreatingRoom} size="lg">
-                {isCreatingRoom ? "SUMMONING" : "CREATE ROOM"}
-              </Btn>
-            </div>
-          )}
-        </div>
-
-        {/* Divider */}
-        <div style={{ width: 1, alignSelf: "stretch", background: `linear-gradient(to bottom, transparent, ${G}22, transparent)`, flexShrink: 0 }} />
-
-        {/* RIGHT — player grid */}
-        <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-            <span style={{ color: `${TX}44`, letterSpacing: ".2em", fontSize: 12 }}>PLAYERS JOINED</span>
-            <span style={{ fontFamily: "Cinzel,serif", fontSize: 20, color: G }}>{players.length} / 8</span>
-          </div>
-
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 10 }}>
-            {players.map((p) => (
-              <Panel key={p.id} style={{
-                padding: "14px 16px",
-                display: "flex",
-                alignItems: "center",
-                gap: 10,
-                boxShadow: p.is_ready ? `0 0 0 1.5px ${G}, 0 0 18px ${G}55` : undefined,
-                transition: "box-shadow .4s",
-              }}>
-                <Avatar name={p.nickname} size={36} />
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontWeight: 600, fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: p.is_ready ? G : TX }}>{p.nickname}</div>
-                  <div style={{ fontSize: 10, color: p.is_ready ? "#4CC870" : "#FF9820", marginTop: 2 }}>{p.is_ready ? "READY ✓" : "NOT READY"}</div>
-                </div>
-              </Panel>
-            ))}
-
-            {/* Empty slot placeholders */}
-            {Array.from({ length: Math.max(0, 8 - players.length) }).map((_, i) => (
-              <div key={`empty-${i}`} style={{
-                padding: "14px 16px",
-                borderRadius: 12,
-                border: `1px dashed ${G}18`,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                minHeight: 68,
-              }}>
-                <span style={{ color: `${TX}14`, fontSize: 11, letterSpacing: ".1em" }}>WAITING...</span>
-              </div>
-            ))}
-          </div>
-
-          {players.length === 0 && (
-            <p style={{ color: `${TX}22`, fontSize: 13, letterSpacing: ".15em", textAlign: "center", marginTop: 8 }}>
-              Waiting for players to join...
-            </p>
-          )}
-        </div>
-      </div>
-
-      {/* ── BOTTOM: Rounds + Start ── */}
-      {room && (
-        <div style={{ flexShrink: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 10, paddingTop: 16, borderTop: `1px solid ${G}18`, marginTop: 12 }}>
-          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-            <span style={{ color: `${TX}44`, fontSize: 12, letterSpacing: ".15em" }}>ROUNDS</span>
-            {([5, 25, 50] as const).map((n) => (
-              <button
-                key={n}
-                type="button"
-                onClick={() => void handleSelectTotalRounds(n)}
-                style={{
-                  padding: "6px 20px",
-                  borderRadius: 8,
-                  border: `1.5px solid ${selectedTotalRounds === n ? G : `${G}33`}`,
-                  background: selectedTotalRounds === n ? `${G}18` : "transparent",
-                  color: selectedTotalRounds === n ? G : `${TX}44`,
-                  fontFamily: "Cinzel,serif",
-                  fontSize: 15,
-                  fontWeight: 700,
-                  cursor: "pointer",
-                  letterSpacing: ".05em",
-                  transition: "all .15s",
-                }}
-              >
-                {n}
-              </button>
-            ))}
-          </div>
-          <div style={{ display: "flex", gap: 20, alignItems: "center" }}>
-            <span style={{ color: `${TX}33`, fontSize: 13 }}>{players.filter((p) => p.is_ready).length} of {players.length} ready</span>
-            <Btn size="lg" onClick={handleStartGame}>START GAME</Btn>
-          </div>
-        </div>
-      )}
-    </div>
+    <TvLobby
+      roomCode={room!.code}
+      joinUrl={joinPageUrl}
+      qrCodeUrl={qrCodeUrl}
+      players={opening ? players.map((p) => ({ ...p, is_ready: true })) : players}
+      totalRounds={selectedTotalRounds}
+      creatingRoom={isCreatingRoom}
+      leaving={opening}
+      arriving={arriving}
+      onCreateRoom={() => void handleCreateRoom()}
+      onSelectRounds={(n) => void handleSelectTotalRounds(n)}
+      onStart={() => void handleStartGame()}
+    />
   );
 
-  const renderGameHeader = () => (
-    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", padding: "8px 16px 0", zIndex: 2 }}>
-      <Panel style={{ padding: "10px 22px", display: "flex", alignItems: "center", gap: 12 }}>
-        <span style={{ color: `${TX}55`, fontSize: 12, letterSpacing: ".2em" }}>ROUND</span>
-        <span style={{ fontFamily: "Cinzel,serif", fontSize: 26, fontWeight: 700, color: G }}>
-          {room?.current_round_number ?? 0}<span style={{ fontSize: 16, color: `${TX}44` }}> / {room?.total_rounds ?? 5}</span>
-        </span>
-      </Panel>
-      <Bolt size={20} />
-      <Panel style={{ padding: "10px 22px", display: "flex", alignItems: "center", gap: 12 }}>
-        <span style={{ color: `${TX}55`, fontSize: 12, letterSpacing: ".2em" }}>ROOM</span>
-        <span style={{ fontFamily: "Cinzel,serif", fontSize: 22, fontWeight: 700, color: G, letterSpacing: ".2em" }}>{room?.code ?? "----"}</span>
-      </Panel>
-    </div>
-  );
-
-  const renderClipPlaying = () => {
-    const options = (round?.answer_options ?? ["Option A", "Option B", "Option C", "Option D"]).slice(0, 4);
-    const isAnswering = room?.status === "answering";
-    const clipDuration = Math.max(5, (round?.clip_end_seconds ?? 15) - (round?.clip_start_seconds ?? 0));
-    const ringMax = isAnswering ? getPhaseDurationSeconds("answering") : clipDuration;
-
+  const renderTemple = () => {
+    const phase: TemplePhase = opening ? "opening" : room?.status === "playing" ? "intro" : room?.status === "revealed" ? "reveal" : room?.status === "worthy_playing" ? "worthy" : "question";
+    const clipSeconds = Math.max(5, (round?.clip_end_seconds ?? 15) - (round?.clip_start_seconds ?? 0));
+    const phaseSeconds = phase === "reveal" || phase === "worthy" ? getPhaseDurationSeconds(room!.status) : clipSeconds;
+    const thisClip = clip.key === clipKey ? clip : null;
+    const late = (phase === "question" || phase === "reveal" || phase === "worthy") && !needsResumeClick && !thisClip?.ran && phaseSeconds - phaseSecondsLeft >= 5;
+    const problem = thisClip?.problem ?? (!late ? null
+      : phase === "question" ? "YouTube is not sending this clip. You can still answer, or skip to the next one."
+      : phase === "reveal" ? "YouTube is not sending this video." : "YouTube is not sending this video. Press CONTINUE to go on.");
     return (
-      <>
-        {renderGameHeader()}
-        <div style={{ flex: 1, display: "flex", gap: 0, padding: "10px 32px 12px", overflow: "hidden", width: "100%", zIndex: 2 }}>
-
-          {/* LEFT — video / audio visualizer */}
-          <div style={{ flex: round?.playback_mode === "audio-only" ? 1 : 1.5, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 16, paddingRight: 24 }}>
-            <div style={{ textAlign: "center" }}>
-              <h1 style={{ fontFamily: "Cinzel,serif", fontSize: round?.playback_mode === "audio-only" ? 68 : 46, fontWeight: 900, color: isAnswering ? "#E8C55A" : TX, letterSpacing: ".05em", lineHeight: 1 }}>
-                {isAnswering
-                  ? "LAST CHANCE"
-                  : round?.playback_mode === "audio-only" ? "LISTEN CAREFULLY" : round?.playback_mode === "video-only" ? "WATCH CAREFULLY" : "WATCH AND LISTEN"}
-              </h1>
-              <p style={{ color: `${TX}44`, fontSize: 13, marginTop: 7, letterSpacing: ".16em" }}>
-                {isAnswering
-                  ? `${answeredCount} / ${players.length} answered`
-                  : `${round?.playback_mode === "audio-only" ? "Audio only" : round?.playback_mode === "video-only" ? "Video only" : "Audio and video"} · Round ${room?.current_round_number ?? 0}`}
-              </p>
-            </div>
-
-            {round?.playback_mode === "audio-only" ? (
-              <div style={{ width: 190, height: 190, borderRadius: "50%", background: "radial-gradient(circle at 40% 40%,rgba(80,30,160,.65),rgba(20,5,60,.92))", border: `2px solid ${G}33`, display: "flex", alignItems: "center", justifyContent: "center", animation: "pulse-glow 1.8s ease-in-out infinite" }}>
-                <span style={{ fontSize: 64 }}>AUDIO</span>
-              </div>
-            ) : null}
-
-            <div style={{ width: "100%", maxWidth: 780, display: preparedClip.playbackMode === "audio-only" ? "none" : undefined }}>
-              <TimedYouTubePlayer
-                ref={clipPlayerRef}
-                videoId={preparedClip.videoId}
-                startSeconds={preparedClip.startSeconds}
-                endSeconds={preparedClip.endSeconds}
-                playbackMode={preparedClip.playbackMode}
-                autoPlayRequestKey={playRequestKey}
-                spoilerGuard
-                highlighted
-              />
-            </div>
-          </div>
-
-          <div style={{ width: 1, background: `${G}18`, margin: "16px 0", flexShrink: 0 }} />
-
-          {/* RIGHT — question + options + answer counter + countdown */}
-          <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", gap: 12, paddingLeft: 28 }}>
-            <div style={{ padding: "14px 18px", borderRadius: 12, background: "rgba(201,151,58,.1)", border: `1.5px solid ${G}55` }}>
-              <p style={{ color: `${G}88`, fontSize: 11, letterSpacing: ".22em", marginBottom: 5 }}>QUESTION</p>
-              <p style={{ fontFamily: "Cinzel,serif", fontSize: 19, fontWeight: 700, color: TX, lineHeight: 1.3 }}>{round?.prompt_text ?? "Which song is currently playing?"}</p>
-            </div>
-
-            <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
-              {options.map((opt, i) => (
-                <div key={`${opt}-${i}`} style={{ display: "flex", alignItems: "center", gap: 14, padding: "13px 18px", borderRadius: 10, background: `${OPTION_COLORS[i]}0e`, border: `1px solid ${OPTION_COLORS[i]}38` }}>
-                  <span style={{ fontFamily: "Cinzel,serif", fontSize: 22, fontWeight: 900, color: OPTION_COLORS[i], width: 30, textAlign: "center", flexShrink: 0 }}>{String.fromCharCode(65 + i)}</span>
-                  <span style={{ fontSize: 15, fontWeight: 600, color: TX }}>{opt}</span>
-                </div>
-              ))}
-            </div>
-
-            {/* Answer counter + timer — compact row at bottom of right column */}
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 16px", borderRadius: 10, background: "rgba(255,255,255,.04)", border: "1px solid rgba(255,255,255,.08)" }}>
-              <div>
-                <p style={{ color: `${TX}33`, fontSize: 11, letterSpacing: ".15em", marginBottom: 4 }}>ANSWERED</p>
-                <p style={{ fontFamily: "Cinzel,serif", fontSize: 28, fontWeight: 900, color: G, lineHeight: 1 }}>
-                  {answeredCount}<span style={{ fontSize: 15, color: `${TX}33` }}> / {players.length}</span>
-                </p>
-                <div style={{ width: 110, height: 3, background: "rgba(255,255,255,.08)", borderRadius: 2, marginTop: 7, overflow: "hidden" }}>
-                  <div style={{ height: "100%", width: `${players.length ? (answeredCount / players.length) * 100 : 0}%`, borderRadius: 2, background: "linear-gradient(90deg,#7B5000,#E8C55A)", transition: "width .6s ease" }} />
-                </div>
-              </div>
-              <Ring value={phaseSecondsLeft} max={ringMax} size={90} fontSize={34} />
-            </div>
-          </div>
-        </div>
-
-        <div style={{ padding: "0 32px 10px", display: "flex", justifyContent: "flex-end", zIndex: 2 }}>
-          <Btn onClick={() => void handleAdvance("skip")} variant="ghost" size="sm">
-            {isAnswering ? "REVEAL NOW" : "SKIP TO ANSWERING"}
-          </Btn>
-        </div>
-      </>
-    );
-  };
-
-  const renderRevealed = () => {
-    const nonHostPlayers = players.filter((p) => !p.is_host);
-    const worthyYes = nonHostPlayers.filter((p) => p.worthy_vote === true).length;
-    const REVEALED_MAX = getPhaseDurationSeconds("revealed");
-    const correctIndex = round?.correct_answer && /^[A-D]$/i.test(round.correct_answer) ? round.correct_answer.toUpperCase().charCodeAt(0) - 65 : -1;
-    const correctAnswerText = correctIndex >= 0 ? (round?.answer_options?.[correctIndex] ?? null) : null;
-
-    return (
-      <>
-        <style>{`
-          @keyframes revealed-glow-pulse {
-            0%,100% { box-shadow: 0 0 0 2px #C9973A, 0 0 18px 3px #C9973Acc, 0 0 50px 8px #C9973A44; }
-            50%     { box-shadow: 0 0 0 2px #E8C55A, 0 0 32px 7px #E8C55Aee, 0 0 80px 16px #E8C55A55; }
-          }
-          .revealed-player-glow { animation: revealed-glow-pulse 2.4s ease-in-out infinite; }
-        `}</style>
-
-        {/* Header: ROUND | big answer reveal | ROOM */}
-        <div style={{ display: "flex", alignItems: "center", width: "100%", padding: "8px 16px 6px", zIndex: 2, gap: 16, flexShrink: 0 }}>
-          <Panel style={{ padding: "8px 18px", display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
-            <span style={{ color: `${TX}55`, fontSize: 11, letterSpacing: ".2em" }}>ROUND</span>
-            <span style={{ fontFamily: "Cinzel,serif", fontSize: 22, fontWeight: 700, color: G }}>
-              {room?.current_round_number ?? 0}<span style={{ fontSize: 14, color: `${TX}44` }}> / {room?.total_rounds ?? 5}</span>
-            </span>
-          </Panel>
-
-          <div style={{ flex: 1, textAlign: "center" }}>
-            <p style={{ color: `${TX}44`, letterSpacing: ".3em", fontSize: 10, marginBottom: 2 }}>THE ANSWER WAS</p>
-            <Laurel size={48}>
-              <h1 className="gold-shimmer" style={{ fontFamily: "Cinzel,serif", fontSize: 64, fontWeight: 900, letterSpacing: ".06em", lineHeight: 1, margin: 0 }}>
-                {round?.correct_answer ?? "?"}
-              </h1>
-            </Laurel>
-            {correctAnswerText && (
-              <p style={{ fontFamily: "Cinzel,serif", fontSize: 18, color: TX, letterSpacing: ".05em", marginTop: 4, lineHeight: 1.2 }}>{correctAnswerText}</p>
-            )}
-          </div>
-
-          <Panel style={{ padding: "8px 18px", display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
-            <span style={{ color: `${TX}55`, fontSize: 11, letterSpacing: ".2em" }}>ROOM</span>
-            <span style={{ fontFamily: "Cinzel,serif", fontSize: 18, fontWeight: 700, color: G, letterSpacing: ".2em" }}>{room?.code ?? "----"}</span>
-          </Panel>
-        </div>
-
-        {/* Two-column layout: 75% video left, 25% leaderboard right */}
-        <div style={{ flex: 1, display: "flex", gap: 20, width: "100%", zIndex: 2, padding: "6px 24px 14px", minHeight: 0 }}>
-
-          {/* LEFT — video 75%, fills available height; padding gives glow room on all sides */}
-          <div style={{ flex: 3, display: "flex", flexDirection: "column", minWidth: 0, padding: 8 }}>
-            <div
-              className="revealed-player-glow"
-              style={{
-                flex: 1,
-                borderRadius: 16,
-                overflow: "hidden",
-                minHeight: 0,
-              }}
-            >
-              <TimedYouTubePlayer
-                ref={clipPlayerRef}
-                videoId={preparedClip.videoId}
-                startSeconds={preparedClip.startSeconds}
-                endSeconds={preparedClip.endSeconds}
-                playbackMode="audio-video"
-                autoPlayRequestKey={playRequestKey}
-                naked
-              />
-            </div>
-          </div>
-
-          {/* RIGHT — leaderboard 25% */}
-          <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 8 }}>
-            <p style={{ color: `${TX}33`, fontSize: 11, letterSpacing: ".22em", textAlign: "center", flexShrink: 0 }}>STANDINGS</p>
-
-            <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 6, overflowY: "auto" }}>
-              {leaderboard.map((p, i) => {
-                const ans = answersByPlayer.get(p.playerId);
-                const correct = !!round?.correct_answer && ans?.answer_text === round.correct_answer;
-                const answered = ans !== undefined;
-                return (
-                  <Panel key={p.playerId} style={{ padding: "9px 14px", display: "flex", alignItems: "center", gap: 8, background: i === 0 ? "rgba(201,151,58,.1)" : "rgba(13,10,40,.8)" }}>
-                    <span style={{ width: 20, textAlign: "center", fontSize: i < 3 ? 15 : 11, fontFamily: "Cinzel,serif", color: G, flexShrink: 0 }}>{i + 1}</span>
-                    <Avatar name={p.nickname} size={26} />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontFamily: "Cinzel,serif", fontSize: 13, fontWeight: 700, color: i === 0 ? G : TX, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.nickname}</div>
-                    </div>
-                    {answered && (
-                      <div style={{ width: 22, height: 22, borderRadius: "50%", flexShrink: 0, background: correct ? "rgba(78,200,120,.18)" : "rgba(200,60,60,.18)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, color: correct ? "#4CC870" : "#E05555" }}>
-                        {correct ? "✓" : "✗"}
-                      </div>
-                    )}
-                    {p.roundGain > 0 && <span style={{ color: "#4CC870", fontSize: 11, fontWeight: 600, flexShrink: 0 }}>+{p.roundGain}</span>}
-                    <div style={{ fontFamily: "Cinzel,serif", fontSize: i === 0 ? 16 : 13, fontWeight: 900, color: i === 0 ? G : TX, minWidth: 44, textAlign: "right", flexShrink: 0 }}>{p.score.toLocaleString()}</div>
-                  </Panel>
-                );
-              })}
-            </div>
-
-            {/* Worthy vote strip */}
-            <Panel style={{ padding: "8px 14px", display: "flex", alignItems: "center", gap: 10, justifyContent: "center", flexShrink: 0 }}>
-              <span style={{ color: "rgba(200,160,255,.6)", fontSize: 10, letterSpacing: ".2em" }}>WORTHY?</span>
-              <div style={{ display: "flex", gap: 4 }}>
-                {nonHostPlayers.map((p) => (
-                  <div key={p.id} style={{ width: 9, height: 9, borderRadius: "50%", background: p.worthy_vote === true ? "#C8A0FF" : p.worthy_vote === false ? "rgba(255,255,255,.15)" : "rgba(255,255,255,.07)", border: "1px solid rgba(200,160,255,.3)", transition: "background .4s" }} />
-                ))}
-              </div>
-              <span style={{ fontFamily: "Cinzel,serif", color: "#C8A0FF", fontSize: 18, fontWeight: 700 }}>{worthyYes}/{nonHostPlayers.length}</span>
-            </Panel>
-
-            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, paddingBottom: 4, flexShrink: 0 }}>
-              <Ring value={phaseSecondsLeft} max={REVEALED_MAX} size={80} fontSize={30} />
-              <Btn onClick={() => void handleAdvance("skip")} variant="ghost" size="sm">SKIP</Btn>
-            </div>
-          </div>
-        </div>
-      </>
-    );
-  };
-
-  const renderWorthyPlaying = () => (
-    <div style={{ position: "relative", width: "100%", height: "100%", overflow: "hidden", background: "#000", zIndex: 2 }}>
-      <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "stretch" }}>
+      <TvTemple
+        phase={phase}
+        startedAt={phaseStartedAt}
+        secondsLeft={phaseSecondsLeft}
+        totalSeconds={phaseSeconds}
+        roundNumber={room?.current_round_number ?? 0}
+        totalRounds={room?.total_rounds ?? 5}
+        roomCode={room?.code ?? "----"}
+        question={round?.prompt_text ?? "Which song is currently playing?"}
+        options={(round?.answer_options ?? []).slice(0, 4)}
+        mode={preparedClip.playbackMode}
+        players={players.map((p) => ({ id: p.id, nickname: p.nickname, answered: answersByPlayer.has(p.player_id) }))}
+        reveal={reveal}
+        pictureOn={thisClip?.on ?? false}
+        problem={problem}
+        onSkip={() => void handleSkip()}
+      >
         <TimedYouTubePlayer
-          key={playRequestKey ?? "worthy"}
+          key={phase === "worthy" ? `${clipKey}:${playRequestKey}` : clipKey}
           ref={clipPlayerRef}
           videoId={preparedClip.videoId}
           startSeconds={preparedClip.startSeconds}
           endSeconds={preparedClip.endSeconds}
           playbackMode={preparedClip.playbackMode}
           autoPlayRequestKey={playRequestKey}
-          onVideoEnded={() => void handleAdvance("video-ended")}
+          onDebugChange={handlePlayerState}
+          onVideoEnded={phase === "worthy" ? handleSongEnded : undefined}
+          seamless={phase !== "worthy"}
           naked
         />
-      </div>
-      <div style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 10, background: "linear-gradient(to bottom,rgba(7,5,26,.88) 0%,transparent 100%)", padding: "22px 40px 50px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <Bolt size={18} color="#C8A0FF" />
-          <span style={{ fontFamily: "Cinzel,serif", color: "rgba(200,160,255,.7)", fontSize: 13, letterSpacing: ".22em" }}>WORTHY BONUS</span>
-        </div>
-        <h1 style={{ fontFamily: "Cinzel,serif", fontSize: 42, fontWeight: 900, color: "white", letterSpacing: ".06em", position: "absolute", left: "50%", transform: "translateX(-50%)", whiteSpace: "nowrap" }}>THE GODS HAVE SPOKEN</h1>
-        <span style={{ fontFamily: "Cinzel,serif", color: "rgba(200,160,255,.55)", fontSize: 14, letterSpacing: ".22em" }}>♪ NOW PLAYING</span>
-      </div>
-      <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, zIndex: 10, background: "linear-gradient(to top,rgba(7,5,26,.75) 0%,transparent 100%)", padding: "40px 40px 20px", display: "flex", alignItems: "flex-end", justifyContent: "space-between" }}>
-        <p style={{ fontFamily: "Cinzel,serif", color: "rgba(200,160,255,.5)", fontSize: 18, letterSpacing: ".25em", fontStyle: "italic" }}>Enjoy the worthy bonus</p>
-        <Btn onClick={handleAdvance} variant="ghost" size="sm">CONTINUE</Btn>
-      </div>
-    </div>
-  );
+      </TvTemple>
+    );
+  };
 
   const renderLeaderboard = () => (
     <>
@@ -1151,106 +759,61 @@ function HostScreen() {
     </>
   );
 
-  const renderWinner = () => {
-    const sorted = leaderboard; // already ranked (score, then faster average answer)
-    const winner = sorted[0];
-    const nonHostPlayers = players.filter((p) => !p.is_host);
-    const playAgainVotes = nonHostPlayers.filter((p) => p.is_ready).length;
-    const allVoted = nonHostPlayers.length > 0 && playAgainVotes === nonHostPlayers.length;
-    return (
-      <>
-        <style>{`
-          @keyframes winner-glow-pulse {
-            0%,100% { box-shadow: 0 0 0 2px #C9973A, 0 0 24px 6px #C9973Acc, 0 0 60px 14px #C9973A44; }
-            50%     { box-shadow: 0 0 0 2px #E8C55A, 0 0 40px 10px #E8C55Aee, 0 0 90px 22px #E8C55A55; }
-          }
-          .winner-row-glow { animation: winner-glow-pulse 2s ease-in-out infinite; }
-        `}</style>
+  const renderHall = () => (
+    <TvHall
+      ranking={leaderboard.map((p) => ({ id: p.playerId, nickname: p.nickname, score: p.score, averageMs: p.avgAnswerMs, again: players.some((q) => q.player_id === p.playerId && q.is_ready) }))}
+      startedAt={hallSince}
+      onSkip={skippedCeremony === phaseStartedAt ? undefined : handleSkipCeremony}
+      onPlayAgain={() => void handlePlayAgain()}
+      onMainMenu={() => { setArriving(true); void handleReturnToMenu(); }}
+    />
+  );
 
-        <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", position: "relative", zIndex: 2, padding: "20px 60px 24px", gap: 12 }}>
+  const inLobby = room?.status === "lobby";
+  const inTemple = room?.status === "playing" || room?.status === "clip_playing" || room?.status === "answering" || room?.status === "revealed" || room?.status === "worthy_playing";
+  const view = room?.status === "revealed" ? "reveal" : room?.status === "worthy_playing" ? "worthy" : "question";
 
-          {/* Title */}
-          <div style={{ textAlign: "center", flexShrink: 0 }}>
-            <p style={{ color: `${TX}33`, letterSpacing: ".35em", fontSize: 11, marginBottom: 2 }}>CHAMPION OF OLYMPUS</p>
-            <Laurel size={52}>
-              <h1 className="gold-shimmer" style={{ fontFamily: "Cinzel,serif", fontSize: 80, fontWeight: 900, letterSpacing: ".1em", lineHeight: 1, margin: 0 }}>
-                {winner?.nickname ?? "NO WINNER"}
-              </h1>
-            </Laurel>
-          </div>
-
-          {/* Full leaderboard */}
-          <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 10, overflow: "visible", padding: "4px 10px", minHeight: 0 }}>
-            {sorted.map((p, i) => (
-              <div
-                key={p.playerId}
-                className={i === 0 ? "winner-row-glow" : ""}
-                style={{
-                  borderRadius: 16,
-                  padding: i === 0 ? "18px 28px" : "13px 24px",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 20,
-                  background: i === 0 ? "rgba(201,151,58,.15)" : "rgba(13,10,40,.8)",
-                  border: i === 0 ? `2px solid ${G}88` : "1px solid rgba(255,255,255,.06)",
-                  flex: i === 0 ? "0 0 auto" : 1,
-                  minHeight: 0,
-                  transition: "all .3s",
-                }}
-              >
-                <span style={{ fontFamily: "Cinzel,serif", fontSize: i === 0 ? 36 : 20, fontWeight: 900, color: i === 0 ? G : `${TX}55`, width: 50, textAlign: "center", flexShrink: 0, lineHeight: 1 }}>
-                  {i === 0 ? "👑" : i + 1}
-                </span>
-                <Avatar name={p.nickname} size={i === 0 ? 52 : 38} />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontFamily: "Cinzel,serif", fontSize: i === 0 ? 30 : 18, fontWeight: 900, color: i === 0 ? G : TX, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.nickname}</div>
-                </div>
-                <div style={{ fontFamily: "Cinzel,serif", fontSize: i === 0 ? 36 : 22, fontWeight: 900, color: i === 0 ? G : TX, textAlign: "right", flexShrink: 0 }}>{p.score.toLocaleString()}<span style={{ fontSize: i === 0 ? 14 : 11, color: `${TX}44`, marginLeft: 4 }}>pts</span></div>
-              </div>
-            ))}
-          </div>
-
-          {/* Footer: play again votes + buttons */}
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexShrink: 0, paddingTop: 4 }}>
-            {nonHostPlayers.length > 0 && (
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <span style={{ color: `${TX}44`, fontSize: 11, letterSpacing: ".2em" }}>PLAY AGAIN</span>
-                <div style={{ display: "flex", gap: 4 }}>
-                  {nonHostPlayers.map((p) => (
-                    <div key={p.id} style={{ width: 10, height: 10, borderRadius: "50%", background: p.is_ready ? "#4CC870" : "rgba(255,255,255,.1)", border: "1px solid rgba(255,255,255,.2)", transition: "background .4s" }} />
-                  ))}
-                </div>
-                <span style={{ fontFamily: "Cinzel,serif", fontSize: 20, fontWeight: 900, color: allVoted ? "#4CC870" : G }}>{playAgainVotes}/{nonHostPlayers.length}</span>
-              </div>
-            )}
-            <div style={{ display: "flex", gap: 14, marginLeft: "auto" }}>
-              <Btn onClick={() => void handlePlayAgain()} size="lg">PLAY AGAIN</Btn>
-              <Btn onClick={() => void handleReturnToMenu()} variant="ghost" size="lg">MAIN MENU</Btn>
-            </div>
-          </div>
-        </div>
-      </>
-    );
+  const show = useMemo<Show>(() => {
+    if (!room) return resuming ? { place: "realm", view: "gate" } : { place: "realm", view: "altar", charging: isCreatingRoom };
+    if (inLobby) return { place: "sanctuary" };
+    if (opening && phaseStartedAt && phaseEndsAt) return { place: "opening", startsAt: phaseStartedAt, endsAt: phaseEndsAt };
+    if (finished) return { place: "hall", since: hallSince ?? 0, players: players.length };
+    return { place: "theatre", view, since: phaseStartedAt ?? 0 };
+  }, [inLobby, opening, finished, view, phaseStartedAt, phaseEndsAt, hallSince, players.length, room, resuming, isCreatingRoom]);
+  const worthyYes = players.filter((p) => p.worthy_vote === true).length;
+  const stage: Scene = {
+    cheers: room?.status === "clip_playing" ? answers.length : 0,
+    verdict: view === "reveal" ? reveal?.correct ?? null : null,
+    standings: view === "reveal",
+    votes: view === "reveal" ? worthyYes : 0,
+    fervor: view === "reveal" ? Math.min(1, worthyYes / votesNeeded(players.length)) : 0,
   };
-
-  const renderByStatus = () => {
-    if (!room || room.status === "lobby") return renderLobby();
-    if (room.status === "playing" || room.status === "clip_playing" || room.status === "answering") return renderClipPlaying();
-    if (room.status === "revealed") return renderRevealed();
-    if (room.status === "worthy_playing") return renderWorthyPlaying();
-    if (room.status === "leaderboard") return renderLeaderboard();
-    if (room.status === "finished") return renderWinner();
-    return renderLobby();
-  };
+  const light = opening ? { flames: lobbyLight(players.map((p) => ({ ...p, is_ready: true }))).flames, power: 1 } : lobbyLight(players);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", height: "100vh", position: "relative", overflow: "hidden" }}>
-      <StarField />
-      <Columns />
+      <TvWorld
+        show={show}
+        flames={light.flames}
+        power={light.power}
+        listening={room?.status === "clip_playing" && round?.playback_mode === "audio-only"}
+        stage={stage}
+        encores={finished ? players.filter((p) => p.is_ready).length : 0}
+        dim={room?.status === "leaderboard"}
+        wait={resuming && !room}
+      >
+        {!room && (resuming ? <TvGate /> : <TvSummoning creating={isCreatingRoom} message={isCreatingRoom ? "" : statusMsg} onCreateRoom={() => void handleCreateRoom()} />)}
+        <TempleRehearsal />
+        <HallRehearsal />
+        {(inLobby || opening) && renderLobby()}
+        {inTemple && renderTemple()}
+        {finished && renderHall()}
+        {room?.status === "leaderboard" && ( // an older kind of round; the database no longer makes it
+          <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center" }}>{renderLeaderboard()}</div>
+        )}
+      </TvWorld>
 
-      {renderByStatus()}
-
-      {statusMsg && (
+      {statusMsg && room && (
         <div style={{ position: "absolute", bottom: 10, left: "50%", transform: "translateX(-50%)", zIndex: 100, borderRadius: 8, border: "1px solid rgba(255,255,255,.2)", background: "rgba(0,0,0,.45)", padding: "6px 10px", fontSize: 12, color: `${TX}cc` }}>
           {statusMsg}
         </div>

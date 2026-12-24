@@ -1,0 +1,286 @@
+/* The question screen, carved into the Temple of Dionysus. Positions are page units on a
+   1600×900 screen and match the 3D facade (art/olympus/build_theatre.py): 50 units here are
+   1 unit there. Move one and the other must follow. */
+.temple { position: absolute; inset: 0; }
+.rehearsal { position: absolute; inset: 0; opacity: 0.01; pointer-events: none; }
+.rehearsal .board { animation: rehearse 0.7s linear infinite alternate; }
+.rehearsal [aria-label="Standings"] { visibility: visible; animation: rehearse 0.5s linear infinite alternate; }
+.rehearsal [aria-label="Standings"] li > *, .rehearsal .answers li { animation: rehearse-fade 0.6s linear infinite alternate; }
+@keyframes rehearse { from { transform: scale(1.037) translateY(-3%); } to { transform: scale(0.95) translateX(-2%); } }
+@keyframes rehearse-fade { from { opacity: 0.3; transform: translateY(30%); } to { opacity: 0.9; } }
+.board {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(1600 * var(--u));
+  height: calc(900 * var(--u));
+  margin: calc(-450 * var(--u)) 0 0 calc(-800 * var(--u));
+}
+.temple:not([data-scene="ready"]) .board { transition: transform 1s ease-in-out; }
+/* While the camera is still walking, only the world is on stage. */
+.board > *:not(.picture) { opacity: 0; transition: opacity 0.25s ease; }
+.temple[data-arrived] .board > * { opacity: 1; }
+
+/* ── The great frame ─────────────────────────────────────── */
+.picture {
+  position: absolute;
+  left: calc(370 * var(--u));
+  top: calc(102 * var(--u));
+  width: calc(860 * var(--u));
+  height: calc(468 * var(--u));
+  overflow: hidden;
+}
+.video { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity 0.35s ease; }
+.video[data-on] { opacity: 1; }
+/* YouTube writes the title and its buttons along the edges. The player is larger than the
+   opening, so they fall behind the frame and never give the answer away. */
+.crop {
+  --edge: max(64px, calc(64 * var(--u)));
+  position: absolute;
+  left: 50%;
+  top: calc(-1 * var(--edge));
+  height: calc(468 * var(--u) + 2 * var(--edge));
+  aspect-ratio: 16 / 9;
+  min-width: 100%;
+  transform: translateX(-50%);
+}
+/* The whole song: the picture fills the frame from edge to edge. The opening is a little wider
+   than 16:9, so a sliver (under 2%) falls behind the marble above and below. */
+.temple[data-phase="worthy"] .picture { box-shadow: 0 0 calc(30 * var(--u)) rgba(190, 110, 255, 0.6); }
+.temple[data-phase="worthy"] .crop { left: 0; top: 50%; width: 100%; height: auto; min-width: 0; transform: translateY(-50%); }
+.words { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; pointer-events: none; }
+.words > * { grid-area: 1 / 1; }
+
+.number {
+  font-family: var(--display);
+  font-size: calc(330 * var(--u));
+  font-weight: 800;
+  line-height: 1;
+  color: transparent;
+  background: linear-gradient(to bottom, #fffaf0 18%, #f6dfa6 52%, #dba649 88%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  filter: drop-shadow(0 0 calc(40 * var(--u)) rgba(240, 180, 80, 0.55));
+  will-change: transform, opacity;
+  animation: strike 1s ease-out both;
+}
+.number.unseen { opacity: 0.01; animation: none; }
+@keyframes strike {
+  from { opacity: 0; transform: scale(1.55); }
+  22% { opacity: 1; transform: scale(1); }
+  78% { opacity: 1; }
+  to { opacity: 0; transform: scale(0.94); }
+}
+.round { font-family: var(--display); line-height: 1; animation: rise 0.4s ease-out both; }
+.round span { display: block; font-size: calc(44 * var(--u)); letter-spacing: 0.4em; margin-right: -0.4em; color: var(--mist); }
+.round strong { font-size: calc(230 * var(--u)); font-weight: 800; color: #ffeec2; text-shadow: 0 0 calc(40 * var(--u)) rgba(240, 180, 80, 0.55); }
+@keyframes rise { from { opacity: 0; transform: translateY(calc(24 * var(--u))); } }
+.listen { margin: 0; font-family: var(--display); font-weight: 700; font-size: calc(42 * var(--u)); letter-spacing: 0.22em; margin-right: -0.22em; color: #ffeec2; text-shadow: 0 0 calc(18 * var(--u)) #0a0826, 0 0 calc(30 * var(--u)) rgba(240, 180, 80, 0.6); }
+.problem { margin: 0; max-width: 70%; padding: calc(16 * var(--u)) calc(24 * var(--u)); font-size: calc(24 * var(--u)); line-height: 1.4; background: var(--night); }
+
+.song { display: grid; gap: calc(10 * var(--u)); padding: 0 6%; animation: rise 0.6s ease-out both; }
+.song strong { font-family: var(--display); font-size: calc(58 * var(--u)); font-weight: 700; line-height: 1.12; color: #ffeec2; text-shadow: 0 0 calc(30 * var(--u)) rgba(240, 180, 80, 0.55); }
+.song span { font-size: calc(28 * var(--u)); font-weight: 600; color: #dcd3f5; }
+.song em { font-style: normal; font-size: calc(18 * var(--u)); color: var(--mist); }
+
+/* ── Inscriptions ────────────────────────────────────────── */
+.corner { position: absolute; top: calc(16 * var(--u)); margin: 0; font-size: calc(17 * var(--u)); font-weight: 700; letter-spacing: 0.1em; color: var(--mist); text-shadow: 0 0 calc(10 * var(--u)) #060a24, 0 0 calc(4 * var(--u)) #060a24; white-space: nowrap; }
+.corner strong { font-family: var(--display); font-size: calc(25 * var(--u)); color: #ffe3a3; letter-spacing: 0.06em; }
+.roundPlate { left: calc(40 * var(--u)); }
+.roomPlate { right: calc(40 * var(--u)); }
+
+.temple[data-phase="reveal"] .roundPlate { top: calc(-14 * var(--u)); }
+.temple[data-phase="reveal"] .roomPlate { right: auto; left: calc(40 * var(--u)); top: calc(16 * var(--u)); }
+
+.question {
+  position: absolute;
+  left: calc(330 * var(--u));
+  top: calc(14 * var(--u));
+  width: calc(940 * var(--u));
+  height: calc(68 * var(--u));
+  margin: 0;
+  padding: 0 calc(20 * var(--u));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: calc(36 * var(--u));
+  font-weight: 700;
+  line-height: 1.08;
+  color: #fff6de;
+  background: rgba(8, 10, 38, 0.55);
+}
+.question[data-long] { font-size: calc(26 * var(--u)); }
+
+.answers { list-style: none; margin: 0; padding: 0; position: absolute; inset: 0; pointer-events: none; }
+.answers li {
+  position: absolute;
+  width: calc(660 * var(--u));
+  height: calc(92 * var(--u));
+  display: flex;
+  align-items: center;
+  gap: calc(22 * var(--u));
+  padding: 0 calc(24 * var(--u)) 0 calc(14 * var(--u));
+  font-size: calc(37 * var(--u));
+  font-weight: 700;
+  line-height: 1.12;
+  color: #fff;
+  background: linear-gradient(to right, color-mix(in srgb, var(--colour) 46%, rgba(8, 10, 38, 0.86)), rgba(8, 10, 38, 0.72) 46%);
+  animation: inscribe 0.25s ease-out;
+}
+.answers li[data-empty] { background: rgba(8, 10, 38, 0.35); animation: none; }
+.answers li[data-size="medium"] { font-size: calc(30 * var(--u)); }
+.answers li[data-size="small"] { font-size: calc(24 * var(--u)); }
+.answers li:nth-child(odd) { left: calc(130 * var(--u)); }
+.answers li:nth-child(even) { left: calc(810 * var(--u)); }
+.answers li:nth-child(-n + 2) { top: calc(636 * var(--u)); }
+.answers li:nth-child(n + 3) { top: calc(744 * var(--u)); }
+.answers b {
+  flex: none;
+  width: calc(64 * var(--u));
+  height: calc(64 * var(--u));
+  display: grid;
+  place-items: center;
+  font-family: var(--display);
+  font-size: calc(42 * var(--u));
+  font-weight: 800;
+  line-height: 1;
+  background: var(--colour);
+  box-shadow: inset 0 0 0 calc(2 * var(--u)) rgba(255, 255, 255, 0.45);
+  text-shadow: 0 calc(1 * var(--u)) calc(5 * var(--u)) rgba(0, 0, 0, 0.55);
+}
+/* The verdict: one panel turns to gold, the others sink into shadow. */
+.answers li[data-verdict] { transition: opacity 0.5s ease; animation: none; }
+.answers li[data-verdict="wrong"] { opacity: 0.38; }
+.answers li[data-verdict="right"] {
+  color: #24143a;
+  background: linear-gradient(100deg, #fff1c4, #f4c866 38%, #e0a23c 72%, #f7d584);
+  overflow: hidden;
+  animation: gild 0.9s ease-out;
+}
+.answers li[data-verdict="right"]::before { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.85) 50%, transparent 62%); transform: translateX(-100%); animation: sweep 1.2s ease-out 0.1s both; }
+.answers li[data-verdict="right"] b { background: #3a1c66; color: #ffe9b4; }
+.laurelled { margin-left: auto; flex: none; width: calc(56 * var(--u)); fill: none; stroke: #3a1c66; stroke-width: 3.6; stroke-linecap: round; stroke-linejoin: round; }
+@keyframes gild { from { opacity: 0.3; } }
+@keyframes sweep { to { transform: translateX(100%); } }
+.answers span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+@keyframes inscribe { from { opacity: 0.2; } }
+
+/* ── Steles ──────────────────────────────────────────────── */
+.stele {
+  position: absolute;
+  top: calc(150 * var(--u));
+  width: calc(222 * var(--u));
+  height: calc(450 * var(--u));
+  padding: calc(18 * var(--u)) calc(14 * var(--u)) calc(14 * var(--u));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: rgba(8, 10, 38, 0.55);
+}
+.left { left: calc(40 * var(--u)); }
+.right { left: calc(1338 * var(--u)); }
+.right { transition: opacity 0.4s ease; }
+.temple .board > .right[data-gone] { opacity: 0; }
+.stele h2 { margin: calc(14 * var(--u)) 0 0; font-size: calc(20 * var(--u)); font-weight: 700; letter-spacing: 0.16em; margin-right: -0.16em; color: var(--mist); }
+
+.tally { margin: calc(2 * var(--u)) 0 calc(8 * var(--u)); font-family: var(--display); font-size: calc(34 * var(--u)); font-weight: 700; line-height: 1; color: var(--mist); }
+.tally strong { display: inline-block; font-size: calc(66 * var(--u)); font-weight: 800; color: #ffeec2; animation: ripen 0.5s ease-out; }
+.left ul { list-style: none; margin: 0; padding: 0; width: 100%; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: calc(4 * var(--u)); }
+.left li { display: flex; align-items: center; gap: calc(9 * var(--u)); min-width: 0; font-size: calc(22 * var(--u)); font-weight: 600; line-height: 1.2; color: var(--mist); }
+.left li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.left li[data-in] { color: #ffe3a3; }
+.left li[data-in]::after { content: "✓"; margin-left: calc(-4 * var(--u)); }
+.grapes { flex: none; width: calc(30 * var(--u)); height: calc(34 * var(--u)); fill: rgba(150, 120, 220, 0.16); stroke: #8f7bc4; stroke-width: 1.2; }
+.grapes .leaf { fill: none; }
+[data-in] .grapes { fill: #9a4df0; stroke: #e2c4ff; filter: drop-shadow(0 0 calc(7 * var(--u)) rgba(170, 90, 255, 0.95)); animation: ripen 0.5s ease-out; }
+[data-in] .grapes .leaf { fill: var(--gold); stroke: var(--gold); }
+@keyframes ripen { from { transform: scale(1.5); } }
+.left ul[data-tight] { gap: calc(3 * var(--u)); }
+.left ul[data-tight] li { font-size: calc(19 * var(--u)); }
+.left ul[data-tight] .grapes { width: calc(23 * var(--u)); height: calc(26 * var(--u)); }
+.left ul[data-many] { flex-flow: row wrap; align-content: flex-start; justify-content: center; gap: calc(6 * var(--u)) calc(3 * var(--u)); }
+.left ul[data-many] li { flex-direction: column; gap: 0; width: calc(36 * var(--u)); font-size: calc(15 * var(--u)); }
+.left ul[data-many] li[data-in]::after { content: none; }
+.left ul[data-many] .grapes { width: calc(26 * var(--u)); height: calc(29 * var(--u)); }
+
+.dial { position: relative; width: calc(192 * var(--u)); height: calc(192 * var(--u)); margin-top: calc(12 * var(--u)); display: grid; place-items: center; }
+.dial svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; }
+.track { stroke: rgba(185, 196, 234, 0.2); stroke-width: 9; }
+.time { stroke: var(--gold); stroke-width: 9; transition: stroke-dashoffset 1s linear, stroke 0.3s; }
+.tick { stroke: rgba(233, 189, 98, 0.6); stroke-width: 2; }
+.dial strong { font-family: var(--display); font-size: calc(92 * var(--u)); font-weight: 800; line-height: 1; color: #fff6de; }
+.right[data-last] .time { stroke: #ff8a4c; }
+.right[data-last] .dial strong { color: #ffb48a; animation: beat 1s ease-out infinite; }
+@keyframes beat { from { transform: scale(1.16); } 40% { transform: scale(1); } }
+.mode { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: calc(4 * var(--u)); text-align: center; opacity: 0; }
+.mode[data-shown] { opacity: 1; }
+.modeMark { height: calc(34 * var(--u)); color: #c9a4ff; }
+.mode strong { font-size: calc(21 * var(--u)); font-weight: 800; letter-spacing: 0.04em; color: #fff; white-space: nowrap; }
+.mode span { font-size: calc(17 * var(--u)); line-height: 1.25; color: var(--mist); }
+
+/* ── Opening title ───────────────────────────────────────── */
+.title {
+  position: absolute;
+  inset: auto 0 0;
+  padding: calc(120 * var(--u)) 0 calc(76 * var(--u));
+  text-align: center;
+  background: linear-gradient(to top, rgba(6, 8, 30, 0.86), rgba(6, 8, 30, 0));
+  opacity: 0.01;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+.title[data-shown] { opacity: 1; animation: herald 3s ease both; }
+.title h1 {
+  margin: calc(10 * var(--u)) 0 calc(14 * var(--u));
+  font-family: var(--display);
+  font-size: calc(84 * var(--u));
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.05em;
+  color: transparent;
+  background: linear-gradient(to bottom, #fffaf0 12%, #f6dfa6 52%, #dba649 92%);
+  background-clip: text;
+  -webkit-background-clip: text;
+}
+.title span { font-size: calc(22 * var(--u)); font-weight: 700; letter-spacing: 0.3em; margin-right: -0.3em; color: var(--mist); }
+@keyframes herald {
+  from { opacity: 0; transform: translateY(calc(18 * var(--u))); }
+  20%, 82% { opacity: 1; transform: none; }
+  to { opacity: 0; }
+}
+
+.skip {
+  position: absolute;
+  right: calc(18 * var(--u));
+  bottom: calc(12 * var(--u));
+  padding: calc(8 * var(--u)) calc(16 * var(--u));
+  border: 1px solid rgba(185, 196, 234, 0.4);
+  background: rgba(9, 13, 40, 0.72);
+  color: var(--mist);
+  font-size: calc(16 * var(--u));
+  letter-spacing: 0.08em;
+}
+.skip[data-strong] { padding: calc(11 * var(--u)) calc(26 * var(--u)); font-size: calc(19 * var(--u)); color: #ffe3a3; border-color: rgba(233, 189, 98, 0.6); }
+/* The full song: everything recedes except the picture and the words on the lintel. */
+.temple[data-film] .board > .question { opacity: 1; font-family: var(--display); font-weight: 800; font-size: calc(33 * var(--u)); letter-spacing: 0.1em; color: #ffe3a3; background: none; text-shadow: 0 0 calc(16 * var(--u)) rgba(255, 180, 80, 0.8), 0 0 calc(30 * var(--u)) rgba(160, 70, 255, 0.9); transition: opacity 1.2s ease 0.8s; }
+.playing { position: absolute; left: 0; bottom: 0; margin: 0; max-width: 72%; padding: calc(16 * var(--u)) calc(120 * var(--u)) calc(16 * var(--u)) calc(40 * var(--u)); background: linear-gradient(to right, rgba(8, 5, 32, 0.88) 60%, transparent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(24 * var(--u)); font-weight: 700; color: #fff; text-shadow: 0 0 calc(8 * var(--u)) #080520, 0 0 calc(20 * var(--u)) #080520; opacity: 0; transition: opacity 1s ease; }
+.playing[data-shown] { opacity: 0.92; }
+.playing span { margin-right: 0.9em; font-size: calc(16 * var(--u)); letter-spacing: 0.16em; color: #d9b8ff; }
+.skip:hover { color: var(--star); border-color: var(--star); }
+
+/* ── Without 3D: the page draws the frames itself ────────── */
+.temple:not([data-scene="ready"]) .picture,
+.temple:not([data-scene="ready"]) .question,
+.temple:not([data-scene="ready"]) .stele,
+.temple:not([data-scene="ready"]) .answers li { outline: calc(2 * var(--u)) solid var(--gold-soft); }
+.temple:not([data-scene="ready"]) .picture { outline: calc(6 * var(--u)) solid var(--gold); background: radial-gradient(circle at 50% 45%, #2a1550, #0a0826 72%); }
+.temple[data-scene="flat"][data-phase="opening"]:not([data-arrived]) .picture { opacity: 0; }
+.temple:not([data-scene="ready"]) [aria-label="Standings"] { outline: calc(3 * var(--u)) solid var(--gold); background: rgba(8, 10, 38, 0.96); transition: opacity 0.5s ease 0.5s; }
+.temple:not([data-scene="ready"]) .board > [aria-label="Standings"]:not([data-shown]) { opacity: 0; transition: none; }
+.temple[data-scene="flat"] .title { inset: 0; display: grid; align-content: center; background: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .number, .round, .title[data-shown], .tally strong, [data-in] .grapes, .answers li, .answers li[data-verdict="right"]::before, .song, .right[data-last] .dial strong { animation: none; }
+  .board, .answers li[data-verdict], .right { transition: none !important; }
+}

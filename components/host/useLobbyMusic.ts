@@ -1,0 +1,108 @@
+"use client";
+
+import { useCallback, useEffect, useRef } from "react";
+
+import { serverNow } from "@/lib/server-clock";
+import type { RoomStatus } from "@/types/game";
+
+const FULL = 0.35;
+const STEP_MS = 40;
+/** During the opening the music fades over three seconds and is silent for the last one. */
+const FADE_MS = 3000;
+const SILENCE_MS = 1000;
+/** After the victory ceremony it comes back slowly. */
+const RETURN_MS = 3500;
+
+/** Dionysos After Dark. There is one player for all screens, so the song goes on from the main
+    menu to the lobby; when no screen wants it any more, it fades. */
+let shared: HTMLAudioElement | null = null;
+let listeners = 0;
+let leaving: number | undefined;
+
+function borrow() {
+  window.clearInterval(leaving);
+  listeners += 1;
+  if (!shared) {
+    const audio = shared = new Audio("/dionysos-after-dark.mp3");
+    audio.loop = true;
+    audio.volume = 0;
+    audio.addEventListener("loadedmetadata", () => {
+      if (Number.isFinite(audio.duration)) audio.currentTime = Math.random() * audio.duration;
+    }, { once: true });
+  }
+  return shared;
+}
+function giveBack(audio: HTMLAudioElement) {
+  listeners -= 1;
+  if (listeners > 0) return;
+  let patience = 400 / STEP_MS; // the next screen may want it
+  window.clearInterval(leaving);
+  leaving = window.setInterval(() => {
+    if (patience > 0) { patience -= 1; return; }
+    audio.volume = Math.max(0, audio.volume - FULL * (STEP_MS / 900));
+    if (audio.volume > 0) return;
+    audio.pause();
+    window.clearInterval(leaving);
+  }, STEP_MS);
+}
+
+/** Background music of the menu, the lobby, the opening and the results. It is stopped, not
+    just quiet, before a quiz clip starts. `returnsAt`: when it may be heard again during the
+    results. `silent`: never on this screen. Returns a function that fades it out at once. */
+export function useLobbyMusic(status: RoomStatus | undefined, openingEndsAt: number | null, returnsAt: number | null, silent = false) {
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const wantedRef = useRef(true);
+  const hushRef = useRef(false);
+
+  useEffect(() => {
+    if (silent) return;
+    const audio = audioRef.current = borrow();
+    // Browsers allow sound only after a click; every click retries while music is wanted.
+    const tryPlay = () => { if (wantedRef.current && audio.paused) void audio.play().catch(() => {}); };
+    const events = ["click", "keydown", "touchstart"] as const;
+    for (const event of events) window.addEventListener(event, tryPlay);
+    return () => {
+      for (const event of events) window.removeEventListener(event, tryPlay);
+      audioRef.current = null;
+      giveBack(audio);
+    };
+  }, [silent]);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    const resting = !status || status === "lobby" || status === "finished";
+    hushRef.current = false;
+    const quiet = () => status === "finished" && returnsAt !== null && serverNow() < returnsAt;
+    const returning = quiet();
+    wantedRef.current = (resting || openingEndsAt !== null) && !returning;
+    if (!wantedRef.current) {
+      audio.volume = 0;
+      audio.pause();
+      if (!returning) return;
+    } else if (audio.paused) void audio.play().catch(() => {});
+    const timer = window.setInterval(() => {
+      if (quiet()) return;
+      if (returning && !wantedRef.current && !hushRef.current) {
+        wantedRef.current = true;
+        void audio.play().catch(() => {});
+      }
+      const left = openingEndsAt === null ? Infinity : openingEndsAt - serverNow() - SILENCE_MS;
+      const target = hushRef.current ? 0 : FULL * Math.min(1, Math.max(0, left / FADE_MS));
+      const step = FULL * (STEP_MS / (hushRef.current ? 300 : returning ? RETURN_MS : 700));
+      audio.volume = target < audio.volume ? Math.max(target, audio.volume - step) : Math.min(target, audio.volume + step);
+      if (target === 0 && audio.volume === 0 && !audio.paused) {
+        wantedRef.current = false;
+        audio.pause();
+      }
+    }, STEP_MS);
+    return () => window.clearInterval(timer);
+  }, [status, openingEndsAt, returnsAt, silent]);
+
+  return useCallback(async () => {
+    const audio = audioRef.current;
+    if (!audio || audio.paused) return;
+    hushRef.current = true;
+    await new Promise((resolve) => window.setTimeout(resolve, 360));
+  }, []);
+}

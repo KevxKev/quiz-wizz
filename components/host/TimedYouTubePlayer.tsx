@@ -100,6 +100,8 @@ export const DEFAULT_PLAYER_DEBUG_STATE: PlayerDebugState = {
 export type TimedYouTubePlayerHandle = {
   playClip: () => void;
   stopPlayback: () => void;
+  /** Lowers the sound to silence, for the end of the last song. */
+  fadeOut: (milliseconds: number) => Promise<void>;
 };
 
 type TimedYouTubePlayerProps = {
@@ -112,6 +114,9 @@ type TimedYouTubePlayerProps = {
   spoilerGuard?: boolean;
   highlighted?: boolean;
   naked?: boolean;
+  /** The same video goes on when another part of it is asked for, without loading again. Its
+      end is then kept by our own timer instead of by YouTube. */
+  seamless?: boolean;
   showDiagnostics?: boolean;
   onStatusChange?: (message: string) => void;
   onDebugChange?: (debugState: PlayerDebugState) => void;
@@ -217,6 +222,7 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
       spoilerGuard = false,
       highlighted = false,
       naked = false,
+      seamless = false,
       showDiagnostics = false,
       onStatusChange,
       onDebugChange,
@@ -235,6 +241,8 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
     const activeStartSecondsRef = useRef<number>(0);
     // Set to true while a loadVideoById sequence is in flight — blocks cueVideoById from interfering.
     const loadingVideoRef = useRef(false);
+    // The video that is running right now, if any.
+    const runningVideoRef = useRef<string | null>(null);
     const [debugState, setDebugState] = useState<PlayerDebugState>(DEFAULT_PLAYER_DEBUG_STATE);
 
     const logEvent = useCallback((message: string, details?: unknown) => {
@@ -325,13 +333,16 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
         }
 
         clearStopMonitor();
+        // The reveal follows within a moment; stopping just before it would mean loading again.
+        const stopAt = seamless ? clipEndSeconds + 1.5 : clipEndSeconds;
 
         stopMonitorRef.current = window.setInterval(() => {
           const currentTime = getSafeCurrentTime();
 
           updateDebugState((current) => ({ ...current, currentTime }));
 
-          if (currentTime >= clipEndSeconds) {
+          if (currentTime >= stopAt) {
+            runningVideoRef.current = null;
             logEvent("Stop triggered at playback time.", { currentTime, endSeconds: clipEndSeconds });
             player.stopVideo();
             clearStopMonitor();
@@ -342,7 +353,7 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
         logEvent("Stop timer started.", { endSeconds: clipEndSeconds });
         updateDebugState((current) => ({ ...current, stopTimerStarted: true }));
       },
-      [clearStopMonitor, getSafeCurrentTime, logEvent, pushStatus, updateDebugState],
+      [clearStopMonitor, getSafeCurrentTime, logEvent, pushStatus, seamless, updateDebugState],
     );
 
     const runPlaybackSequence = useCallback(
@@ -386,6 +397,19 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
         }
 
         pendingAutoPlayRef.current = false;
+
+        if (seamless && runningVideoRef.current === videoId) {
+          // The song simply goes on from where it is, for as long as this part of the round asks.
+          const at = player.getCurrentTime?.() ?? startSeconds;
+          logEvent("Clip goes on without loading.", { at, seconds: endSeconds - startSeconds });
+          activeStartSecondsRef.current = 0;
+          clearPlaybackSequenceTimer();
+          applyPlaybackMode();
+          player.playVideo();
+          startStopMonitor(at + endSeconds - startSeconds);
+          return;
+        }
+
         loadingVideoRef.current = true;
         activeStartSecondsRef.current = startSeconds;
         clearStopMonitor();
@@ -408,7 +432,7 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
         player.loadVideoById({
           videoId,
           startSeconds,
-          endSeconds,
+          ...(seamless ? {} : { endSeconds }),
         });
 
         // Belt-and-suspenders: also seekTo after a short buffer, in case the video
@@ -441,6 +465,7 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
         logEvent,
         playbackMode,
         pushStatus,
+        seamless,
         startSeconds,
         startStopMonitor,
         updateDebugState,
@@ -469,13 +494,30 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
       pushStatus("Playback stopped.");
     }, [clearPlaybackSequenceTimer, clearStopMonitor, logEvent, pushStatus]);
 
+    const fadeOut = useCallback(async (milliseconds: number) => {
+      const player = playerRef.current as (YouTubePlayerInstance & { setVolume?: (vol: number) => void }) | null;
+      if (!player || !playerReadyRef.current || runningVideoRef.current === null || typeof player.setVolume !== "function") return;
+      const begin = performance.now();
+      await new Promise<void>((resolve) => {
+        const timer = window.setInterval(() => {
+          const left = 1 - (performance.now() - begin) / milliseconds;
+          // The player may be gone by now: a new part of the game has begun.
+          if (playerRef.current === player) player.setVolume?.(Math.max(0, Math.round(100 * left)));
+          if (left > 0 && playerRef.current === player) return;
+          window.clearInterval(timer);
+          resolve();
+        }, 40);
+      });
+    }, []);
+
     useImperativeHandle(
       ref,
       () => ({
         playClip,
         stopPlayback,
+        fadeOut,
       }),
-      [playClip, stopPlayback],
+      [playClip, stopPlayback, fadeOut],
     );
 
     useEffect(() => {
@@ -524,6 +566,7 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
       return () => {
         logEvent("Player unmounted.", { videoId });
         playerReadyRef.current = false;
+        runningVideoRef.current = null;
         pendingAutoPlayRef.current = false;
         clearStopMonitor();
         clearTimePoller();
@@ -560,7 +603,7 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
           playsinline: 1,
           rel: 0,
           start: Math.floor(startSeconds),
-          end: Math.floor(endSeconds),
+          ...(seamless ? {} : { end: Math.floor(endSeconds) }),
         },
         events: {
           onReady: (event) => {
@@ -628,9 +671,11 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
                 event.target.seekTo(target, true);
               }
               loadingVideoRef.current = false;
+              runningVideoRef.current = videoId;
             }
 
             if (nextState === "ended") {
+              runningVideoRef.current = null;
               clearStopMonitor();
               pushStatus("Clip finished.");
               onVideoEnded?.();
@@ -651,6 +696,7 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
       logEvent,
       pushStatus,
       runPlaybackSequence,
+      seamless,
       startSeconds,
       updateDebugState,
       videoId,
@@ -660,7 +706,7 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
       // Bug 3 fix: skip cueVideoById while a loadVideoById sequence is in flight.
       // Calling cueVideoById mid-load resets the player's internal startSeconds and
       // causes it to snap to a different (often wrong) position.
-      if (!playerRef.current || !playerReadyRef.current || !videoId || validationMessage || loadingVideoRef.current) {
+      if (!playerRef.current || !playerReadyRef.current || !videoId || validationMessage || loadingVideoRef.current || (seamless && autoPlayRequestKey)) {
         return;
       }
 
@@ -671,7 +717,7 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
         endSeconds,
       });
       applyPlaybackMode();
-    }, [applyPlaybackMode, endSeconds, logEvent, startSeconds, validationMessage, videoId]);
+    }, [applyPlaybackMode, autoPlayRequestKey, endSeconds, logEvent, seamless, startSeconds, validationMessage, videoId]);
 
     useEffect(() => {
       if (!autoPlayRequestKey) {

@@ -1,0 +1,138 @@
+/* Answer reveal and Worthy celebration. Positions are page units on the 1600×900 board, as in
+   TvTemple.module.css. */
+
+/* ── Tablet: same place and size as TABLET in olympus3d/layout.ts and build_tablet.py ── */
+.tablet {
+  position: absolute;
+  left: calc(1280 * var(--u));
+  top: calc(110 * var(--u));
+  width: calc(380 * var(--u));
+  height: calc(494 * var(--u));
+  padding: calc(10 * var(--u)) calc(8 * var(--u)) 0;
+  background: rgba(8, 10, 38, 0.62);
+  will-change: transform;
+}
+.tablet h2 { margin: 0; height: calc(46 * var(--u)); display: flex; align-items: center; justify-content: center; gap: 0.6em; font-family: var(--display); font-size: calc(25 * var(--u)); font-weight: 700; letter-spacing: 0.18em; color: #ffe3a3; }
+.tablet small { font-family: var(--font-plus-jakarta), sans-serif; font-size: calc(15 * var(--u)); letter-spacing: 0.06em; color: var(--mist); }
+.tablet ol { position: relative; list-style: none; margin: 0; padding: 0; height: calc(424 * var(--u)); }
+.tablet li {
+  position: absolute;
+  inset: 0 0 auto;
+  height: calc((var(--row) - 4) * var(--u));
+  transform: translateY(calc(var(--place) * var(--row) * var(--u)));
+  transition: transform 0.95s cubic-bezier(0.5, 0, 0.2, 1), opacity 0.4s;
+  overflow: hidden;
+  will-change: transform;
+  display: flex;
+  align-items: center;
+  gap: calc(6 * var(--u));
+  padding: 0 calc(10 * var(--u)) 0 calc(4 * var(--u));
+  font-size: calc(var(--text) * var(--u));
+  font-weight: 600;
+  color: #eceafb;
+  background: rgba(36, 38, 88, 0.62);
+  box-shadow: inset 0 calc(-1 * var(--u)) 0 rgba(233, 189, 98, 0.22);
+}
+.tablet li[data-out] { opacity: 0; }
+/* The leader's plate: brushed gold light, and a gleam that crosses it now and then. */
+.tablet li[data-leader] {
+  z-index: 1;
+  color: #fff3d2;
+  background: linear-gradient(100deg, rgba(233, 189, 98, 0.62), rgba(201, 143, 52, 0.34) 45%, rgba(120, 74, 20, 0.42));
+  box-shadow: inset 0 0 0 calc(1.5 * var(--u)) #f3cf80, 0 0 calc(22 * var(--u)) rgba(255, 196, 96, 0.42);
+}
+.tablet li[data-leader]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 40%, rgba(255, 244, 210, 0.42) 50%, transparent 60%);
+  transform: translateX(-100%);
+  animation: gleam 5s ease-in-out 1s infinite;
+}
+@keyframes gleam { 0%, 60% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+.tablet li[data-rising] { z-index: 2; }
+.tablet li[data-rising]::after { content: ""; position: absolute; inset: 0; background: rgba(255, 214, 130, 0.5); opacity: 0; animation: rising 1.5s ease-out; }
+@keyframes rising { 0%, 45% { opacity: 1; } 100% { opacity: 0; } }
+
+.rank { flex: none; width: calc(32 * var(--u)); display: grid; place-items: center; font-family: var(--display); font-weight: 800; color: #ffe3a3; }
+.crown { width: calc(27 * var(--u)); color: #ffe08f; filter: drop-shadow(0 0 calc(6 * var(--u)) rgba(255, 200, 90, 0.9)); }
+.name[data-long] { font-size: 0.82em; letter-spacing: -0.01em; }
+.name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.move { flex: none; font-size: 0.62em; color: #a9b0d8; }
+.move[data-up] { color: #ffd77e; }
+/* The sign tells who was right; for those who were, it then turns into the points they won. */
+.result { flex: none; width: 2.15em; margin-right: 0.18em; height: 1.2em; position: relative; }
+.result > * { position: absolute; right: 0; top: 0; bottom: 0; margin: auto 0; transition: opacity 0.35s ease, transform 0.5s ease; }
+.result b { height: 1.2em; font-size: 0.92em; line-height: 1.2; font-weight: 800; color: #8fe9b0; opacity: 0; transform: translateY(60%); font-variant-numeric: tabular-nums; }
+.result[data-paid] b { opacity: 1; transform: none; }
+.result[data-paid] svg { opacity: 0; transform: translateY(-60%); }
+.sign { width: 1em; height: 1em; }
+.sign[data-answer="right"] { color: #7be0a0; }
+.sign[data-answer="wrong"] { color: #ff8f86; }
+.sign[data-answer="none"] { color: #8f97c4; }
+.score { flex: none; min-width: 2.75em; text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; color: #fff; }
+
+/* ── Chalice, on the left stele ──────────────────────────── */
+.worthy { color: #dcc0ff !important; }
+.cup { position: relative; margin-top: calc(6 * var(--u)); will-change: transform; }
+/* Its light is a layer of its own that only fades: cheap, so a vote never disturbs the picture. */
+.cup::before { content: ""; position: absolute; inset: calc(-34 * var(--u)); border-radius: 50%; background: radial-gradient(closest-side, rgba(190, 110, 255, 0.75), rgba(190, 110, 255, 0)); opacity: 0; will-change: opacity; }
+.chalice { position: relative; display: block; width: calc(150 * var(--u)); color: #f0c977; overflow: visible; }
+/* Two names for one movement: switching between them starts it again with every vote. */
+.cup[data-toast="odd"] { animation: toast 0.9s ease-out; }
+.cup[data-toast="even"] { animation: toast-again 0.9s ease-out; }
+.cup[data-toast="odd"]::before { animation: shine 1.4s ease-out; }
+.cup[data-toast="even"]::before { animation: shine-again 1.4s ease-out; }
+@keyframes toast { 0% { transform: scale(1.14) rotate(-3deg); } 40% { transform: scale(0.99) rotate(1deg); } }
+@keyframes toast-again { 0% { transform: scale(1.14) rotate(3deg); } 40% { transform: scale(0.99) rotate(-1deg); } }
+@keyframes shine { from { opacity: 1; } }
+@keyframes shine-again { from { opacity: 1; } }
+.wine { transition: transform 0.8s; }
+.count { margin: calc(4 * var(--u)) 0 0; font-family: var(--display); font-size: calc(32 * var(--u)); font-weight: 700; line-height: 1; color: var(--mist); }
+.count strong { font-size: calc(54 * var(--u)); font-weight: 800; color: #ead4ff; }
+.hint { margin: calc(4 * var(--u)) 0 0; font-size: calc(17 * var(--u)); font-weight: 600; color: var(--mist); white-space: nowrap; }
+.voters { list-style: none; margin: calc(8 * var(--u)) 0 0; padding: 0; width: 100%; display: flex; flex-flow: row wrap !important; flex: none !important; justify-content: center; gap: calc(3 * var(--u)) !important; max-height: calc(64 * var(--u)); overflow: hidden; }
+.voters li::after { content: none !important; }
+.voters svg { width: calc(26 * var(--u)); height: calc(29 * var(--u)); display: block; }
+.voters li[data-no] { opacity: 0.35; }
+.next { position: relative; margin-top: auto; width: 100%; padding: 0 calc(6 * var(--u)) calc(10 * var(--u)); display: flex; align-items: baseline; justify-content: space-between; }
+.next span { font-size: calc(16 * var(--u)); font-weight: 700; letter-spacing: 0.06em; color: var(--mist); }
+.next strong { font-family: var(--display); font-size: calc(40 * var(--u)); font-weight: 800; line-height: 1; color: #fff6de; }
+.next i { position: absolute; left: 0; right: 0; bottom: 0; height: calc(5 * var(--u)); background: var(--gold); transform-origin: left; transition: transform 1s linear; }
+
+/* ── The gods have spoken ────────────────────────────────── */
+.spoken {
+  position: absolute;
+  inset: auto 0 0;
+  padding: calc(50 * var(--u)) 0 calc(58 * var(--u));
+  text-align: center;
+  background: linear-gradient(to top, rgba(8, 5, 32, 0.92) 40%, rgba(8, 5, 32, 0));
+  pointer-events: none;
+  transition: opacity 0.7s ease, transform 0.9s ease;
+}
+.spoken[data-leaving] { opacity: 0; transform: translateY(calc(-30 * var(--u))); }
+.spoken h1 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: calc(104 * var(--u));
+  font-weight: 800;
+  line-height: 1.06;
+  letter-spacing: 0.035em;
+  white-space: nowrap;
+  color: transparent;
+  background: linear-gradient(to bottom, #fffdf4 14%, #ffe6a8 46%, #e2a63f 76%, #c78bff 104%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  filter: drop-shadow(0 0 calc(26 * var(--u)) rgba(255, 180, 80, 0.7)) drop-shadow(0 0 calc(60 * var(--u)) rgba(160, 70, 255, 0.75));
+  animation: spoken 0.9s cubic-bezier(0.15, 0.85, 0.25, 1) 0.18s both;
+}
+@keyframes spoken { from { opacity: 0; transform: scale(1.7); } 45% { opacity: 1; } to { transform: scale(1); } }
+.spoken i { display: block; width: calc(980 * var(--u)); height: calc(3 * var(--u)); margin: calc(8 * var(--u)) auto calc(16 * var(--u)); background: linear-gradient(to right, transparent, #ffdf9a 25%, #fff 50%, #ffdf9a 75%, transparent); animation: line 0.9s ease-out 0.65s both; }
+@keyframes line { from { transform: scaleX(0); } }
+.spoken span { font-size: calc(24 * var(--u)); font-weight: 700; letter-spacing: 0.3em; margin-right: -0.3em; color: #e6d3ff; animation: line-in 0.7s ease-out 0.95s both; }
+@keyframes line-in { from { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .tablet li, .result > *, .wine, .next i, .spoken { transition: none; }
+  .tablet li[data-leader]::before, .tablet li[data-rising]::after, .cup, .cup::before, .spoken h1, .spoken i, .spoken span { animation: none; }
+}

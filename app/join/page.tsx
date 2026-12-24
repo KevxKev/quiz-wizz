@@ -1,11 +1,13 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 
-import { Btn, G, Meander, Panel, TX } from "@/components/olympus";
+import { PhoneStage } from "@/components/phone/PhoneShell";
+import { PhoneJoin } from "@/components/phone/PhoneJoin";
+import { feel } from "@/lib/haptics";
 import {
-  formatSupabaseErrorMessage,
+  formatPlayerErrorMessage,
   getGameErrorCode,
   getSupabaseBrowserClient,
   getSupabaseSetupMessage,
@@ -13,6 +15,8 @@ import {
 import type { PlayerSession } from "@/types/game";
 
 const SESSION_STORAGE_KEY = "quiz-wizz-player-session";
+/** The way through the gate. The game is already loading behind it. */
+const CROSSING_MS = 1000;
 
 function JoinPageInner() {
   const router = useRouter();
@@ -22,12 +26,21 @@ function JoinPageInner() {
 
   const [roomCode, setRoomCode] = useState(prefilledRoomCode);
   const [nickname, setNickname] = useState("");
-  const [status, setStatus] = useState("");
+  const [problem, setProblem] = useState("");
   const [isJoining, setIsJoining] = useState(false);
+  const [crossing, setCrossing] = useState(false);
+
+  useEffect(() => { router.prefetch("/answer"); }, [router]);
+  useEffect(() => {
+    if (!crossing) return;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timer = window.setTimeout(() => router.replace("/answer"), calm ? 0 : CROSSING_MS);
+    return () => window.clearTimeout(timer);
+  }, [crossing, router]);
 
   const handleJoin = async () => {
     if (!supabase) {
-      setStatus(getSupabaseSetupMessage());
+      setProblem(getSupabaseSetupMessage());
       return;
     }
 
@@ -35,17 +48,17 @@ function JoinPageInner() {
     const trimmedNickname = nickname.trim();
 
     if (normalizedCode.length < 4) {
-      setStatus("Enter a valid room code.");
+      setProblem("Enter a valid room code.");
       return;
     }
 
     if (trimmedNickname.length < 2) {
-      setStatus("Name must be at least 2 characters.");
+      setProblem("Name must be at least 2 characters.");
       return;
     }
 
     setIsJoining(true);
-    setStatus("Joining room...");
+    setProblem("");
 
     try {
       // The database checks the code and name, and returns a secret that proves
@@ -57,7 +70,7 @@ function JoinPageInner() {
 
       if (error) {
         if (getGameErrorCode(error) === "room_not_found") {
-          setStatus(`Room ${normalizedCode} not found.`);
+          setProblem(`Room ${normalizedCode} not found.`);
           return;
         }
         throw error;
@@ -82,161 +95,35 @@ function JoinPageInner() {
       };
 
       window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
-      router.replace("/answer");
+      feel("joined");
+      setCrossing(true);
     } catch (error) {
-      setStatus(formatSupabaseErrorMessage(error, "Could not join room."));
+      setProblem(formatPlayerErrorMessage(error, "Could not join room."));
     } finally {
       setIsJoining(false);
     }
   };
 
   return (
-    <main
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        minHeight: "100vh",
-        background: "#07051a",
-        position: "relative",
-        overflow: "hidden",
-      }}
-    >
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          pointerEvents: "none",
-          zIndex: 0,
-          background: "radial-gradient(ellipse at 50% 0%,rgba(80,30,160,.25),transparent 65%)",
-        }}
-      />
-
-      <div style={{ flex: 1, overflowY: "auto", position: "relative", zIndex: 1 }}>
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            minHeight: "100%",
-            padding: "32px 20px",
-            gap: 24,
-            maxWidth: 420,
-            margin: "0 auto",
-          }}
-        >
-          <div style={{ textAlign: "center" }}>
-            <h1
-              className="gold-shimmer"
-              style={{
-                fontFamily: "Cinzel,serif",
-                fontSize: 42,
-                fontWeight: 900,
-                letterSpacing: ".12em",
-                lineHeight: 1.1,
-                margin: 0,
-              }}
-            >
-              OLYMPUS<br />NIGHT
-            </h1>
-            <p style={{ color: `${TX}44`, fontSize: 11, letterSpacing: ".3em", marginTop: 10 }}>JOIN THE GAME</p>
-          </div>
-
-          <Panel
-            style={{
-              width: "100%",
-              padding: "24px 18px",
-              display: "flex",
-              flexDirection: "column",
-              gap: 16,
-            }}
-          >
-            <Meander side="top" />
-            <div>
-              <label style={{ fontSize: 11, letterSpacing: ".2em", color: `${TX}44`, display: "block", marginBottom: 8 }}>
-                ROOM CODE
-              </label>
-              <input
-                style={{
-                  width: "100%",
-                  padding: "14px 16px",
-                  background: "rgba(255,255,255,.05)",
-                  border: `1.5px solid ${G}44`,
-                  borderRadius: 10,
-                  color: G,
-                  fontFamily: "Cinzel,serif",
-                  outline: "none",
-                  fontSize: 38,
-                  letterSpacing: ".3em",
-                  fontWeight: 700,
-                  textAlign: "center",
-                }}
-                placeholder="XXXX"
-                maxLength={5}
-                value={roomCode}
-                onChange={(event) => setRoomCode(event.target.value.toUpperCase())}
-              />
-            </div>
-
-            <div>
-              <label style={{ fontSize: 11, letterSpacing: ".2em", color: `${TX}44`, display: "block", marginBottom: 8 }}>
-                YOUR NAME
-              </label>
-              <input
-                style={{
-                  width: "100%",
-                  padding: "14px 16px",
-                  background: "rgba(255,255,255,.05)",
-                  border: `1.5px solid ${G}44`,
-                  borderRadius: 10,
-                  color: TX,
-                  fontFamily: "Plus Jakarta Sans,sans-serif",
-                  fontSize: 18,
-                  textAlign: "center",
-                  outline: "none",
-                }}
-                placeholder="Enter nickname"
-                maxLength={16}
-                value={nickname}
-                onChange={(event) => setNickname(event.target.value)}
-              />
-            </div>
-          </Panel>
-
-          <Btn
-            onClick={() => void handleJoin()}
-            size="lg"
-            disabled={isJoining || roomCode.trim().length < 4 || nickname.trim().length < 2}
-          >
-            {isJoining ? "Joining..." : "Enter Olympus ->"}
-          </Btn>
-
-          {status && (
-          <div
-            style={{
-              width: "100%",
-              borderRadius: 10,
-              border: "1px solid rgba(255,255,255,.12)",
-              background: "rgba(255,255,255,.04)",
-              color: `${TX}bb`,
-              padding: "10px 12px",
-              fontSize: 13,
-              textAlign: "center",
-            }}
-          >
-            {status}
-          </div>
-          )}
-        </div>
-      </div>
-    </main>
+    <PhoneJoin
+      roomCode={roomCode}
+      nickname={nickname}
+      onRoomCode={setRoomCode}
+      onNickname={setNickname}
+      onJoin={() => void handleJoin()}
+      joining={isJoining}
+      crossing={crossing}
+      problem={problem}
+    />
   );
 }
 
 export default function JoinPage() {
   return (
-    <Suspense fallback={<main className="min-h-screen px-4 py-10 text-slate-50">Loading...</main>}>
-      <JoinPageInner />
-    </Suspense>
+    <PhoneStage>
+      <Suspense fallback={null}>
+        <JoinPageInner />
+      </Suspense>
+    </PhoneStage>
   );
 }
