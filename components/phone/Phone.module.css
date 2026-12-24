@@ -357,6 +357,25 @@
   .strings { display: none; }
 }
 
+/* ── On a computer ───────────────────────────────────────── */
+/* In the harbour (host/TvHarbour), beside the view. */
+.phone[data-berth] .column { max-width: none; padding: 0; justify-content: center; }
+.phone[data-berth] .column > :not(.header) { flex: none; }
+.phone[data-berth] .header { display: none; }
+.phone[data-berth] .join { display: flex; margin: 0; padding: calc(6 * var(--s)); gap: calc(24 * var(--s)); overflow: visible; }
+.phone[data-berth] .brand h1 { font-size: calc(43 * var(--s)); }
+.phone[data-berth] .brand p { margin-top: calc(10 * var(--s)); font-size: calc(16.5 * var(--s)); line-height: 1.5; color: var(--mist); }
+.phone[data-berth] .button { font-family: var(--display); }
+/* The player's page: a portrait of the place stands in the middle of the harbour's night, instead
+   of being stretched across the desk. */
+@media (min-width: 821px) and (min-height: 521px) {
+  .desk { position: fixed; inset: 0; background: #070b2a url("/olympus/harbour.webp") center / cover; }
+  .desk::before { content: ""; position: absolute; inset: 0; background: rgba(6, 9, 34, 0.72); }
+  .desk .phone { position: absolute; inset: 0; width: 60vh; margin: 0 auto; background: none; overflow: visible; }
+  .desk .world { mask-image: linear-gradient(to right, transparent, #000 16%, #000 84%, transparent); animation: arrive 0.9s ease both; }
+}
+@keyframes arrive { from { opacity: 0; } }
+
 @media (prefers-reduced-motion: reduce) {
   .motes, .leaves, .music svg { display: none; }
   /* All but the ring of the countdown: that is information, not decoration. */

@@ -813,7 +813,7 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
           </div>
         ) : null}
 
-        <div className={naked ? "relative h-full w-full overflow-hidden bg-black" : "relative aspect-video overflow-hidden rounded-2xl bg-black"}>
+        <div className={naked ? "relative h-full w-full overflow-hidden" : "relative aspect-video overflow-hidden rounded-2xl bg-black"}>
           <div ref={playerMountRef} className="h-full w-full" />
 
           {fallbackMessage && !naked ? ( // where it stands alone, the page around it explains

@@ -3,7 +3,7 @@ that the main menu shows beside the great temple.
 
 Run from the repo root (add --fast for a quick low-quality bake):
   "C:/Program Files/Blender Foundation/Blender 5.3/blender.exe" -b --factory-startup \
-      -P art/olympus/build_gateway.py -- [--fast] [--look folder]
+      -P art/olympus/build_gateway.py -- [--fast] [--look folder] [--only Vault]
 
 --look only renders a picture of each.
 
@@ -15,7 +15,8 @@ Writes into public/olympus/:
 
 Every piece stands around its own origin, floor at z = 0, front towards the viewer (-y). The game
 puts them in place: REALM in components/olympus3d/layout.ts, which also repeats the numbers of
-the doors, the braziers and the centrepiece. Vault is the treasury behind a second gate.
+the doors, the braziers and the centrepiece. Vault is the outside of the Library of the Muses,
+behind a second gate; VaultGlass is the light in its windows, seen only from outside.
 """
 import math
 import os
@@ -27,12 +28,14 @@ from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kit  # noqa: E402
+import library_plan as plan  # noqa: E402
 from kit import (  # noqa: E402
     ARGS, FAST, GOLD, LAPIS, LAPIS_I, LEAF, MARBLE, ROCK, WINE, Builder, area, bake, column, cypress, export,
-    hoop, laurel, lyre, material, palmette, rock, scene, star, sun, sweep, unwrap,
+    hoop, laurel, material, palmette, rock, scene, star, sun, sweep, unwrap,
 )
 
 random.seed(33)
+ONLY = ARGS[ARGS.index("--only") + 1] if "--only" in ARGS else ""       # bake or look at one piece; the others keep their light
 STONES = [MARBLE, ROCK, LEAF, LAPIS, WINE]
 ENAMEL = material("Enamel", (.05, .06, .20), rough=.3)
 BOWL = [(.3, 0), (.16, .12), (.42, .24), (.72, .45), (.86, .68), (.86, .73), (.76, .72), (.5, .5), (.02, .44)]
@@ -310,30 +313,119 @@ for s in (-1, 1):
 island(st, (0, 0, -.3), 8.8, 13, 100, 22)
 finish("Harbour", st, go)
 
-# ── The treasury of songs, behind a gate of its own ────────────────────────
+# ── The Library of the Muses, behind a gate of its own ─────────────────────
+# The gate's own order goes on along a nave and round the domed hall; library_plan.py has the
+# measures, and build_muses.py the inside.
 st, go = begin()
-cy = 17.0
+wall, glass = plan.Shell(), plan.Shell()
+cy, top = plan.CY, BASE + 15.6
 for i in range(3):
-    r = 12.4 - .8 * i
-    st.lathe([(r, .5 * i - .8), (r, .5 * i + .42), (r - .06, .5 * (i + 1)), (.02, .5 * (i + 1))], (0, cy, 0), seg=72, smooth=False)
-z, H = 1.5, 13.0
-st.lathe([(8.2, 0), (8.2, H)], (0, cy, z), seg=72, smooth=False)
-for i in range(16):
-    t = 2 * math.pi * (i + .5) / 16
-    kit.column(st, math.sin(t) * 9.6, cy - math.cos(t) * 9.6, z, H, .74, seg=40)
-z += H
-st.lathe([(8.2, 0), (10.6, 0), (10.6, 1.0), (10.4, 1.0), (10.4, 2.2), (11.2, 2.4), (11.3, 3.0), (10.2, 3.1)], (0, cy, z), seg=80, smooth=False)
-sweep(go, (0, cy), 0, 360, [(11.28, z + 2.65), (11.42, z + 2.75), (11.28, z + 2.85)], 96, close=False)
-st.lathe([(10.2, 3.1), (9.8, 4.6), (8.8, 6.4), (7.2, 8.0), (5.2, 9.2), (3.2, 9.9), (2.2, 10.1)], (0, cy, z), seg=72)
-for k in range(16):
-    t = 2 * math.pi * k / 16
-    rib = [(10.25, 3.15), (9.86, 4.6), (8.86, 6.45), (7.25, 8.06), (5.24, 9.27), (3.23, 9.98), (2.25, 10.16)]
-    go.tube([(math.sin(t) * q, cy - math.cos(t) * q, z + h) for q, h in rib], .11, seg=6)
-    star(go, Matrix.Translation((0, cy, 0)) @ Matrix.Rotation(t, 4, "Z") @ Matrix.Translation((0, -10.45, z + 1.6)), .55, thick=.06)
-st.lathe([(2.3, 10.0), (2.4, 10.5), (2.1, 10.7), (1.9, 11.6), (2.2, 11.9), (2.2, 12.2), (.02, 12.2)], (0, cy, z), seg=48)
-lyre(go, 0, cy, z + 12.2, 4.6)
-island(st, (0, cy, -.5), 15.5, 26, 110, 22)
-finish("Vault", st, go)
+    e = 1.8 - .6 * i
+    st.box(-12.9 - e, 12.9 + e, 5.3, cy - 8, BASE * i / 3 - (1.6 if i == 0 else .02), BASE * (i + 1) / 3, bevel=.04)
+    r = 15.7 + e
+    st.lathe([(r, BASE * i / 3 - (1.6 if i == 0 else .02)), (r, BASE * (i + 1) / 3 - .06), (r - .05, BASE * (i + 1) / 3), (9, BASE * (i + 1) / 3)], (0, cy, 0), seg=96, smooth=False)
+for s in (-1, 1):                                                             # the nave
+    a, b = sorted((s * 10.9, s * 11.7))
+    st.box(a, b, 2.5, cy - 7, BASE, top)
+    st.box(*sorted((s * 11.6, s * 11.95)), 2.7, cy - 9, BASE, BASE + 1.3, bevel=.05)
+    for y in (5.9, 11.1, 16.3, 21.5):
+        kit.column(st, s * 12.0, y, BASE, 15.6, .8, seg=60)
+    a, b = sorted((s * 10.8, s * 12.6))                                       # its entablature is the gate's
+    st.box(a, b, 2.75, cy - 7, top, top + 1.0, bevel=.04)
+    st.box(*sorted((s * 10.8, s * 12.55)), 2.75, cy - 7, top + 1.1, top + 2.5)
+    st.box(*sorted((s * 10.8, s * 13.35)), 2.95, cy - 7, top + 2.8, top + 3.25, bevel=.06)
+    go.box(*sorted((s * 12.58, s * 12.67)), 2.8, cy - 8, top + 1.0, top + 1.12)
+    go.box(*sorted((s * 13.33, s * 13.41)), 3.0, cy - 8, top + 3.05, top + 3.17)
+    for i in range(9):
+        star(go, Matrix.Translation((s * 12.57, 4.4 + i * 2.35, top + 1.8)) @ Matrix.Rotation(s * math.pi / 2, 4, "Z"), .5 if i % 2 == 0 else .3, thick=.04)
+z = top + 3.25
+st.prism([(-12.95, z), (12.95, z), (0, z + 4.25)], 2.7, cy - 5)
+for s in (-1, 1):                                                             # tiles on the roof
+    ln, sl = math.hypot(4.4, 13.35), math.atan2(4.4, 13.35)
+    place = Matrix.Translation((s * 13.35, 0, z)) @ Matrix.Rotation(s * sl, 4, "Y") @ (Matrix.Scale(-1, 4, (1, 0, 0)) if s > 0 else Matrix.Identity(4))
+    vs = st.box(0, ln, 2.95, cy - 5, .08, .3)
+    for i in range(11):
+        vs = vs + st.box(.1, ln, 3.2 + i * 2.2, 3.42 + i * 2.2, .28, .46)
+    kit.bmesh.ops.transform(st.bm, matrix=place, verts=vs)
+SEEN = [a for a in range(-180, 180, 30) if abs(a) <= 120]                     # the round hall
+for a in SEEN:
+    put_at, look_ = plan.curved(a, plan.OUTER, False)
+    half = math.radians(15) * plan.OUTER
+    if a == plan.DESK:
+        wall.face([put_at(-half, 0, 9.3), put_at(half, 0, 9.3), put_at(half, 0, top), put_at(-half, 0, top)], look_(0))
+        continue
+    hole = plan.GREAT_HOLE if a in plan.GREAT else plan.SMALL_HOLE
+    plan.pierced(wall, put_at, half, BASE, top + .1, hole, look_, .5)
+    plan.tracery(go, put_at, hole, .3)
+    plan.pane(glass, put_at, hole, .42, look_(0))
+    if a not in plan.GREAT:                                                   # an enamel panel under the small windows
+        m = plan.bay(a)
+        part, gilt = Builder(), Builder()
+        part.box(-1.6, 1.6, plan.OUTER - .3, plan.OUTER + .06, 4.4, 11.4, mat=LAPIS_I)
+        kit.border(-1.6, 1.6, 4.4, 11.4, .1, plan.OUTER - .2, plan.OUTER + .16, gilt)
+        plan.put(st, part, m)
+        for h, r in ((7.9, .8), (5.6, .34), (10.2, .34)):
+            star(gilt, Matrix.Translation((0, plan.OUTER + .07, h)) @ Matrix.Rotation(math.pi, 4, "Z"), r, thick=.04)
+        plan.put(go, gilt, m)
+wall.weld()
+for a in range(-165, 180, 30):
+    if abs(a) <= 135:
+        t = math.radians(a)
+        kit.column(st, math.sin(t) * 14.6, cy + math.cos(t) * 14.6, BASE, 15.6, .8, seg=60)
+sweep(st, (0, cy), -146, 146, [(plan.OUTER, BASE), (plan.OUTER + .3, BASE), (plan.OUTER + .3, BASE + 1.2), (plan.OUTER, BASE + 1.35)], 120, close=False)
+st.lathe([(13.0, 0), (15.3, 0), (15.3, 1.0), (15.2, 1.02), (15.2, 2.5), (15.5, 2.55), (15.9, 2.8), (15.95, 3.25), (13.6, 3.3)], (0, cy, top), seg=96, smooth=False)
+for q, h in ((15.32, 1.0), (15.97, 3.05)):
+    sweep(go, (0, cy), 0, 360, [(q - .02, top + h), (q + .05, top + h + .06), (q - .02, top + h + .12)], 96, close=False)
+z = top + 3.2
+DOME = [(14.4, 0), (14.4, 1.0), (13.7, 1.05), (13.6, 1.9), (12.9, 1.95), (12.0, 3.6), (10.4, 5.3), (8.2, 6.9), (5.6, 8.0), (3.2, 8.6), (2.3, 8.7)]
+st.lathe(DOME[:5], (0, cy, z), seg=96, smooth=False)
+st.lathe(DOME[4:], (0, cy, z), seg=96)
+for k in range(24):
+    t = 2 * math.pi * k / 24
+    if k % 2 == 0:
+        go.tube([(math.sin(t) * (q + .06), cy + math.cos(t) * (q + .06), z + h + .06) for q, h in DOME[4:]], .11, seg=6)
+    star(go, Matrix.Translation((0, cy, 0)) @ Matrix.Rotation(t, 4, "Z") @ Matrix.Translation((0, -15.23, top + 1.75)), .55 if k % 2 else .34, thick=.06)
+st.lathe([(2.4, 8.5), (2.5, 9.0), (2.2, 9.2), (1.5, 9.55), (.7, 9.75), (.02, 9.8)], (0, cy, z), seg=48)   # a plain crown, nothing on top
+sweep(go, (0, cy), 0, 360, [(2.44, z + 8.94), (2.58, z + 9.02), (2.4, z + 9.1)], 48, close=False)
+# The chamber of the Scriptorium, with its window towards the great temple.
+W2, V0, V1, SPRING = plan.ROOM
+desk_bay = plan.bay(plan.DESK)
+part, gilt = Builder(), Builder()
+for i in range(3):
+    e = 1.4 - .5 * i
+    part.box(-W2 - .7 - e, W2 + .7 + e, 11, V1 + .7 + e, BASE * i / 3 - (1.6 if i == 0 else .02), BASE * (i + 1) / 3, bevel=.04)
+for s in (-1, 1):
+    part.box(*sorted((s * (W2 + .1), s * (W2 + .7))), 12.5, V1 + .1, BASE, SPRING + 2.4)
+    for v in (V1 + .15,):
+        part.box(*sorted((s * (W2 - .55), s * (W2 + .85))), v - .5, v + .75, BASE, SPRING + 2.4, bevel=.05)
+part.box(-W2 - 1.0, W2 + 1.0, 12.5, V1 + 1.0, SPRING + 2.4, SPRING + 3.0, bevel=.06)
+gilt.box(-W2 - 1.05, W2 + 1.05, 12.5, V1 + 1.06, SPRING + 2.62, SPRING + 2.74)
+part.prism([(-W2 - 1.0, SPRING + 3.0), (W2 + 1.0, SPRING + 3.0), (0, SPRING + 5.2)], 11.5, V1 + 1.0)
+palmette(gilt, 0, V1 + .8, SPRING + 5.1, 1.2)
+plan.put(st, part, desk_bay)
+plan.put(go, gilt, desk_bay)
+
+
+def end_wall(u, d, h):
+    return desk_bay @ Vector((u, V1 + .7 - d, h))
+
+
+outwards = desk_bay.to_3x3() @ Vector((0, 1, 0))
+plan.pierced(wall, end_wall, W2 + .2, BASE, SPRING + 2.45, plan.ROOM_HOLE, lambda u: outwards, .35)
+plan.tracery(go, end_wall, plan.ROOM_HOLE, .25)
+plan.pane(glass, end_wall, plan.ROOM_HOLE, .3, outwards)
+for s, x, y, h in ((-1, 15.4, 8.0, 8.6), (1, 15.4, 8.0, 8.6), (1, 16.4, 13.0, 10.4), (-1, 16.2, 12.6, 7.4), (1, 17.0, 20.0, 8.0), (1, 14, 49.5, 9.5), (-1, 12, 50.5, 8.2)):
+    cypress(st, s * x, y, -.3, h)
+island(st, (0, 27, -.5), 21, 30, 140, 26, ysquash=1.42)
+stone_ = st.build("Vault", STONES)
+walls_ = wall.build_as_is("VaultWall", STONES)
+bpy.ops.object.select_all(action="DESELECT")
+walls_.select_set(True)
+stone_.select_set(True)
+bpy.context.view_layer.objects.active = stone_
+bpy.ops.object.join()
+stones["Vault"], golds["Vault"] = stone_, go.build("VaultGold", [GOLD])
+golds["Glass"] = glass.build_as_is("VaultGlass", [kit.GLOW])
 
 # ── The rock under the sanctuary's forecourt: only seen from down here ─────
 st, go = begin()
@@ -373,6 +465,8 @@ print("TRIS", {o.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o i
 SPOT = {"Gate": 0, "Altar": 300, "Harbour": 600, "Vault": 900}
 LOOKS = {**SPOT, "Foot": 1300}
 stones["Foot"].location.x = golds["Foot"].location.x = 1300
+golds["Glass"].location.x = 900
+golds["Glass"].hide_render = True
 for name, x in SPOT.items():
     stones[name].location.x = golds[name].location.x = x
 for leaf_, x in zip(leaves, (-HALF, HALF)):
@@ -403,10 +497,14 @@ area((600, 0, 5.2), (600, 0, 0), (2, 2), 700, BLUE)                           # 
 area((600, 0, 5.4), (600, 0, 12), (2, 2), 620, BLUE)
 for s in (-1, 1):
     area((600 + s * 5, -6, 1.3), (600 + s * 2, 0, 7), (3, .8), 240, (.55, .7, 1.0))
-for k in range(8):                                                            # the treasury
-    t = 2 * math.pi * k / 8
-    area((900 + math.sin(t) * 12.5, cy - math.cos(t) * 12.5, 1.7), (900 + math.sin(t) * 9, cy - math.cos(t) * 9, 14), (5, 1), 620, (1.0, .55, .34))
-area((900, cy - 8, 27), (900, cy, 25), (5, 2), 700, (.80, .52, 1.0))
+for a in range(-120, 121, 30):                                                # the library
+    t = math.radians(a)
+    area((900 + math.sin(t) * 17.6, cy + math.cos(t) * 17.6, BASE + .5), (900 + math.sin(t) * 14, cy + math.cos(t) * 14, 14), (4, 1), 560, (1.0, .55, .34))
+for s in (-1, 1):
+    for y in (8.5, 13.7, 18.9):
+        area((900 + s * 14.6, y, BASE + .5), (900 + s * 11.7, y, 14), (1, 3), 380, (1.0, .55, .34))
+    area((900 + s * 9, cy - 12, 27), (900, cy, 24), (5, 2), 520, (.80, .52, 1.0))
+area((900, cy + 13, 29), (900, cy, 24), (5, 2), 420, (.62, .60, 1.0))
 
 
 def look(folder):
@@ -424,11 +522,16 @@ def look(folder):
     scene.camera = ob
     cam.sensor_width = 36
     for name, at, to, lens in (("gate", (-4, -40, 8), (0, 0, 11.5), 32), ("door", (-3, -15, 7), (0, 0, 7.5), 30), ("altar", (0, -24, 6.5), (0, 0, 4.6), 36),
-                               ("harbour", (-14, -30, 12), (0, -2, 4.5), 38), ("vault", (-22, -52, 24), (0, 6, 12), 34), ("foot", (-40, -60, 24), (0, -8, 1), 36)):
+                               ("harbour", (-14, -30, 12), (0, -2, 4.5), 38), ("vault", (-22, -62, 24), (0, 10, 12), 34), ("vaultrear", (48, 84, 40), (0, 26, 10), 36), ("vaultside", (-66, 26, 26), (0, 26, 10), 36), ("foot", (-40, -60, 24), (0, -8, 1), 36)):
         x = LOOKS.get(name.capitalize(), 0)
+        if ONLY and not name.startswith(ONLY.lower()):
+            continue
         ob.location = (at[0] + x, at[1], at[2])
         ob.rotation_euler = (Vector((to[0] + x, *to[1:])) - ob.location).to_track_quat("-Z", "Y").to_euler()
         cam.lens = lens
+        if name.startswith("vault"):
+            ob.location.x, x = at[0] + 900, 900
+            ob.rotation_euler = (Vector((to[0] + x, *to[1:])) - ob.location).to_track_quat("-Z", "Y").to_euler()
         if name == "vault":
             for o in (stones["Gate"], golds["Gate"], *leaves):
                 twin = o.copy()
@@ -444,8 +547,10 @@ if "--look" in ARGS:
 
 for i in range(3):
     golds[f"Ring{i + 1}"].hide_render = True
-for name, size in (("Gate", 4096), ("Altar", 2048), ("Harbour", 1024), ("Vault", 1024), ("Foot", 2048)):
+for name, size in (("Gate", 4096), ("Altar", 2048), ("Harbour", 1024), ("Vault", 2048), ("Foot", 2048)):
     unwrap(stones[name], .0006 if size > 2000 else .0015)
+    if ONLY and name != ONLY:
+        continue
     bake(stones[name], size // 2 if FAST else size, f"{name.lower()}-light.webp")
 for o in (*stones.values(), *golds.values(), *leaves):
     o.location = (0, 0, 0)

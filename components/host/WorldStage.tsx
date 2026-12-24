@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 
 import type { OlympusSceneProps } from "@/components/olympus3d/OlympusScene";
 import { askGraphicsCard } from "@/lib/graphics-card";
+import { skipOpening } from "@/lib/opening";
 import { adaptQuality, isSoftware, PROFILES, startQuality, useQuality } from "@/lib/quality";
 
 // The 3D world is a separate download: phones never load it.
@@ -27,7 +28,8 @@ class SceneBoundary extends Component<{ onFail: () => void; children: ReactNode 
 }
 
 /** With ?scene=off in the address the 2D version is used (or tested). */
-const sceneOff = () => new URLSearchParams(window.location.search).get("scene") === "off";
+let asked = false; // still true on the next page, whose address no longer says so
+const sceneOff = () => (asked ||= new URLSearchParams(window.location.search).get("scene") === "off");
 const never = () => () => {};
 /** Follows a CSS media query; `unknown` is the answer on the server and at the very first moment. */
 export function useMedia(query: string, unknown = false) {
@@ -125,6 +127,9 @@ export function WorldStage({ children }: { children: ReactNode }) {
     }, keepMs);
     return () => window.clearTimeout(timer);
   }, [shown, wish, keepMs]);
+
+  const elsewhere = progress === "ready" && shown && wish !== null && !(wish.show.place === "realm" && wish.show.view === "menu");
+  useEffect(() => { if (elsewhere) skipOpening(); }, [elsewhere]);
 
   const scene: SceneState = off || progress === "failed" ? "flat" : progress;
   const stage = useMemo<Stage>(() => ({ scene, calm, refs: { plates, signs, board, tablet }, hang, ask }), [scene, calm, hang, ask]);

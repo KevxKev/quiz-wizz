@@ -32,6 +32,8 @@ export type TvLobbyProps = {
       already ("far"): the lobby appears once the camera is on its way. */
   arriving?: boolean | "far";
   onCreateRoom: () => void;
+  /** Back to the main menu; the room stays open. */
+  onMenu?: () => void;
   onSelectRounds: (rounds: 5 | 25 | 50) => void;
   onStart: () => void;
 };
@@ -45,7 +47,7 @@ export function lobbyLight(players: TvLobbyPlayer[]): { flames: FlameState[]; po
   };
 }
 
-export function TvLobby({ roomCode, joinUrl, qrText, players, totalRounds, creatingRoom, leaving = false, arriving = false, onCreateRoom, onSelectRounds, onStart }: TvLobbyProps) {
+export function TvLobby({ roomCode, joinUrl, qrText, players, totalRounds, creatingRoom, leaving = false, arriving = false, onCreateRoom, onMenu, onSelectRounds, onStart }: TvLobbyProps) {
   const { scene, plates } = useContext(TvWorldContext);
   const seated = players.slice(0, PLACES);
   const extra = players.slice(PLACES);
@@ -81,9 +83,12 @@ export function TvLobby({ roomCode, joinUrl, qrText, players, totalRounds, creat
             <em>{shortUrl}</em>
           </div>
         </div>
-        <button type="button" className={css.quiet} onClick={onCreateRoom} disabled={creatingRoom}>
-          {creatingRoom ? "SUMMONING" : "NEW ROOM"}
-        </button>
+        <div className={css.ways}>
+          <button type="button" className={css.quiet} onClick={onCreateRoom} disabled={creatingRoom}>
+            {creatingRoom ? "SUMMONING" : "NEW ROOM"}
+          </button>
+          {onMenu && <button type="button" className={css.quiet} onClick={onMenu}>MAIN MENU</button>}
+        </div>
       </section>
 
       {/* ── In the world: one nameplate per lit brazier ── */}

@@ -32,6 +32,11 @@ const NEBULA = /* glsl */ `
     c += veil * mix(vec3(0.040, 0.060, 0.22), vec3(0.135, 0.070, 0.235), smoothstep(0.35, 0.7, fbm(q * 2.2 + 70.0, 4))) * 0.95;
     c += pow(veil, 2.6) * vec3(0.15, 0.16, 0.28);
     c *= 1.0 - 0.5 * band * dust;
+    // High above every temple, where the camera travels from one place to the next: star clouds.
+    float high = exp(-sq((q.y - 1.0 + q.x * 0.22) / 0.2)) * smoothstep(0.62, 0.84, p.y);
+    float glow = high * smoothstep(0.38, 0.78, fbm(q * 3.4 + 53.0, 7));
+    c += glow * mix(vec3(0.045, 0.085, 0.26), vec3(0.17, 0.075, 0.27), smoothstep(0.35, 0.68, fbm(q * 2.4 + 17.0, 4)));
+    c += pow(glow, 2.4) * vec3(0.17, 0.15, 0.26);
     // A breath of celestial cyan low on the right.
     c += vec3(0.006, 0.045, 0.070) * exp(-sq((p.x - 0.62) / 0.42) - sq((p.y - 0.12) / 0.2)) * (0.35 + cloud);
     gl_FragColor = vec4(max(c, 0.0), 1.0);
@@ -80,6 +85,7 @@ function Stars() {
       const az = behind ? Math.PI + (rand() - 0.5) * 3.8 : (rand() - 0.5) * 2.5;
       let el = -0.04 + rand() * 1.2;
       if (!behind && i % 5 < 2) el = 0.44 + az * 0.46 + (rand() + rand() + rand() - 1.5) * 0.24; // gather along the veil
+      if (!behind && i % 5 === 2) el = 1 - az * 0.22 + (rand() + rand() + rand() - 1.5) * 0.26; // and among the clouds above
       pos.push(...direction(az, el, 400));
       const bright = Math.pow(rand(), 9);
       look.push(1.25 + bright * 3.6, rand() * 6.28, 0.35 + bright * 2.6 + rand() * 0.35);

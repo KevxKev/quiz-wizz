@@ -1,0 +1,14 @@
+/* After a refresh: the temple stays in view, and in its great frame the music waits. */
+.resume { position: absolute; inset: 0; z-index: 20; border: 0; padding: 0; background: radial-gradient(ellipse 46% 50% at 50% 38%, rgba(7, 8, 34, 0.9) 30%, rgba(7, 8, 34, 0.42) 100%); color: inherit; transition: opacity 0.5s ease; animation: come 0.7s ease both; }
+.resume[data-gone] { opacity: 0; pointer-events: none; }
+.words { position: absolute; left: 50%; top: calc(50% - 114 * var(--u)); transform: translate(-50%, -50%); display: grid; justify-items: center; gap: calc(8 * var(--u)); width: calc(840 * var(--u)); text-align: center; transition: transform 0.55s ease; }
+.resume[data-gone] .words { transform: translate(-50%, -50%) scale(1.06); }
+.words small { font-size: calc(18 * var(--u)); font-weight: 700; letter-spacing: 0.24em; color: var(--mist); }
+.words svg { width: calc(176 * var(--u)); height: calc(176 * var(--u)); fill: none; stroke: var(--gold); stroke-width: 3; animation: breathe 2.8s ease-in-out infinite; }
+.words path { fill: #ffe3a3; stroke: none; }
+.words .thin { stroke-width: 1; opacity: 0.6; }
+.words strong { font-family: var(--display); font-size: calc(58 * var(--u)); font-weight: 700; line-height: 1.1; letter-spacing: 0.06em; color: transparent; background: linear-gradient(to bottom, #fffaf0 12%, #f6dfa6 52%, #dba649 92%); background-clip: text; -webkit-background-clip: text; }
+.words em { font-style: normal; font-size: calc(24 * var(--u)); font-weight: 600; color: var(--star); }
+@keyframes come { from { opacity: 0; } }
+@keyframes breathe { 50% { transform: scale(1.045); filter: drop-shadow(0 0 calc(18 * var(--u)) rgba(255, 200, 100, 0.7)); } }
+@media (prefers-reduced-motion: reduce) { .resume, .words svg { animation: none; } .resume, .words { transition: none; } }

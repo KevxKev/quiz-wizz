@@ -13,6 +13,7 @@ import { BILLBOARD_VERTEX, NOISE, PLAIN_VERTEX } from "./glsl";
 import { REALM, type Spot, type Vec3 } from "./layout";
 import { ShadowGod } from "./ShadowGods";
 import { useNightReflections, useStone } from "./stone";
+import { berth, comeOrGo, noStay, putAt } from "./unseen";
 
 // The way to Olympus, from art/olympus/build_gateway.py: the islands of the main menu, the Divine
 // Gate and the altar of the Summoning. It stands in the same world as the sanctuary.
@@ -25,8 +26,7 @@ type Pulse = {
   /** How far each gate is open, 0–1. */
   gate: number;
   vault: number;
-  /** How strongly each island answers to being highlighted, 0–1. */
-  join: number;
+  /** How strongly the library answers to being highlighted, 0–1. */
   entry: number;
   /** The altar gathers power, and lets it go. */
   charge: number;
@@ -146,12 +146,12 @@ function Beacon({ at, width, height, color, strength }: { at: Vec3; width: numbe
 }
 
 /** A gate with its two golden leaves and the light behind them. */
-function Gate({ spot, stone, nodes, coat, open, warmth, sealed, seed }: { spot: Spot; stone: THREE.Object3D; nodes: Nodes; coat: { gold: THREE.Material; enamel: THREE.Material }; open: () => number; warmth: () => number; /** Light, not a view, stands behind the doors. */ sealed: boolean; seed: number }) {
+function Gate({ spot, stone, nodes, coat, open, warmth, sealed, seed, shut }: { spot: Spot; stone: THREE.Object3D; nodes: Nodes; coat: { gold: THREE.Material; enamel: THREE.Material }; open: () => number; warmth: () => number; /** Light, not a view, stands behind the doors. */ sealed: boolean; seed: number; /** 1 while there is nothing behind the light yet. */ shut?: () => number }) {
   const left = useRef<THREE.Group>(null), right = useRef<THREE.Group>(null);
   const light = useRef<THREE.ShaderMaterial>(null);
   const { gold, leaves } = useMemo(() => ({ gold: gild(nodes.GateGold, coat), leaves: [gild(nodes.DoorLeft, coat), gild(nodes.DoorRight, coat)] }), [nodes, coat]);
   const { half, height, floor, depth } = REALM.door;
-  const uniforms = useMemo(() => ({ uTime: { value: 0 }, uOpen: { value: 0 }, uSealed: { value: sealed ? 1 : 0 } }), [sealed]);
+  const uniforms = useMemo(() => ({ uTime: { value: 0 }, uShut: { value: 1 } }), []);
   useShine(stone, warmth);
   useFrame(({ clock }) => {
     const angle = open() * 1.72;
@@ -159,7 +159,7 @@ function Gate({ spot, stone, nodes, coat, open, warmth, sealed, seed }: { spot: 
     if (right.current) right.current.rotation.y = -angle;
     if (!light.current) return;
     light.current.uniforms.uTime.value = clock.elapsedTime;
-    light.current.uniforms.uOpen.value = open();
+    if (shut) light.current.uniforms.uShut.value = shut();
   });
   const glow = sealed ? VIOLET_GOLD : WARM;
   return (
@@ -168,7 +168,9 @@ function Gate({ spot, stone, nodes, coat, open, warmth, sealed, seed }: { spot: 
       <primitive object={gold} />
       <group ref={left} position={[-half, floor, depth]}><primitive object={leaves[0]} /></group>
       <group ref={right} position={[half, floor, depth]}><primitive object={leaves[1]} /></group>
-      <mesh position={[0, floor + height / 2, sealed ? -2.3 : -1.4]} renderOrder={sealed ? 0 : 4}>
+      {/* Only the library has light behind its doors, until the room itself is there. Through the
+          Divine Gate one simply sees what lies beyond: no mist hangs in an open doorway. */}
+      {sealed && <mesh position={[0, floor + height / 2, -2.3]}>
         <planeGeometry args={[half * 2 + 0.6, height + 0.4]} />
         <shaderMaterial
           ref={light}
@@ -177,22 +179,17 @@ function Gate({ spot, stone, nodes, coat, open, warmth, sealed, seed }: { spot: 
           uniforms={uniforms}
           vertexShader={PLAIN_VERTEX}
           fragmentShader={/* glsl */ `
-            uniform float uTime, uOpen, uSealed; varying vec2 vUv;
+            uniform float uTime, uShut; varying vec2 vUv;
             ${NOISE}
             void main() {
               vec2 p = (vUv - vec2(0.5, 0.42)) * vec2(1.0, 1.5);
               float veil = fbm(vec2(vUv.x * 4.0 + fbm(vUv * 2.0, 3), vUv.y * 1.6 - uTime * 0.13), 5);
               float core = exp(-dot(p, p) * 6.0);
-              vec3 open = mix(vec3(0.16, 0.24, 0.62), vec3(1.0, 0.72, 0.38), core * (0.5 + veil));
-              vec3 vault = mix(vec3(0.34, 0.13, 0.62), vec3(1.05, 0.62, 0.30), core);
-              vec3 c = mix(open, vault, uSealed) * (0.45 + 0.8 * veil);
-              // Behind the Divine Gate the mist parts as the doors do.
-              float edge = abs(vUv.x - 0.5) * 2.0;
-              float mist = (1.0 - smoothstep(0.25, 0.85, uOpen)) + smoothstep(0.75, 1.0, edge) * 0.25 * (1.0 - uOpen);
-              gl_FragColor = vec4(c, mix(sat(mist), 1.0, uSealed));
+              vec3 c = mix(vec3(0.34, 0.13, 0.62), vec3(1.05, 0.62, 0.30), core) * (0.45 + 0.8 * veil);
+              gl_FragColor = vec4(c, uShut);
             }`}
         />
-      </mesh>
+      </mesh>}
       {/* the seam between the leaves */}
       <Glow at={[0, floor + height * 0.5, 0.6]} size={[1.7, height * 1.1]} color={glow} strength={() => (0.12 + Math.max(0, warmth()) * 0.4) * (1 - open() * 0.8)} />
       <Glow at={[0, floor + height * 0.5, 1.4]} size={[26, 24]} color={glow} strength={() => Math.max(0, warmth()) * 0.16 + Math.sin(Math.PI * Math.min(1, open())) * 0.22 + (sealed ? open() * 0.2 : 0)} />
@@ -200,6 +197,8 @@ function Gate({ spot, stone, nodes, coat, open, warmth, sealed, seed }: { spot: 
     </group>
   );
 }
+/** Lamplight in the windows of the library, seen from outside. */
+const PANES = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.95, 0.52, 0.2) });
 const WARM: Vec3 = [1.0, 0.62, 0.26];
 const BLUE: Vec3 = [0.26, 0.6, 1.25];
 const VIOLET_GOLD: Vec3 = [1.0, 0.5, 0.62];
@@ -335,19 +334,52 @@ function Altar({ stone, nodes, coat, pulse, calm }: { stone: THREE.Object3D; nod
   );
 }
 
-function Harbour({ stone, nodes, coat, pulse, calm }: { calm: boolean; stone: THREE.Object3D; nodes: Nodes; coat: { gold: THREE.Material; enamel: THREE.Material }; pulse: PulseRef }) {
-  const gold = useMemo(() => gild(nodes.HarbourGold, coat), [nodes, coat]);
-  const { at, turn, scale } = REALM.harbour;
-  useShine(stone, () => pulse.current.join * 0.75);
+/** Which of its two places an island should have: 0 for the main menu, 1 for the Summoning and the lobby. */
+export const sideFor = (show: Show) => (show.place === "library" || (show.place === "realm" && show.view !== "altar") ? 0 : 1);
+/** The harbour's two places. The camera never loses sight of both at once, so this is a trick of the
+    cinema: the second one is already there, hidden by the gate, while the first slips out of the
+    picture on the left. Nobody meets two Athenas. */
+const HARBOURS = [berth(REALM.harbour, [10, -15, 14]), berth(REALM.mooring, [10, -15, 14], [7, -1.5, 3])];
+
+/** The harbour of the mortals, with Athena. Part of the sanctuary: the main menu, the Summoning and
+    the lobby all show it. */
+export function Harbour(props: { show: Show; calm: boolean }) {
+  return <><Haven side={0} {...props} /><Haven side={1} {...props} /></>;
+}
+function Haven({ side, show, calm }: { side: 0 | 1; show: Show; calm: boolean }) {
+  const { nodes } = useGLTF(MODEL, DRACO) as unknown as { nodes: Nodes };
+  const reflections = useNightReflections();
+  const dress = useStone(LIGHTS.harbour, reflections);
+  const newCoat = useGilding(reflections);
+  const { stone, gold, coat } = useMemo(() => { const coat = newCoat(); return { stone: dress(nodes.Harbour, 0), gold: gild(nodes.HarbourGold, coat), coat }; }, [dress, nodes, newCoat]);
+  const group = useRef<THREE.Group>(null);
+  const join = useRef(0);
+  const stay = useRef(noStay());
+  useShine(stone, () => join.current * 0.75);
+
+  const realm = show.place === "realm" ? show : null, lit = realm?.focus === "join" || realm?.view === "harbour";
+  /* eslint-disable react-hooks/immutability */
+  useFrame(({ camera, clock }, raw) => {
+    if (!group.current) return;
+    const dt = Math.min(raw, 0.05), { damp } = THREE.MathUtils;
+    join.current = damp(join.current, lit ? 1 : 0, 3.4, dt);
+    coat.gold.envMapIntensity = 1.2 + join.current * 0.9;
+    const goal = sideFor(show);
+    comeOrGo(HARBOURS[side], stay.current, goal === side, camera, goal === side || goal === 1, dt, calm);
+    putAt(group.current, HARBOURS[side], stay.current);
+    group.current.visible = Boolean(stay.current.here);
+    if (side && !calm) group.current.position.y += Math.sin(clock.elapsedTime * 0.16 + 2) * 0.6;
+  });
+  /* eslint-enable react-hooks/immutability */
   return (
-    <group position={at} rotation={[0, turn, 0]} scale={scale}>
+    <group ref={group} position={REALM.harbour.at} rotation={[0, REALM.harbour.turn, 0]} scale={REALM.harbour.scale}>
       <primitive object={stone} />
       <primitive object={gold} />
       {REALM.harbourFlames.map((spot, i) => <Flame key={i} at={spot} size={i ? 0.52 : 1.5} state="joined" seed={30 + i} plain lamp={false} />)}
       {/* Athena welcomes the mortals. */}
       <ShadowGod god="athena" at={[0, 0.03, 11.3]} scale={0.95} calm={calm} />
-      <Glow at={[0, 5, 0]} size={[24, 20]} color={BLUE} strength={() => 0.16 + pulse.current.join * 0.3} />
-      <Beacon at={[0, 11.4, 0]} width={3} height={34} color={BLUE} strength={() => 0.42 + pulse.current.join * 0.8} />
+      <Glow at={[0, 5, 0]} size={[24, 20]} color={BLUE} strength={() => 0.16 + join.current * 0.3} />
+      <Beacon at={[0, 11.4, 0]} width={3} height={34} color={BLUE} strength={() => (0.42 + join.current * 0.8)} />
     </group>
   );
 }
@@ -369,20 +401,37 @@ export function Forecourt() {
   );
 }
 
-export function Realm({ show, calm, begun, share }: { show: Show; calm: boolean; begun: boolean; share: number }) {
+const GOING = 7, COMING = 4; // seconds
+/** Some islands do not belong to the lobby. They float away, slowly, while the camera goes there and
+    a little longer, and come back with it. Only when nobody can see them any more are they no longer
+    drawn: nothing may vanish in front of the players. `way`: where to, from their own place. */
+export function floatAway(island: THREE.Group, way: Vec3, gone: { current: number }, show: Show, camera: THREE.Camera, dt: number, calm: boolean) {
+  const lobby = show.place === "sanctuary", outside = Boolean(camera.userData.outside);
+  if (!lobby && show.place !== "realm" && show.place !== "library") gone.current = 0;
+  else if (calm || (lobby && !outside && !island.visible)) gone.current = lobby ? 1 : 0;
+  else gone.current = THREE.MathUtils.clamp(gone.current + (lobby ? dt / GOING : -dt / COMING), 0, 1);
+  island.position.set(...way).multiplyScalar(THREE.MathUtils.smootherstep(gone.current, 0, 1));
+  island.visible = lobby ? gone.current < 1 : outside;
+}
+const LIBRARY_WAY: Vec3 = [70, -10, 26];
+
+export function Realm({ show, calm, begun, share, inner }: { show: Show; calm: boolean; begun: boolean; share: number; /** The library behind the treasury's doors is there and prepared. */ inner: boolean }) {
   const { nodes } = useGLTF(MODEL, DRACO) as unknown as { nodes: Nodes };
   const reflections = useNightReflections();
   const dress = useStone(LIGHTS.realm, reflections);
   const newCoat = useGilding(reflections);
-  const group = useRef<THREE.Group>(null);
   const realm = show.place === "realm" ? show : null, view = realm?.view ?? null;
-  const pulse = useRef<Pulse>({ gate: 0, vault: 0, join: 0, entry: 0, charge: 0, burst: 0, way: 0 });
+  const pulse = useRef<Pulse>({ gate: 0, vault: 0, entry: 0, charge: 0, burst: 0, way: 0 });
 
   const parts = useMemo(() => ({
-    gate: dress(nodes.Gate, 0), vaultGate: dress(nodes.Gate, 0), altar: dress(nodes.Altar, 1), harbour: dress(nodes.Harbour, 2), vault: dress(nodes.Vault, 3),
-    coats: [newCoat(), newCoat(), newCoat()],
+    gate: dress(nodes.Gate, 0), vaultGate: dress(nodes.Gate, 0), altar: dress(nodes.Altar, 1), vault: dress(nodes.Vault, 2),
+    coats: [newCoat(), newCoat()],
   }), [dress, nodes, newCoat]);
   const vaultGold = useMemo(() => gild(nodes.VaultGold, parts.coats[1]), [nodes, parts]);
+  const vaultShut = useRef(1);
+  const shell = useRef<THREE.Group>(null);
+  const others = useRef<THREE.Group>(null), island = useRef<THREE.Group>(null);
+  const gone = useRef(show.place === "sanctuary" ? 1 : 0);
 
   const altar = view === "altar";
   const was = useRef(altar);
@@ -391,42 +440,51 @@ export function Realm({ show, calm, begun, share }: { show: Show; calm: boolean;
   /* eslint-disable react-hooks/immutability */
   useFrame(({ camera }, raw) => {
     const outside = Boolean(camera.userData.outside);
-    if (group.current) group.current.visible = outside;
     const p = pulse.current, dt = Math.min(raw, 0.05), { damp } = THREE.MathUtils;
+    if (island.current) floatAway(island.current, LIBRARY_WAY, gone, show, camera, dt, calm);
+    if (others.current) others.current.visible = outside;
     // A room was created: the altar lets its power go.
     if (was.current && !altar && show.place === "sanctuary") p.burst = 1;
     was.current = altar;
     if (!outside) { p.burst = 0; p.way = 0; p.gate = 1; return; }
     // The doors also stay open until the camera has come out.
-    const { x, z } = camera.position, within = z < REALM.gate.at[2] + 10 && Math.abs(x) < 14;
-    const inside = (altar && begun) || show.place === "sanctuary" || within, quick = calm ? 99 : 1;
+    const { x, z } = camera.position, among = z < REALM.gate.at[2] + 10 && Math.abs(x) < 14;
+    const inside = (altar && begun) || show.place === "sanctuary" || among, quick = calm ? 99 : 1;
     p.gate = damp(p.gate, inside || (view === "gate" && realm?.open) ? 1 : 0, 2.1 * quick, dt);
-    p.vault = damp(p.vault, view === "vault" && realm?.open ? 1 : realm?.focus === "entry" ? 0.14 : 0, 2.1 * quick, dt);
-    p.join = damp(p.join, realm?.focus === "join" || view === "harbour" ? 1 : 0, 3.4, dt);
-    p.entry = damp(p.entry, realm?.focus === "entry" || view === "vault" ? 1 : 0, 3.4, dt);
+    const within = Boolean(camera.userData.library), enters = inner && (show.place === "library" || (view === "vault" && realm?.open));
+    p.vault = damp(p.vault, enters || within ? 1 : realm?.focus === "entry" ? 0.14 : 0, 2.1 * quick, dt);
+    // From within, the outside of the building would only stand in the way.
+    if (shell.current) shell.current.visible = !camera.userData.deep;
+    camera.userData.enters = enters || within || vaultShut.current < 0.99;
+    // On the way out the light only comes back once the doors have closed on the room.
+    vaultShut.current = damp(vaultShut.current, inner && (enters || within || (vaultShut.current < 0.5 && p.vault > 0.16)) ? 0 : 1, enters || within ? 2.4 * quick : 1.2, dt);
+    p.entry = damp(p.entry, realm?.focus === "entry" || view === "vault" || show.place === "library" ? 1 : 0, 3.4, dt);
     p.charge = damp(p.charge, realm?.charging ? 1 : 0, realm?.charging ? 1.6 : 3, dt);
     p.burst = damp(p.burst, 0, 0.85, dt);
     p.way = show.place === "sanctuary" ? Math.min(1, p.way + dt / 1.5) : 0;
     parts.coats[1].gold.envMapIntensity = view === "menu" ? 1.2 + p.entry * 0.8 : damp(parts.coats[1].gold.envMapIntensity, 0.95, 3, dt);
-    parts.coats[2].gold.envMapIntensity = 1.2 + p.join * 0.9;
   });
   /* eslint-enable react-hooks/immutability */
 
   return (
-    <group ref={group}>
+    <group>
+      <group ref={others}>
       <Gate spot={REALM.gate} stone={parts.gate} nodes={nodes} coat={parts.coats[0]} open={() => pulse.current.gate} warmth={() => -0.12} sealed={false} seed={40} />
-      <Gate spot={REALM.vault} stone={parts.vaultGate} nodes={nodes} coat={parts.coats[1]} open={() => pulse.current.vault} warmth={() => (view === "menu" ? 0.1 + pulse.current.entry * 0.5 : -0.08)} sealed seed={50} />
-      <group position={REALM.vault.at} rotation={[0, REALM.vault.turn, 0]} scale={REALM.vault.scale}>
-        <primitive object={parts.vault} />
-        <primitive object={vaultGold} />
-        <Glow at={[0, 31, -17]} size={[30, 30]} color={VIOLET_GOLD} strength={() => 0.12 + pulse.current.entry * 0.34} />
-      </group>
       <Altar stone={parts.altar} nodes={nodes} coat={parts.coats[0]} pulse={pulse} calm={calm} />
-      <Harbour stone={parts.harbour} nodes={nodes} coat={parts.coats[2]} pulse={pulse} calm={calm} />
       <Way pulse={pulse} />
       <Clouds realm share={share} />
       <group position={[0, -13, 70]}><Motes share={share} /></group>
       <group position={[-44, 0, 50]}><Motes share={share} /></group>
+      </group>
+      <group ref={island}>
+      <Gate spot={REALM.vault} stone={parts.vaultGate} nodes={nodes} coat={parts.coats[1]} open={() => pulse.current.vault} warmth={() => (view === "menu" ? 0.1 + pulse.current.entry * 0.5 : -0.08)} sealed seed={50} shut={() => vaultShut.current} />
+      <group ref={shell} position={REALM.vault.at} rotation={[0, REALM.vault.turn, 0]} scale={REALM.vault.scale}>
+        <primitive object={parts.vault} />
+        <primitive object={vaultGold} />
+        <mesh geometry={(nodes.VaultGlass as THREE.Mesh).geometry} material={PANES} />
+        <Glow at={[0, 23, -17]} size={[34, 26]} color={VIOLET_GOLD} strength={() => 0.09 + pulse.current.entry * 0.34} />
+      </group>
+      </group>
     </group>
   );
 }

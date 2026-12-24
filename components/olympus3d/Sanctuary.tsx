@@ -8,21 +8,16 @@ import * as THREE from "three";
 import { DRACO, LIGHTS, MODELS } from "./assets";
 import { BILLBOARD_VERTEX, NOISE, PLAIN_VERTEX } from "./glsl";
 import { DOORWAY, REALM } from "./layout";
-import { Forecourt } from "./Realm";
+import type { Show } from "./CameraRig";
+import { floatAway, Forecourt, Harbour, sideFor } from "./Realm";
 import { PartyGlow, ShadowGod, type God } from "./ShadowGods";
 import { useNightReflections, useStone } from "./stone";
+import { berth, comeOrGo, noStay, putAt } from "./unseen";
 
 const MODEL = MODELS.sanctuary;
 
 type Guest = { god: God; at: [number, number, number]; scale: number };
-const ISLETS: { at: [number, number, number]; scale: number; turn: number; guests: Guest[] }[] = [
-  { at: [66, 17, -128], scale: 1.45, turn: 0.4, guests: [{ god: "dionysus", at: [-4.35, 0, -0.5], scale: 1.05 }, { god: "hermes", at: [4.1, 0, 1.6], scale: 1.0 }] },
-  { at: [-66, 36, -150], scale: 1.5, turn: 2.2, guests: [{ god: "athena", at: [3.95, 0, -0.35], scale: 1.05 }] },
-];
-
-const place = new THREE.Vector3();
-/** How long Athena's islet takes from the one place to the other. */
-const ISLET_SECONDS = 6;
+const DANCERS: Guest[] = [{ god: "dionysus", at: [-4.35, 0, -0.5], scale: 1.05 }, { god: "hermes", at: [4.1, 0, 1.6], scale: 1.0 }];
 
 /** Light standing in the temple doorway. `power` follows how many players are ready. */
 function Doorway({ power }: { power: number }) {
@@ -94,27 +89,28 @@ function Doorway({ power }: { power: number }) {
   );
 }
 
+const ISLETS = [berth(REALM.dancers.menu, [7, -9, 9]), berth(REALM.dancers.lobby, [7, -9, 9], [-7, -1.5, 3])];
+const FAR_WAY: [number, number, number] = [130, -16, 30];
 /** `leaving`: the game starts; Zeus dances out of the doorway to let everyone in. */
-export function Sanctuary({ power, calm, leaving = false }: { power: number; calm: boolean; leaving?: boolean }) {
+export function Sanctuary({ show, power, calm, leaving = false }: { show: Show; power: number; calm: boolean; leaving?: boolean }) {
   const { nodes } = useGLTF(MODEL, DRACO) as unknown as { nodes: Record<string, THREE.Object3D> };
   const reflections = useNightReflections();
   const dress = useStone(LIGHTS.sanctuary, reflections);
   const pathMaterial = useRef<THREE.ShaderMaterial>(null);
-  const isletGroup = useRef<THREE.Group>(null);
-  /** How far Athena's islet is from its place in the lobby: 1 is that of the main menu. */
-  const sunk = useRef<number | null>(null);
+  const dancers = useRef<THREE.Group>(null);
+  const stays = useRef([noStay(), noStay()]);
 
   const { sanctuary, islet } = useMemo(() => ({ sanctuary: dress(nodes.Sanctuary, 0), islet: dress(nodes.Islet, 1) }), [dress, nodes]);
-  const islets = useMemo(() => ISLETS.map(() => islet.clone(true)), [islet]);
 
   const farIslets = useMemo(() => REALM.far.map(() => islet.clone(true)), [islet]);
   const far = useRef<THREE.Group>(null);
+  const gone = useRef(show.place === "sanctuary" ? 1 : 0);
 
   const pathUniforms = useMemo(() => ({ uTime: { value: 0 }, uPower: { value: 0 } }), []);
   useFrame(({ clock, camera }, dt) => {
     const t = clock.elapsedTime;
     if (far.current) {
-      far.current.visible = Boolean(camera.userData.outside);
+      floatAway(far.current, FAR_WAY, gone, show, camera, Math.min(dt, 0.05), calm);
       // One of them stands where the opening of the main menu begins.
       far.current.children[1].visible = camera.userData.far !== false;
     }
@@ -122,16 +118,19 @@ export function Sanctuary({ power, calm, leaving = false }: { power: number; cal
       pathMaterial.current.uniforms.uTime.value = t;
       pathMaterial.current.uniforms.uPower.value = THREE.MathUtils.damp(pathMaterial.current.uniforms.uPower.value, power, 1.6, dt);
     }
-    const low = camera.userData.realm ? 1 : 0;
-    sunk.current = calm || sunk.current === null ? low : THREE.MathUtils.clamp(sunk.current + Math.sign(low - sunk.current) * Math.min(dt, 0.05) / ISLET_SECONDS, 0, 1);
-    isletGroup.current?.children.forEach((o, i) => {
-      const spot = ISLETS[i], k = i === 1 ? THREE.MathUtils.smootherstep(sunk.current!, 0, 1) : 0, { at, turn, scale } = REALM.athena;
-      o.position.set(...spot.at);
-      if (k > 0) o.position.lerp(place.set(...at), k);
-      if (!calm) o.position.y += Math.sin(t * 0.16 + i * 2) * 0.9;
-      o.scale.setScalar(THREE.MathUtils.lerp(spot.scale, scale, k));
-      o.children[0].rotation.y = THREE.MathUtils.lerp(spot.turn, turn, k);
-    });
+    if (dancers.current) {
+      // One islet with two places: it is nowhere until it has left the first and the second is hidden, too.
+      const goal = sideFor(show), other = 1 - goal, at = stays.current, step = Math.min(dt, 0.05);
+      comeOrGo(ISLETS[other], at[other], false, camera, goal === 1, step, calm);
+      comeOrGo(ISLETS[goal], at[goal], !at[other].here, camera, goal === 1, step, calm);
+      const side = at[other].here ? other : goal;
+      putAt(dancers.current, ISLETS[side], at[side]);
+      dancers.current.visible = Boolean(at[side].here);
+      if (!calm) dancers.current.position.y += Math.sin(t * 0.16) * 0.9;
+      // The gods face the camera by themselves; only their rock is turned.
+      dancers.current.children[0].rotation.y = dancers.current.rotation.y;
+      dancers.current.rotation.y = 0;
+    }
   });
 
   const goldGeometry = (nodes.Gold as THREE.Mesh).geometry;
@@ -156,16 +155,10 @@ export function Sanctuary({ power, calm, leaving = false }: { power: number; cal
             }`}
         />
       </mesh>
-      <group ref={isletGroup}>
-        {ISLETS.map((spot, i) => (
-          <group key={i} position={spot.at} scale={spot.scale}>
-            <group rotation={[0, spot.turn, 0]}>
-              <primitive object={islets[i]} />
-            </group>
-            <PartyGlow at={[0, 1.8, 0]} size={17} strength={0.4} />
-            {spot.guests.map((guest) => <ShadowGod key={guest.god} {...guest} calm={calm} />)}
-          </group>
-        ))}
+      <group ref={dancers}>
+        <group><primitive object={islet} /></group>
+        <PartyGlow at={[0, 1.8, 0]} size={17} strength={0.4} />
+        {DANCERS.map((guest) => <ShadowGod key={guest.god} {...guest} calm={calm} />)}
       </group>
       <group ref={far} visible={false}>
         {REALM.far.map((spot, i) => (
@@ -173,6 +166,7 @@ export function Sanctuary({ power, calm, leaving = false }: { power: number; cal
         ))}
       </group>
       <Forecourt />
+      <Harbour show={show} calm={calm} />
       <Doorway power={power} />
       <ShadowGod god="zeus" at={[0, 9.9, -36.6]} aside={leaving ? 4.9 : 0} scale={1.2} calm={calm} />
       <ShadowGod god="poseidon" at={[23.6, 17.45, -44.8]} scale={1.3} calm={calm} />

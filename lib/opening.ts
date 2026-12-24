@@ -18,6 +18,12 @@ export function enterOlympus() {
   try { window.sessionStorage.setItem(ENTERED, "1"); } catch { /* private window: known until the page closes */ }
   set("flying");
 }
+/** Whoever has seen another part of the world is inside already: the main menu has nothing to open. */
+export function skipOpening() {
+  if (read() !== "waiting") return;
+  try { window.sessionStorage.setItem(ENTERED, "1"); } catch { /* as above */ }
+  set("known");
+}
 /** The main menu was left: next time there is nothing to open. */
 export const leaveOpening = () => { if (now === "flying") set("known"); };
 const watch = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };

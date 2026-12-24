@@ -123,14 +123,8 @@ export const HALL_FRAMINGS = {
   champion: { zoom: 1.3, x: 800, y: 494, eye: [-1.6, 6.4, 25] },
   rest: { zoom: 1, x: 800, y: 450, eye: [0, 8.4, 28] },
 } satisfies Record<string, Framing>;
-/** Flights from place to place: to the stars above the temple, into the eclipse (a new game),
-    and up into the night (the main menu). */
-export const FLIGHTS = {
-  rise: 2.1,
-  seconds: 1.15,
-  eclipse: { zoom: 4.2, x: 800, y: 320, eye: [0, 10.6, 13] },
-  night: { zoom: 0.85, x: 800, y: -760, eye: [0, 12, 32] },
-} satisfies Record<string, Framing | number>;
+/** From place to place, in seconds: up to the stars, which all places share, or into the clouds. */
+export const FLIGHTS = { rise: 2.1, clouds: 0.6 };
 
 export const MOON = { center: [0, 51, -190] as Vec3, radius: 41 };
 
@@ -166,10 +160,12 @@ export const REALM = {
   star: 6.9,
   altarFlames: [42, 114, -42, -114].map((a): Vec3 => [Math.sin((a * Math.PI) / 180) * 9.3, 9.05, -Math.cos((a * Math.PI) / 180) * 9.3]),
   /** Where the names of the destinations stand in the main menu. */
-  signs: { join: [-57, 3.6, 50], host: [-21, -9, 24], entry: [43, 1.6, -13] } as Record<Destination, Vec3>,
-  /** Athena's islet belongs to the main menu as much as to the lobby. Its place in the lobby lies
-      behind the menu's title, so outside it floats here, and rises while the camera flies in. */
-  athena: { at: [-37, -8, -62], turn: 2.6, scale: 1.3 } as Spot,
+  signs: { join: [-57, 3.6, 50], host: [-21, -9, 24], entry: [36.5, 1.6, -13] } as Record<Destination, Vec3>,
+  /** Cinema: there is only one Athena, on her harbour, and one pair of dancers on their islet. Both
+      stand elsewhere for the main menu than for the Summoning and the lobby. They change places
+      while the camera passes the gate and its marble fills the picture (`Realm.tsx`, atGate). */
+  mooring: { at: [50.5, 22, -101], turn: -0.5, scale: 1.15 } as Spot,
+  dancers: { menu: { at: [66, 17, -128], turn: 0.4, scale: 1.45 } as Spot, lobby: { at: [-66, 36, -150], turn: 2.2, scale: 1.5 } as Spot },
   /** Islands that only the main menu sees; copies of the sanctuary's islet. */
   far: [
     { at: [104, 4, -92], turn: 1.4, scale: 1.7 }, { at: [96, 32, -150], turn: 0.2, scale: 2.6 },
@@ -183,10 +179,34 @@ export type Stop = { eye: Vec3; look: Vec3; fov: number; x: number; y: number; d
 const atGate: Stop = { eye: [0, 6.6, 40], look: [0, 6.6, 0], fov: 40, x: 0.635, y: 0.715, drift: 0.6, fog: 0.0045 };
 export const STOPS: Record<RealmView, Stop> = {
   menu: { eye: [-54, 27, 116], look: [-13, 3, -40], fov: 33, x: 0.5, y: 0.5, drift: 2.2, fog: 0.0026 },
-  harbour: { eye: [-54.5, 11, 60], look: [-58, 11, 36], fov: 36, x: 0.5, y: 0.55, drift: 0, fog: 0.004 },
+  /** Low over the landing where Athena stands, with the great temple beyond. The page's still of
+      this view (public/olympus/harbour.webp) follows `x`: see TvHarbour.module.css. */
+  harbour: { eye: [-68, 11.4, 69], look: [-45, 11, 0], fov: 36.5, x: 0.62, y: 0.55, drift: 0, fog: 0.0035 },
   vault: atGate,
   gate: atGate,
   altar: { eye: [0, -2.4, 80], look: [0, -2.4, 56], fov: 40, x: 0.5, y: 0.44, drift: 0.5, fog: 0.0045 },
+};
+
+// ── The Library of the Muses, from art/olympus/build_muses.py; change both together ──────────
+// Inside the treasury, in the same measure as the gate in front of it (REALM.vault): the floor lies
+// at 1.2, the nave leads towards -z into the round hall, whose middle is `center`.
+export const LIBRARY = {
+  center: [0, 1.2, -34] as Vec3,
+  wall: 12.9,
+  /** Directions of the great windows, in degrees from straight ahead, clockwise from above. */
+  windows: [-60, -30, 0],
+  lamps: {
+    nave: [-1, 1].flatMap((s) => [5.9, 11.1, 16.3, 21.5].map((y): Vec3 => [s * 6.18, 6.5, -y])),
+    hall: [[-6.92, 6.5, -27.08], [-9.45, 6.5, -31.47], [-9.45, 6.5, -36.53], [-6.92, 6.5, -40.92], [-2.53, 6.5, -43.45], [2.53, 6.5, -43.45], [6.92, 6.5, -40.92], [9.45, 6.5, -36.53], [9.45, 6.5, -31.47], [6.92, 6.5, -27.08]] as Vec3[],
+    archive: [[-0.68, 3.75, -40.46], [5.26, 3.75, -30.18], [-5.26, 3.75, -37.82], [0.68, 3.75, -27.54]] as Vec3[],
+    desk: [-14.53, 3.68, -23.97] as Vec3,
+  },
+  lyre: [0, 6.8, -34] as Vec3,
+};
+export type LibraryView = "archive" | "desk";
+export const LIBRARY_STOPS: Record<LibraryView, Stop> = {
+  archive: { eye: [4.4, 5.6, -26.4], look: [-5, 5.6, -42.7], fov: 50, x: 0.5, y: 0.5, drift: 0.12, fog: 0.0026 },
+  desk: { eye: [-11.1, 5.2, -27.6], look: [-17.3, 5.2, -24], fov: 48, x: 0.5, y: 0.4, drift: 0.05, fog: 0.0026 },
 };
 /** Seen from the main menu, the moon stands behind the great temple. */
 export const MENU_MOON: Vec3 = [74, 0, 30];

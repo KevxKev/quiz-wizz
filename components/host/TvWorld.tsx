@@ -49,7 +49,7 @@ export type TvWorldProps = {
 const NO_FLAMES: FlameState[] = [];
 
 /** Hangs the world of <WorldStage> into this screen. */
-function Slot(props: Pick<TvWorldProps, "show" | "wait"> & Required<Pick<TvWorldProps, "flames" | "power" | "encores" | "listening" | "stage" | "paused" | "hold">>) {
+export function Slot({ className = css.scene, ...props }: { className?: string } & Pick<TvWorldProps, "show" | "wait"> & Required<Pick<TvWorldProps, "flames" | "power" | "encores" | "listening" | "stage" | "paused" | "hold">>) {
   const { hang, ask } = useContext(StageContext);
   const slot = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => (slot.current ? hang(slot.current) : undefined), [hang]);
@@ -57,7 +57,7 @@ function Slot(props: Pick<TvWorldProps, "show" | "wait"> & Required<Pick<TvWorld
     const { wait = false, ...wish } = props;
     ask(wish, wait);
   });
-  return <div ref={slot} className={css.scene} aria-hidden />;
+  return <div ref={slot} className={className} aria-hidden />;
 }
 
 /** The backdrop of the whole game on the TV: one 3D world, or a flat sky without 3D. */

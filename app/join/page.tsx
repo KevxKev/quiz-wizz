@@ -3,6 +3,8 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 
+import { TvHarbour } from "@/components/host/TvHarbour";
+import { useSilentScreen } from "@/components/host/WorldStage";
 import { PhoneJoin } from "@/components/phone/PhoneJoin";
 import { PhoneReturn } from "@/components/phone/PhoneReturn";
 import { PhoneStage } from "@/components/phone/PhoneShell";
@@ -21,7 +23,8 @@ type Entered = Parameters<typeof sessionFrom>[0] & { error?: string; can_return?
 
 const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
-function JoinPageInner() {
+/** Phones get their light pictures; a computer stands in the harbour itself. */
+function JoinPageInner({ small }: { small: boolean }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const supabase = useMemo(() => getSupabaseBrowserClient(), []);
@@ -152,7 +155,7 @@ function JoinPageInner() {
   };
   const handleOther = () => { setProblem(""); setNickname(step.at === "already" ? step.session.nickname : ""); setStep({ at: "form" }); };
 
-  switch (step.at) {
+  const screen = () => { switch (step.at) {
     case "taken":
       return <PhoneReturn step="taken" nickname={step.nickname} busy={busy} problem={problem} onMe={() => handleReturn(step.code, step.nickname)} onOther={handleOther} />;
     case "already":
@@ -172,16 +175,15 @@ function JoinPageInner() {
           problem={problem}
         />
       );
-  }
+  } };
+  return small ? <PhoneStage>{screen()}</PhoneStage> : <TvHarbour crossing={crossing}>{screen()}</TvHarbour>;
 }
 
 export default function JoinPage() {
-  const ready = useInBrowser();
+  const ready = useInBrowser(), small = useSilentScreen();
   return (
-    <PhoneStage>
-      <Suspense fallback={null}>
-        {ready && <JoinPageInner />}
-      </Suspense>
-    </PhoneStage>
+    <Suspense fallback={null}>
+      {ready && <JoinPageInner small={small} />}
+    </Suspense>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { OPTION_COLORS } from "@/components/olympus";
 import { FRAMINGS, OPENING, WORTHY, type Framing } from "@/components/olympus3d/layout";
@@ -8,6 +8,7 @@ import { serverNow } from "@/lib/server-clock";
 import { usePassed } from "@/lib/use-passed";
 import type { PlaybackMode } from "@/types/game";
 
+import { useFarewell } from "./farewell";
 import { Grapes } from "./Grapes";
 import { playSound, prepareSounds, setClipAudible } from "./stage-sounds";
 import type { Standing } from "./standings";
@@ -34,6 +35,8 @@ export type TvTempleProps = {
   phase: TemplePhase;
   /** When this phase began, on the database clock. */
   startedAt: number | null;
+  /** When it ends, on the database clock. */
+  endsAt?: number | null;
   secondsLeft: number;
   /** Full length of this phase's countdown. */
   totalSeconds: number;
@@ -91,6 +94,19 @@ const RING = 2 * Math.PI * 86;
 const REVEAL_STEPS = [0.12, 2.0, 3.2] as const;
 const WORTHY_STEPS = [WORTHY.party, WORTHY.party + WORTHY.approach * 0.6] as const;
 const NO_STEPS = [] as const;
+/** The picture and the song sink away just before the round is over. */
+const ENDING_MS = 550;
+function useEnding(phase: TemplePhase, endsAt: number | null) {
+  const closes = (phase === "reveal" || phase === "worthy") && endsAt !== null ? endsAt : null;
+  const [ended, setEnded] = useState<number | null>(null);
+  useEffect(() => {
+    if (closes === null) return;
+    const timer = window.setTimeout(() => setEnded(closes), Math.max(0, closes - serverNow() - ENDING_MS));
+    return () => window.clearTimeout(timer);
+  }, [closes]);
+  return closes !== null && ended === closes;
+}
+
 /** Each further vote sounds higher: the first notes of a D major scale. */
 const VOTE_NOTES = [0, 2, 4, 7, 9, 12];
 
@@ -114,12 +130,23 @@ function useStageSounds(phase: TemplePhase, startedAt: number | null, votes: num
   useEffect(() => { if (overtaking) playSound("rise"); }, [overtaking]);
 }
 
-export function TvTemple({ phase, startedAt, secondsLeft, totalSeconds, roundNumber, totalRounds, roomCode, question, options, mode, players, reveal = null, pictureOn, problem, children, onSkip }: TvTempleProps) {
+export function TvTemple({ phase, startedAt, endsAt = null, secondsLeft, totalSeconds, roundNumber, totalRounds, roomCode, question, options, mode, players, reveal = null, pictureOn, problem, children, onSkip }: TvTempleProps) {
   const { scene, calm, board, tablet } = useContext(TvWorldContext);
   const asking = phase === "question", revealing = phase === "reveal" && reveal !== null, worthy = phase === "worthy";
+  const screen = useRef<HTMLDivElement>(null);
+  useFarewell(screen);
+  const ending = useEnding(phase, endsAt);
+  // While the next round is announced, what the last one showed is still leaving.
+  const [kept, setKept] = useState<{ reveal: TempleReveal; roundNumber: number; options: string[]; title: string } | null>(null);
+  const song = [reveal?.title, reveal?.artist].filter(Boolean).join(" · ");
+  if (reveal && kept?.reveal !== reveal) setKept({ reveal, roundNumber, options, title: song || question });
+  const leaves = phase === "intro" && kept !== null && kept.roundNumber === roundNumber - 1 && !calm;
+  const [announced, setAnnounced] = useState(0);
+  if (phase === "intro" && announced !== roundNumber) setAnnounced(roundNumber);
+  const past = leaves ? kept.reveal : reveal, shownOptions = leaves ? kept.options : options;
   const passed = usePassed(startedAt, phase === "reveal" ? REVEAL_STEPS : worthy ? WORTHY_STEPS : NO_STEPS);
-  const judged = revealing && (calm || passed >= 1);
-  const step = !revealing ? 0 : calm ? 2 : passed >= 3 ? 2 : passed >= 2 ? 1 : 0;
+  const judged = leaves || (revealing && (calm || passed >= 1));
+  const step = !revealing ? 2 : calm ? 2 : passed >= 3 ? 2 : passed >= 2 ? 1 : 0;
   const film = worthy && passed >= 1;
   const votes = reveal?.votes.filter((v) => v === true).length ?? 0;
   const overtaking = step === 2 && !calm && (reveal?.standings.some((p) => p.rank < p.was && p.before > 0) ?? false);
@@ -130,24 +157,32 @@ export function TvTemple({ phase, startedAt, secondsLeft, totalSeconds, roundNum
   const titled = phase === "opening" && !counting && secondsLeft <= OPENING.countdown + 3;
   const showsPicture = pictureOn && (revealing || worthy || (asking && mode !== "audio-only"));
   useStageSounds(phase, startedAt, votes, overtaking, pictureOn);
-  const song = [reveal?.title, reveal?.artist].filter(Boolean).join(" · ");
   const flat = scene === "ready" ? undefined : place(FRAMINGS[revealing ? "reveal" : film ? "film" : "question"]);
 
   return (
-    <div className={css.temple} data-scene={scene} data-phase={phase} data-arrived={asking || revealing || phase === "intro" || counting ? "" : undefined} data-film={film ? "" : undefined}>
+    <div ref={screen} className={css.temple} data-scene={scene} data-phase={phase} data-leaves={leaves ? "" : undefined} data-ending={ending ? "" : undefined} data-arrived={asking || revealing || phase === "intro" || counting ? "" : undefined} data-film={film ? "" : undefined}>
       <div ref={board} className={css.board} style={flat ? { transform: flat } : undefined}>
         {/* ── The great frame. The player keeps its place in every phase, so it can load early. ── */}
         <div className={css.picture}>
-          <div className={css.video} data-on={showsPicture ? "" : undefined}>
+          <div className={css.video} data-video data-on={showsPicture ? "" : undefined}>
             <div className={css.crop}>{children}</div>
           </div>
+          {/* The next round, in a golden ring; it opens for the picture. */}
+          {(phase === "intro" || (asking && announced === roundNumber && !calm)) && (
+            <div className={css.words}>
+              <div className={css.round} data-gone={asking ? "" : undefined} aria-hidden={asking}>
+                <svg viewBox="0 0 400 400" aria-hidden>
+                  <circle cx="200" cy="200" r="186" /><circle cx="200" cy="200" r="158" />
+                  {Array.from({ length: 24 }, (_, i) => <path key={i} d="M191 30v-13h18v13h-12v-7h6" transform={`rotate(${i * 15} 200 200)`} />)}
+                </svg>
+                <span>ROUND</span><strong>{roundNumber}</strong>
+              </div>
+            </div>
+          )}
           {!showsPicture && (
             <div className={css.words} aria-live="polite">
               {phase === "opening" && !counting && <strong className={`${css.number} ${css.unseen}`} aria-hidden>321</strong>}
               {counting && secondsLeft > 0 && <strong key={secondsLeft} className={css.number}>{secondsLeft}</strong>}
-              {phase === "intro" && (
-                <div className={css.round}><span>ROUND</span><strong>{roundNumber}</strong></div>
-              )}
               {(revealing || worthy) && (
                 <div className={css.song}>
                   <strong>{reveal?.title ?? question}</strong>
@@ -165,14 +200,14 @@ export function TvTemple({ phase, startedAt, secondsLeft, totalSeconds, roundNum
         <p className={`${css.corner} ${css.roundPlate}`}>ROUND <strong>{roundNumber}</strong> OF {totalRounds}</p>
         <p className={`${css.corner} ${css.roomPlate}`}>ROOM <strong>{roomCode}</strong></p>
 
-        <h1 className={css.question} data-long={(revealing ? song || question : question).length > 52 ? "" : undefined}>{asking ? question : revealing ? song || question : worthy ? "THE GODS HAVE SPOKEN" : ""}</h1>
+        <h1 className={css.question} data-long={(revealing ? song || question : question).length > 52 ? "" : undefined}>{asking ? question : revealing ? song || question : worthy ? "THE GODS HAVE SPOKEN" : leaves ? kept.title : ""}</h1>
 
         <ol className={css.answers}>
           {[0, 1, 2, 3].map((i) => {
-            const text = options[i] ?? "", told = asking || revealing;
-            const verdict = !judged || reveal?.correct === null ? undefined : i === reveal?.correct ? "right" : "wrong";
+            const text = shownOptions[i] ?? "", told = asking || revealing || leaves;
+            const verdict = !judged || !past || past.correct === null ? undefined : i === past.correct ? "right" : "wrong";
             return (
-              <li key={i} data-empty={told && text ? undefined : ""} data-verdict={verdict} data-size={text.length > 62 ? "small" : text.length > 34 ? "medium" : undefined} style={{ "--colour": OPTION_COLORS[i] } as CSSProperties}>
+              <li key={i} data-empty={told && text ? undefined : ""} data-verdict={verdict} data-size={text.length > 62 ? "small" : text.length > 34 ? "medium" : undefined} style={{ "--colour": OPTION_COLORS[i], "--i": i } as CSSProperties}>
                 {told && text && (
                   <>
                     <b>{String.fromCharCode(65 + i)}</b>
@@ -186,11 +221,12 @@ export function TvTemple({ phase, startedAt, secondsLeft, totalSeconds, roundNum
         </ol>
 
         {/* ── Left stele: who has answered, then the Worthy vote ── */}
-        {revealing ? (
-          <section className={`${css.stele} ${css.left}`} aria-label="Worthy votes">
-            <Chalice votes={reveal.votes} secondsLeft={secondsLeft} totalSeconds={totalSeconds} next={roundNumber >= totalRounds ? "RESULTS IN" : "NEXT IN"} />
+        {(revealing || leaves) && past && (
+          <section key="votes" className={`${css.stele} ${css.left}`} data-gone={leaves ? "" : undefined} aria-label="Worthy votes">
+            <Chalice votes={past.votes} secondsLeft={leaves ? 0 : secondsLeft} totalSeconds={totalSeconds} next={roundNumber >= totalRounds ? "RESULTS IN" : "NEXT IN"} />
           </section>
-        ) : <section className={`${css.stele} ${css.left}`} aria-label="Answers received">
+        )}
+        {phase !== "worthy" && <section key="answered" className={`${css.stele} ${css.left}`} data-gone={revealing || leaves ? "" : undefined} aria-hidden={revealing} aria-label="Answers received">
           <h2>ANSWERED</h2>
           <p className={css.tally}><strong key={answered}>{answered}</strong> / {players.length}</p>
           <ul data-many={players.length > NAMES_THAT_FIT ? "" : undefined} data-tight={players.length > LARGE_NAMES_THAT_FIT ? "" : undefined}>
@@ -204,7 +240,7 @@ export function TvTemple({ phase, startedAt, secondsLeft, totalSeconds, roundNum
         </section>}
 
         {/* ── Right stele: time ── */}
-        <section className={`${css.stele} ${css.right}`} data-last={last ? "" : undefined} data-gone={revealing ? "" : undefined} aria-label="Time left">
+        <section className={`${css.stele} ${css.right}`} data-last={last ? "" : undefined} data-gone={revealing || leaves ? "" : undefined} aria-label="Time left">
           <h2>TIME</h2>
           <div className={css.dial}>
             <svg viewBox="0 0 200 200" aria-hidden>
@@ -221,7 +257,7 @@ export function TvTemple({ phase, startedAt, secondsLeft, totalSeconds, roundNum
           </div>
         </section>
 
-        <Standings key={`standings-${roundNumber}`} ref={tablet} standings={reveal?.standings ?? NOBODY} step={step} shown={revealing} still={calm} />
+        <Standings key={`standings-${reveal ? roundNumber : kept?.roundNumber}`} ref={tablet} standings={(reveal ?? kept?.reveal)?.standings ?? NOBODY} step={step} shown={revealing} still={calm} />
       </div>
 
       {worthy && <GodsHaveSpoken leaving={film} />}

@@ -1,11 +1,11 @@
 "use client";
 
-import type { FormEvent } from "react";
+import { useContext, type FormEvent } from "react";
 
 import { LyreMark } from "@/components/LyreMark";
 
 import css from "./Phone.module.css";
-import { PhoneButton, PhoneShell, Plate, Waiting } from "./PhoneShell";
+import { HarbourContext, PhoneButton, PhoneShell, Plate, Waiting } from "./PhoneShell";
 
 export type PhoneJoinProps = {
   roomCode: string;
@@ -23,6 +23,7 @@ const NEXT = ["gate-open", "temple"] as const;
 
 /** The invitation: the Divine Gate, which opens for whoever has the room code. */
 export function PhoneJoin({ roomCode, nickname, onRoomCode, onNickname, onJoin, joining, crossing, problem }: PhoneJoinProps) {
+  const harbour = useContext(HarbourContext);
   const complete = roomCode.trim().length >= 4 && nickname.trim().length >= 2;
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -33,7 +34,9 @@ export function PhoneJoin({ roomCode, nickname, onRoomCode, onNickname, onJoin, 
       <div className={css.join} data-crossing={crossing ? "" : undefined}>
         <div className={css.brand}>
           <LyreMark />
-          <h1><span>OLYMPUS</span> <span>NIGHT</span></h1>
+          {harbour
+            ? <><h1>JOIN A GAME</h1><p>Athena awaits you at the harbour of Olympus. The room code is on the TV.</p></>
+            : <h1><span>OLYMPUS</span> <span>NIGHT</span></h1>}
         </div>
         <form className={css.invitation} onSubmit={submit} noValidate>
           <Plate className={css.fields}>

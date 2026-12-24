@@ -19,6 +19,22 @@
   background: linear-gradient(to bottom, #060a24 0%, #121b48 58%, #2a3c78 74%, #111a42 100%);
 }
 
+/* Until the world is there: the same night, with its stars and the light of a moon to come. */
+.world[data-scene="loading"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(1.6px 1.6px at 12% 18%, #dfe6ff, transparent), radial-gradient(1.2px 1.2px at 31% 9%, #b9ccff, transparent), radial-gradient(1.8px 1.8px at 47% 26%, #fff3d8, transparent),
+    radial-gradient(1.3px 1.3px at 63% 12%, #dfe6ff, transparent), radial-gradient(1.7px 1.7px at 78% 31%, #c8d6ff, transparent), radial-gradient(1.2px 1.2px at 90% 15%, #fff3d8, transparent),
+    radial-gradient(1px 1px at 30px 40px, rgba(223, 230, 255, 0.8), transparent) 0 0 / 190px 170px, radial-gradient(1px 1px at 120px 90px, rgba(185, 204, 255, 0.6), transparent) 0 0 / 260px 230px,
+    radial-gradient(ellipse 60% 46% at 50% 44%, rgba(126, 150, 240, 0.3), transparent), radial-gradient(ellipse 50% 60% at 18% 20%, rgba(110, 60, 180, 0.24), transparent),
+    radial-gradient(ellipse 70% 30% at 60% 92%, rgba(120, 150, 230, 0.26), transparent);
+  mask-image: linear-gradient(to bottom, #000 55%, rgba(0, 0, 0, 0.5));
+  animation: night 0.8s ease both;
+}
+@keyframes night { from { opacity: 0; } }
+
 /* Its own layer, so the columns stay behind the answers. */
 .flat { position: absolute; inset: 0; isolation: isolate; }
 .scene { position: absolute; inset: 0; opacity: 0; transition: opacity 1.8s ease; }
@@ -66,4 +82,5 @@
 @media (prefers-reduced-motion: reduce) {
   .primary[data-calling] { animation: none; }
   .scene, .dusk { transition: none; }
+  .world[data-scene="loading"]::before { animation: none; }
 }

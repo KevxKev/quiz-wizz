@@ -10,8 +10,8 @@ It has the same structure and rules as the live one, with made-up songs and play
 3. `npm run dev` starts the game at http://localhost:4100 (Ctrl+C stops it).
 4. `npm run db:stop` stops the database when you are done. Your local data is kept.
 
-Playing needs no login: open http://localhost:4100/host for the TV. Only the song list
-(http://localhost:4100/entries) asks for one: username `devhost`, password in `.env.local`.
+Nothing needs a login: open http://localhost:4100/host for the TV and
+http://localhost:4100/entries for the songs.
 
 ## Other commands
 
@@ -24,6 +24,7 @@ Playing needs no login: open http://localhost:4100/host for the TV. Only the son
 | `npm run test:rooms -- --marathon --lifelike` | The same with answers and votes spread over time, for a true picture of the network use (5 minutes) |
 | `npm run test:graphics` | ENTER OLYMPUS, the graphics levels, 4K, the 2D version, and that phones download no 3D (about a minute, needs a graphics card) |
 | `npm run test:songs` | The Library and the Scriptorium |
+| `npm run test:world` | Every way through the 3D world, there and back (needs a graphics card) |
 
 Run these tests one after the other: they share the same songs.
 
@@ -64,9 +65,14 @@ The rest belongs to the moment the new version goes live. Choose a time when nob
    room codes can no longer be listed. **The old version stops working at this point**; going
    back to it means restoring those permissions first.
 
+**Decide before going live:** `migrations/20261224200000_open_library.sql` opens the songs to everyone, as
+the library has no login. Without it the library is empty on the live site. With it, **anyone who
+finds the site can read the answers, and change or delete every song.** Make a backup first, or
+bring in profiles before.
+
 Also check in the dashboard:
 
-- **Authentication → Rate limits:** each new TV browser uses one anonymous sign-in, by default 30 an
+- **Authentication → Rate limits:** each new TV browser, and each browser that opens the library, uses one anonymous sign-in, by default 30 an
   hour from one network. Phones need none.
 - **Realtime → Settings:** private channels must be allowed. Without live messages the game still
   works, but reacts up to five seconds later.

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { lobbyLight, TvLobby } from "@/components/host/TvLobby";
@@ -9,9 +10,11 @@ import { TempleRehearsal, TvTemple, type TemplePhase, type TempleReveal } from "
 import { HallRehearsal, TvHall } from "@/components/host/TvHall";
 import { TvGate } from "@/components/host/TvGate";
 import { HostDesk, type Asking } from "@/components/host/HostDesk";
+import { TvResume } from "@/components/host/TvResume";
 import { TvSummoning } from "@/components/host/TvSummoning";
 import { TvWorld } from "@/components/host/TvWorld";
 import { useLobbyMusic } from "@/components/host/useLobbyMusic";
+import { useBackGuard } from "@/lib/back-guard";
 import { rememberRoom, savedRoom } from "@/lib/host-room";
 import { useSecondsLeft } from "@/lib/use-seconds-left";
 
@@ -183,7 +186,8 @@ function HostScreen() {
             setResuming(false);
             return;
           }
-          if (now.status !== "lobby" && now.status !== "finished") setNeedsResumeClick(true);
+          // Whoever came through the main menu has clicked already.
+          if (now.status !== "lobby" && now.status !== "finished" && !navigator.userActivation?.hasBeenActive) setNeedsResumeClick(true);
           if (now.status === "lobby") setArriving("far");
         }
         first = false;
@@ -211,13 +215,13 @@ function HostScreen() {
   const musicReturnsAt = finished && phaseStartedAt !== null ? phaseStartedAt + (hasPlayers ? ceremonyFor(ranked.length).crown + 2.8 : 2) * 1000 : null;
   const fadeOutMusic = useLobbyMusic(room?.status, opening ? phaseEndsAt : null, musicReturnsAt);
 
-  // The last song of the game fades instead of being cut, before the fanfare.
+  // Every song fades at the end of its round instead of being cut; the last one before the fanfare.
   const lastRound = room != null && room.current_round_number >= (room.total_rounds ?? 5) && (room.status === "revealed" || room.status === "worthy_playing");
   useEffect(() => {
-    if (!lastRound || phaseEndsAt === null) return;
-    const timer = window.setTimeout(() => void clipPlayerRef.current?.fadeOut(850), Math.max(0, phaseEndsAt - serverNow() - 850));
+    if ((room?.status !== "revealed" && room?.status !== "worthy_playing") || phaseEndsAt === null) return;
+    const ms = lastRound ? 850 : 500, timer = window.setTimeout(() => void clipPlayerRef.current?.fadeOut(ms), Math.max(0, phaseEndsAt - serverNow() - ms));
     return () => window.clearTimeout(timer);
-  }, [lastRound, phaseEndsAt]);
+  }, [lastRound, room?.status, phaseEndsAt]);
 
   // The picture stays hidden until the clip really runs: before that YouTube shows the
   // video's title and thumbnail, which would give the answer away.
@@ -482,6 +486,19 @@ function HostScreen() {
     void supabase.rpc("host_skip_ceremony", { p_room_id: room.id }).then(() => {});
   }, [phaseStartedAt, room, supabase]);
 
+  // Back to the main menu: the room stays open, and HOST A GAME leads back to it.
+  const router = useRouter();
+  const [homeward, setHomeward] = useState(false);
+  const goHome = () => {
+    setAsking(null);
+    setHomeward(true);
+    void fadeOutClip();
+    window.setTimeout(() => router.push("/"), 380);
+  };
+  const fadeOutClip = () => clipPlayerRef.current?.fadeOut(350);
+  const playingNow = room !== null && room.status !== "lobby" && room.status !== "finished";
+  useBackGuard(playingNow && !homeward, () => setAsking({ kind: "menu" }));
+
   const configuredSiteUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? "").trim().replace(/\/$/, "");
   const [runtimeOrigin] = useState(() => (typeof window === "undefined" ? "" : window.location.origin)); // only ever drawn behind the host gate, in the browser
   // Prefer the actual browser origin (always accurate) over the env var which may point to an old deployment
@@ -508,7 +525,8 @@ function HostScreen() {
       players={opening ? players.map((p) => ({ ...p, is_ready: true })) : players}
       totalRounds={selectedTotalRounds}
       creatingRoom={isCreatingRoom}
-      leaving={opening}
+      leaving={opening || homeward}
+      onMenu={() => { if (players.length) setAsking({ kind: "menu" }); else goHome(); }}
       arriving={arriving}
       onCreateRoom={handleNewRoom}
       onSelectRounds={(n) => void handleSelectTotalRounds(n)}
@@ -516,8 +534,9 @@ function HostScreen() {
     />
   );
 
+  const templePhase: TemplePhase = opening ? "opening" : room?.status === "playing" ? "intro" : room?.status === "revealed" ? "reveal" : room?.status === "worthy_playing" ? "worthy" : "question";
   const renderTemple = () => {
-    const phase: TemplePhase = opening ? "opening" : room?.status === "playing" ? "intro" : room?.status === "revealed" ? "reveal" : room?.status === "worthy_playing" ? "worthy" : "question";
+    const phase = templePhase;
     const clipSeconds = Math.max(5, (round?.clip_end_seconds ?? 15) - (round?.clip_start_seconds ?? 0));
     const phaseSeconds = phase === "reveal" || phase === "worthy" ? getPhaseDurationSeconds(room!.status) : clipSeconds;
     const thisClip = clip.key === clipKey ? clip : null;
@@ -529,6 +548,7 @@ function HostScreen() {
       <TvTemple
         phase={phase}
         startedAt={phaseStartedAt}
+        endsAt={phaseEndsAt}
         secondsLeft={phaseSecondsLeft}
         totalSeconds={phaseSeconds}
         roundNumber={room?.current_round_number ?? 0}
@@ -603,7 +623,7 @@ function HostScreen() {
       startedAt={hallSince}
       onSkip={skippedCeremony === phaseStartedAt ? undefined : handleSkipCeremony}
       onPlayAgain={() => void handlePlayAgain()}
-      onMainMenu={() => { setArriving(true); void handleReturnToMenu(); }}
+      onLobby={() => { setArriving(true); void handleReturnToMenu(); }}
     />
   );
 
@@ -655,24 +675,12 @@ function HostScreen() {
             players={players} requests={game?.requests ?? []} roomCode={room.code}
             offline={offline} message={statusMsg}
             asking={asking} onAsk={setAsking}
-            onRemove={(id) => void handleRemovePlayer(id)} onReturn={(id, allow) => void handleReturnRequest(id, allow)} onNewRoom={() => void handleCreateRoom()}
+            onRemove={(id) => void handleRemovePlayer(id)} onReturn={(id, allow) => void handleReturnRequest(id, allow)} onNewRoom={() => void handleCreateRoom()} onMenu={goHome}
           />
         )}
+        {room && inTemple && <TvResume waiting={needsResumeClick} phase={templePhase} roomCode={room.code} onResume={handleResumeClick} />}
       </TvWorld>
 
-      {needsResumeClick && room && (
-        <button
-          type="button"
-          onClick={handleResumeClick}
-          style={{ position: "absolute", inset: 0, zIndex: 200, border: "none", background: "rgba(7,5,26,.88)", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}
-        >
-          <Panel glow style={{ padding: "34px 54px", textAlign: "center" }}>
-            <p style={{ color: `${TX}55`, fontSize: 12, letterSpacing: ".3em", marginBottom: 10 }}>ROOM {room.code} · GAME IN PROGRESS</p>
-            <p className="gold-shimmer" style={{ fontFamily: "Cinzel,serif", fontSize: 44, fontWeight: 900, letterSpacing: ".1em", lineHeight: 1.1 }}>CLICK TO RESUME</p>
-            <p style={{ color: `${TX}55`, fontSize: 13, marginTop: 12 }}>The game kept going. The click lets the browser play sound again.</p>
-          </Panel>
-        </button>
-      )}
     </div>
   );
 }

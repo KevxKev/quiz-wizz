@@ -37,28 +37,28 @@ Colour is never the only signal. Players beyond eight appear as name tags above 
 
 ## The Gateway to Olympus
 
-Main menu, sign-in and room creation. They are one place: a line of light runs from the Divine Gate over the altar to the sanctuary of the lobby, and the camera really travels along it. The world is loaded once and goes on across page changes, and so does the song.
+Main menu, Divine Gate and room creation. They are one place: a line of light runs from the Divine Gate over the altar to the sanctuary of the lobby, and the camera really travels along it. The world is loaded once and goes on across page changes, and so does the song.
 
-**ENTER OLYMPUS.** The first thing anyone sees is the first picture of the opening flight, as a still, with the title and ENTER OLYMPUS. Behind it the real world gets ready and quietly takes the still's place: same view, nothing moves. The click starts the flight and the song's first bar together. Pressed too early, it says OLYMPUS AWAKENS and opens by itself. In the same browser session it appears once; after that the menu is simply there. The stills (`opening.webp`, `menu.webp`) are painted by the game itself: run `make_opening_art.mjs` after any change to the world, or the picture will jump.
+**ENTER OLYMPUS.** The first thing anyone sees is the first picture of the opening flight, as a still, with the title and ENTER OLYMPUS. Behind it the real world gets ready and quietly takes the still's place: same view, nothing moves. The click starts the flight and the song's first bar together. Pressed too early, it says OLYMPUS AWAKENS and opens by itself. In the same browser session it appears once; after that the menu is simply there. The stills (`opening.webp`, `menu.webp`, and `harbour.webp` for `/join`) are painted by the game itself: run `make_opening_art.mjs` after any change to the world, or the picture will jump.
 
 **The main menu.** The whole realm under a great moon. Each choice is a place, with a sign standing at it:
 
 | Choice | Place | Its light | When highlighted | When chosen |
 |---|---|---|---|---|
 | HOST A GAME | The sanctuary, largest and brightest | Gold | The camera leans in, the sign lights up | Flight through the opening gate to the altar |
-| JOIN A GAME | The harbour, a round temple with a beacon | Blue | Beacon and marble brighten | The camera approaches, then night falls over the plain join page |
-| ADD ENTRY | The treasury, a second gate with a golden lyre | Violet and gold | Its doors open a crack, the marble brightens | Flight past the sanctuary to the treasury gate |
+| JOIN A GAME | The harbour, a round temple with a beacon, and Athena on its landing | Blue | Beacon and marble brighten | The camera glides down to the landing; the code and the name are asked for beside the view |
+| LIBRARY OF THE MUSES | A domed library behind a second gate; nothing stands on the dome | Violet and gold | Its doors open a crack, the marble brightens | To the golden doors, and through them into the library |
 
 The signs are ordinary links: mouse, touch, Tab, arrow keys and Enter all work.
 
-**The Divine Gate** guards two places in two ways.
+**The Divine Gate** opens by itself.
 
 - **Hosting** never asks for a password. The gate opens by itself as soon as the TV has its invisible pass. It stays closed, with the reason and TRY AGAIN, only when the game server cannot be reached.
-- **The song vault** asks for username and password beside the closed doors. They open once, right after signing in; whoever is already signed in never sees them.
+- **The library** is open to all. Its doors open as the camera comes; while the hall is still loading, the camera waits in front of them.
 
 **The Summoning.** Golden rings turn around a light on the altar. CREATE ROOM speeds them up; when the room exists, the light leaps to the sanctuary and the camera follows it into the lobby. If creating fails, the altar calms down and the message appears. A TV that still has a room goes straight to its lobby.
 
-**Reduced motion:** no flights; the next place is simply there. **Phones:** the menu and the vault's sign-in are flat, silent and load nothing of the 3D world.
+**Reduced motion:** no flights; the next place is simply there. **Phones:** the menu is flat, silent and loads nothing of the 3D world.
 
 **Sounds:** four more from `build_sounds.py`, all in D: moving between choices, choosing, the gate, the summoning. Dionysos After Dark starts with the first click or key when the browser blocks it before.
 
@@ -71,7 +71,7 @@ Pure black figures, in the spirit of Greek vase painting: sculpted bodies with s
 | Zeus | Broad shoulders, laurel wreath, beard, thunderbolt that floats around him | The glowing doorway | Medley: the Swim (the thunderbolt flies into his raised fist), the Twist, the Cabbage Patch, free steps |
 | Poseidon | Trident, crown of pearls | End of the right colonnade | Charleston |
 | Dionysus | Belly, vine wreath, cup | Right islet | The Twist |
-| Athena | Crested helmet, long dress | Left islet, which floats between the harbour and the temple in the main menu and rises to its lobby place during the flight; also the landing of the join island | Whirling dance |
+| Athena | Crested helmet, long dress | Always on the landing of the harbour, wherever that is (see "The travelling harbour") | Whirling dance |
 | Hermes | Winged hat and ankles | Right islet | Russian squat kicks |
 
 In the temple they dance on the roof during the opening only, so the great frame has the room it needs. Dionysus, Zeus and Poseidon return for the first five seconds of a Worthy song. They gather from glowing embers and scatter into them on the spot; they never sink through the marble or the video.
@@ -151,7 +151,7 @@ The results: an open marble colonnade at the summit, where a dark moon stands in
 - Equal scores keep the order of the game (faster right answers). When that decides the champion, the podium says so.
 - Every vote for another game makes the champion's flame leap.
 - All five gods dance on top of the colonnade: Dionysus and Zeus on the left, Poseidon, Athena and Hermes on the right, beside the champion's name and never over it.
-- **PLAY AGAIN** flies forward into the eclipse and through the dark blue of the night to the stair of the temple. **MAIN MENU** rises into the blue night and comes down to the lobby.
+- **PLAY AGAIN** rises into the stars and comes down to the Temple of Dionysus. **BACK TO THE LOBBY** rises into the same stars and comes down to the great temple.
 
 The alignment rule is the same as in the temple: change `build_hall.py`, `HALL` in `layout.ts` and `TvHall.module.css` together. The timings are in `ceremony()` in `lib/ceremony.ts`; the fanfare in `build_sounds.py` follows them.
 
@@ -173,8 +173,10 @@ New artwork: `build_phone.py` renders the brazier, chalice and laurel; `make_pho
 
 One quiet hall for the host's work. The Library (`/entries`) is where songs are found; the Scriptorium (`/submit`, and `/submit?edit=…`) is its writing desk. Here reading comes before ornament.
 
-- **Still pictures, not live 3D.** `build_library.py` renders the hall and the desk, each wide and tall; `make_library_art.mjs` compresses them into `public/olympus/library/` (31 to 109 KB each). CSS adds candle flicker and a little dust on wide screens. The script prints where the flames are: after a new render, copy these positions into `FLAMES`.
-- **One place, two rooms.** `app/(treasury)/layout.tsx` keeps the hall and the sign-in while the page changes, so going from one to the other is a short glide with no second check. Search, selection, scroll position and unsaved work are kept while the tab is open and forgotten on sign-out.
+- **On a computer it is a real place.** `build_muses.py` builds the interior behind the treasury's doors: a nave with shelves, a round hall with a golden lyre under a night-blue dome, three great windows with the real Olympus outside, and the Scriptorium's desk in a bay of its own that looks at the great temple. `library_plan.py` has the measures that inside and outside share, so windows, dome and doors are the same from both sides. Between shelves and desk the camera only turns and takes a few steps (at most 1.7 s), and the page never waits for it.
+- **It is loaded only when somebody goes there** (3.3 MB), and drawn only while its doors are open. At rest it is drawn 24 times a second.
+- **Pictures for phones, the 2D version and the first moment of a direct visit:** `make_library_art.mjs` photographs the 3D library, wide and tall, into `public/olympus/library/`. Run it again after any change to the hall.
+- **One place, two rooms.** `app/(treasury)/layout.tsx` keeps the hall while the page changes, so going from one to the other is a short glide. Search, selection, scroll position and unsaved work are kept while the tab is open. There is no login: the library is open to all.
 - **Browsing is dense.** Compact rows with picture, title, artist, mode and category. The chosen song opens beside the list on wide screens and as a sheet on phones.
 - **Writing has three parts:** I the video, II the song, III the question. The correct answer is a gold plate with the word CORRECT, never colour alone.
 - **The database has the last word.** Only songs that failed to reach it are shown from the browser, marked "Only in this browser".
@@ -189,7 +191,14 @@ One quiet hall for the host's work. The Library (`/entries`) is where songs are 
 - **Moves begin and end at rest:** `smootherstep`, not `smoothstep`. Anything heavy waits until `camera.userData.flying` is false.
 - **Turning:** use `mixTurn`, never `slerpQuaternions` with the same object as input and output; that one silently does not turn and ends in a jump.
 - **The gate** stays open until the camera is through. Names and panels appear only when the camera is nearly there.
-- **Leaving the 3D world** (player page, library) always passes through a short night.
+- **The travelling islands.** There is one Athena, on one harbour: on the left in the main menu, on the right of the temple in the Summoning and the lobby. The islet of Dionysus and Hermes takes the other side. Nobody may see them change places, so nothing goes by the clock: `unseen.ts` works out what the camera can see past the gate's marble and through its open doors, and an island leaves or appears only where nobody can see it. After the gate one only sees it come to rest, never arrive from far. On the way in the harbour uses a trick of the cinema: it already stands at its new place, hidden by the gate, while the old one slips out of the picture on the left.
+- **What does not belong to the lobby floats away** (`floatAway` in `Realm.tsx`): the library and the far islets drift out of the picture while the camera arrives, and are no longer drawn only after that. They come back the same way.
+- **No mist in an open doorway.** Behind the Divine Gate one sees what is really there; the library's light returns only when its doors are closed.
+- **Every change of place has its own way:** doors for the gate and the library, stars between the temple, the theatre and the hall (all places share one sky), clouds only for what is far apart. No plain colour, no flash. A page's panels come when the camera is nearly there (`lib/camera-place.ts`), or at once on a click or key.
+- **Backwards is a journey, too.** MAIN MENU in the lobby, the browser's Back and Forward, and turning round halfway all lead through the same gates. A running game asks first (`lib/back-guard.ts`), and so does a lobby with players in it; the room stays open.
+- **From round to round** the video sinks into the dark of its frame, a golden ring opens there with the number of the round, and the answer panels turn to the new answers. All of it fits into the second there always was.
+- **After a refresh** the temple shows the running game at once and asks for one touch, in its own words, for the sound (`TvResume.tsx`). The clock is the database's and never waits.
+- **Joining on a computer** happens at the harbour (`TvHarbour.tsx`). Whoever opens `/join` directly gets the same view as a picture, without 3D; phones keep their own.
 - **Nothing is shown for the first time during a flight.** While the menu loads or rests, everything is drawn once unseen (`backstage.ts` for the 3D world, `Rehearsals.tsx` for text and panels, one after the other). The theatre is prepared while the camera rests at the altar.
 
 ## Speed and quality
@@ -208,14 +217,15 @@ One quiet hall for the host's work. The Library (`/entries`) is where songs are 
 
 ## Working on it
 
-- **See it without a game:** `npm run dev`, then `/preview` (buttons at the top, or `/preview?players=8&ready=3`). For the gateway: `/preview?arrival=menu`, `gate`, `problem`, `sign-in`, `altar` or `lobby`. For the temple: `/preview?phase=opening` or `/preview?phase=question&mode=audio-only&players=8&answered=3`. For the reveal: `/preview?phase=reveal&players=8&votes=2`, with `&case=ties`, `nobody right`, `nobody answered` or `first round`, and `&text=long`. For the celebration: `/preview?phase=worthy`. For the results: `/preview?phase=hall&players=8&votes=3`, with `&finish=tie for first`, `all equal` or `no points`.
+- **See it without a game:** `npm run dev`, then `/preview` (buttons at the top, or `/preview?players=8&ready=3`). For the gateway: `/preview?arrival=menu`, `gate`, `problem`, `altar` or `lobby`. For the temple: `/preview?phase=opening` or `/preview?phase=question&mode=audio-only&players=8&answered=3`. For the reveal: `/preview?phase=reveal&players=8&votes=2`, with `&case=ties`, `nobody right`, `nobody answered` or `first round`, and `&text=long`. For the celebration: `/preview?phase=worthy`. For the results: `/preview?phase=hall&players=8&votes=3`, with `&finish=tie for first`, `all equal` or `no points`.
 - **See the phone:** `/preview`, button "Phones", or `/preview/phone` on a real phone. Any state directly: `/preview/phone?state=question`, with `join`, `lobby`, `opening`, `intro`, `question`, `reveal`, `worthy`, `hall`, `standings`, `loading`, `expired` or `offline`. Extras: `&ready`, `&picked=B`, `&answer=wrong`, `&voted`, `&after=30&place=2&players=8&tie`, `&text=long`, `&bare`.
 - **Rooms and players on phones:** `/preview/phone?state=taken`, `already`, `waiting`, `removed` or `notice`.
 - **See the Library and the Scriptorium:** `/preview`, buttons "Library" and "Scriptorium", with invented songs and nothing saved. Directly: `/preview/treasury?room=library&songs=300` or `?room=scriptorium&edit=song-3`, with `&case=loading`, `empty`, `unreachable` or `refused`.
 - **Test song administration:** `npm run test:songs`, on the local database only. Never at the same time as `npm run test:game`: they share the same songs.
 - **2D version:** add `?scene=off`. It is also used automatically when 3D is missing or fails. Reduced-motion settings stop the camera.
 - **Test the opening and the graphics levels:** `npm run test:graphics`, best on a production build.
-- **Change the model or its baked light:** edit `build_gateway.py`, `build_sanctuary.py`, `build_theatre.py`, `build_tablet.py` or `build_hall.py`; their first lines give the command. `kit.py` holds the pieces they share. Keep `components/olympus3d/layout.ts` in step.
+- **Test every way through the world, there and back:** `npm run test:world`, on the local database.
+- **Change the model or its baked light:** edit `build_gateway.py`, `build_muses.py`, `build_sanctuary.py`, `build_theatre.py`, `build_tablet.py` or `build_hall.py`; their first lines give the command. `kit.py` holds the pieces they share. Keep `components/olympus3d/layout.ts` in step.
 - **Code:** `components/host/WorldStage.tsx` (keeps the one 3D world alive across pages), `TvWorld.tsx` (the world behind all TV screens), `TvMenu.tsx`, `TvGate.tsx`, `TvSummoning.tsx`, `TvLobby.tsx`, `TvTemple.tsx`, `TvReveal.tsx` and `TvHall.tsx` (interface), `components/olympus3d/` (3D), `components/phone/` (phones). None of them touches game logic.
 - **Real YouTube playback** works in a normal browser (confirmed by hand in December 2026). YouTube does not send video to automated browsers, so the automated test plays with a stand-in. It proves that the game gives the player the right orders, not that a given clip still plays.
 
@@ -224,10 +234,12 @@ One quiet hall for the host's work. The Library (`/entries`) is where songs are 
 1. **At most 24 players** in a room. Done.
 2. **ENTER OLYMPUS:** a first click before the opening flight, so that its music may play. Done.
 3. **Only the host removes a player**, by hand. Nobody is removed or left out for being inactive. Done.
-4. **The song administration is called LIBRARY OF THE MUSES** everywhere, also in the main menu. Later.
+4. **The song administration is called LIBRARY OF THE MUSES** everywhere, also in the main menu. Done.
 5. **The Worthy celebration after seven rounds without one stays.**
 6. **The gods get a subtle moonlit outline** and stay mysterious silhouettes. Later.
-7. **A real, light 3D Library of the Muses**, in the phase for cinematic continuity. Later.
+7. **A real, light 3D Library of the Muses.** Done.
+8. **One Athena:** her harbour travels with the camera. Nothing stands on the library's dome. Done.
+9. **No username or password anywhere**, also not for the library. Profiles may come later. Done.
 
 ## The host's desk
 
@@ -235,5 +247,5 @@ The host's controls (`HostDesk.tsx`) stay out of the show: one quiet PLAYERS but
 
 ## Still to do, on request
 
-1. Continuity and sound across the whole game (next).
-2. Final artistic refinement.
+1. Artistic quality and sound design (next).
+2. Final polish.

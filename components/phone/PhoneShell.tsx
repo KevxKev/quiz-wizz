@@ -24,6 +24,8 @@ type Backdrop = {
   /** Pictures that will be needed soon. */
   next?: readonly Place[];
 };
+/** On a computer the joining screens stand in the harbour of the 3D world (host/TvHarbour). */
+export const HarbourContext = createContext(false);
 const StageContext = createContext<(backdrop: Backdrop) => void>(() => {});
 
 /** The world behind the phone's screens. It stays while the screens change, so one place fades
@@ -43,17 +45,19 @@ export function PhoneStage({ children }: { children: ReactNode }) {
   }, [next]);
 
   return (
-    <main className={css.phone} data-look={backdrop?.look} data-mood={backdrop?.mood} data-journey={backdrop?.journey} style={{ "--since": `${-(backdrop?.since ?? 0)}s` } as CSSProperties}>
-      <div className={css.world} aria-hidden>
-        <div className={css.place}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          {seen.map((name) => <img key={name} src={picture(name)} alt="" data-place={name} data-on={name === backdrop?.place ? "" : undefined} draggable={false} />)}
+    <div className={css.desk}>
+      <main className={css.phone} data-look={backdrop?.look} data-mood={backdrop?.mood} data-journey={backdrop?.journey} style={{ "--since": `${-(backdrop?.since ?? 0)}s` } as CSSProperties}>
+        <div className={css.world} aria-hidden>
+          <div className={css.place}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {seen.map((name) => <img key={name} src={picture(name)} alt="" data-place={name} data-on={name === backdrop?.place ? "" : undefined} draggable={false} />)}
+          </div>
+          <div className={css.shade} />
+          <div className={css.motes}>{Array.from({ length: 14 }, (_, i) => <i key={i} style={{ "--i": i, "--x": (i * 37) % 100, "--t": 9 + (i * 5) % 8, "--z": 2 + (i % 3) } as CSSProperties} />)}</div>
         </div>
-        <div className={css.shade} />
-        <div className={css.motes}>{Array.from({ length: 14 }, (_, i) => <i key={i} style={{ "--i": i, "--x": (i * 37) % 100, "--t": 9 + (i * 5) % 8, "--z": 2 + (i % 3) } as CSSProperties} />)}</div>
-      </div>
-      <StageContext value={show}>{children}</StageContext>
-    </main>
+        <StageContext value={show}>{children}</StageContext>
+      </main>
+    </div>
   );
 }
 

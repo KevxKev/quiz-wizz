@@ -70,6 +70,8 @@
 }
 .title h1 span { display: block; font-size: calc(112 * var(--u)); letter-spacing: 0.045em; margin-right: -0.045em; }
 .title h1 span + span { font-size: calc(70 * var(--u)); letter-spacing: 0.5em; margin-right: -0.5em; margin-top: calc(10 * var(--u)); }
+.title, .scrim { transition: opacity 0.9s ease; }
+.stage[data-away] .title, .stage[data-away] .scrim { opacity: 0; }
 .title p { margin: calc(20 * var(--u)) 0 0; font-size: calc(18 * var(--u)); font-weight: 600; letter-spacing: 0.3em; margin-right: -0.3em; color: var(--mist); }
 
 /* ── Destinations ────────────────────────────────────────── */

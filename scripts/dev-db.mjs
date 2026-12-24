@@ -1,4 +1,4 @@
-// Starts (or resets) the local Supabase database, creates the login for the song list
+// Starts (or resets) the local Supabase database, creates an admin account (nothing asks for it at the moment)
 // and points .env.local at it. Only ever talks to this computer.
 //   npm run db:start   start, keeping existing local data
 //   npm run db:reset   start over with fresh sample data
@@ -49,7 +49,7 @@ async function api(path, options = {}) {
 
 const env = readEnvFile();
 const password = env.DEV_HOST_PASSWORD || randomBytes(9).toString("base64url");
-const email = `${HOST_USERNAME}@olympus-night.invalid`; // same rule as components/AdminGate.tsx
+const email = `${HOST_USERNAME}@olympus-night.invalid`;
 
 const { users } = await api("/auth/v1/admin/users?per_page=1000");
 const existing = users.find((user) => user.email === email);
@@ -76,12 +76,12 @@ writeFileSync(
     "NEXT_PUBLIC_SITE_URL=http://localhost:4100",
     `NEXT_PUBLIC_SUPABASE_URL=${apiUrl}`,
     `NEXT_PUBLIC_SUPABASE_ANON_KEY=${publicKey}`,
-    "# Login for the song list, http://localhost:4100/entries (playing needs none)",
+    "# Admin account of the local database; the game itself never asks for a login",
     `DEV_HOST_USERNAME=${HOST_USERNAME}`,
     `DEV_HOST_PASSWORD=${password}`,
     "",
   ].join("\n"),
 );
 
-console.log(`\nLocal database ready. Song list login: ${HOST_USERNAME} (password in ${ENV_FILE}).`);
+console.log(`\nLocal database ready.`);
 console.log("Next: npm run dev, then open http://localhost:4100");

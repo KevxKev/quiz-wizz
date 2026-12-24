@@ -18,6 +18,7 @@ import { Hall } from "./Hall";
 import { BRAZIERS, CAMERA, DESTINATIONS, LIGHT, REALM, WORTHY } from "./layout";
 import type { Scene } from "./mood";
 import { paintingsDone } from "./paint";
+import { Muses } from "./Muses";
 import { Realm } from "./Realm";
 import { Sanctuary } from "./Sanctuary";
 import { restWhileHidden } from "./ShadowGods";
@@ -140,9 +141,10 @@ function Curtain({ places, needs, composer, onRaise, onReady }: { places: Places
 /** Prepares a hidden place while another one is showing, so that the camera does not stutter when
     it gets there. It waits while the camera flies or the players listen, unless the place is
     `urgent`: the camera is on its way there. */
-function Rehearsal({ places, place, urgent }: { places: Places; place: Place; urgent: boolean }) {
+function Rehearsal({ places, place, extra, urgent, onDone }: { places: Places; place: Place; /** Something within that place, instead of the place itself. */ extra?: RefObject<THREE.Group | null>; urgent: boolean; onDone?: () => void }) {
   const get = useThree((s) => s.get);
-  const hurry = useRef(urgent);
+  const hurry = useRef(urgent), done = useRef(onDone);
+  useEffect(() => { done.current = onDone; });
   useEffect(() => { hurry.current = urgent; }, [urgent]);
   useEffect(() => {
     let cancelled = false;
@@ -152,11 +154,37 @@ function Rehearsal({ places, place, urgent }: { places: Places; place: Place; ur
     const swap = () => {
       const groups = Object.entries(places).map(([name, ref]) => ({ name, group: ref.current, shown: ref.current?.visible ?? false }));
       for (const g of groups) if (g.group) g.group.visible = g.name === place;
-      return () => { for (const g of groups) if (g.group) g.group.visible = g.shown; };
+      const inside = extra?.current, was = inside?.visible ?? false;
+      if (inside) inside.visible = true;
+      return () => { for (const g of groups) if (g.group) g.group.visible = g.shown; if (inside) inside.visible = was; };
     };
-    inLine(async () => { if (!cancelled && places[place].current) await prepare({ gl, scene, turn }, [places[place].current], swap); });
+    inLine(async () => {
+      const what = (extra ?? places[place]).current;
+      if (cancelled || !what) return;
+      await prepare({ gl, scene, turn }, [what], swap);
+      if (!cancelled) done.current?.();
+    });
     return () => { cancelled = true; };
-  }, [get, places, place]);
+  }, [get, places, place, extra]);
+  return null;
+}
+
+/** The library is only drawn while its doors are open or the camera is within. */
+function Threshold({ library, ready }: { library: RefObject<THREE.Group | null>; ready: boolean }) {
+  useFrame(({ camera }) => {
+    // eslint-disable-next-line react-hooks/immutability -- three.js objects are changed in place
+    if (library.current && ready) library.current.visible = Boolean(camera.userData.outside) && (Boolean(camera.userData.library) || Boolean(camera.userData.enters));
+  });
+  return null;
+}
+/** While somebody works in the library, the flames behind the page need no more than this. */
+const CALM_FPS = 24;
+function Slowly() {
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => {
+    const timer = window.setInterval(() => invalidate(), 1000 / CALM_FPS);
+    return () => window.clearInterval(timer);
+  }, [invalidate]);
   return null;
 }
 
@@ -270,8 +298,8 @@ export default function OlympusScene({ show, flames, power, encores, listening, 
   const [settled, setSettled] = useState(false);
   const running = begun && !hold;
   // Before there is a room, nothing of the game itself is loaded.
-  const outside = show.place === "realm";
-  const fromAfar = start === "realm";
+  const outside = show.place === "realm" || show.place === "library";
+  const fromAfar = start === "realm" || start === "library";
   const [near, setNear] = useState(false);
   useEffect(() => {
     if (!begun || outside) return;
@@ -299,14 +327,16 @@ export default function OlympusScene({ show, flames, power, encores, listening, 
     return () => window.clearTimeout(timer);
   }, [crossing]);
   const calling = crossing || (show.place === "realm" && show.focus === "host") ? 0.9 : 0;
-  const [visited, setVisited] = useState({ realm: false, sanctuary: false, theatre: false, hall: false });
+  const [visited, setVisited] = useState({ realm: false, sanctuary: false, theatre: false, hall: false, library: false });
   const wanted = {
     realm: visited.realm || outside,
     sanctuary: visited.sanctuary || outside || show.place === "sanctuary" || show.place === "opening" || settled || (begun && start === "hall"),
     theatre: visited.theatre || (begun && near) || show.place === "opening" || show.place === "theatre",
     hall: visited.hall || settled || show.place === "hall",
+    // Only for those who go there, but as soon as they turn to its doors.
+    library: visited.library || show.place === "library" || (show.place === "realm" && (show.view === "vault" || show.focus === "entry")),
   };
-  if (wanted.realm !== visited.realm || wanted.sanctuary !== visited.sanctuary || wanted.theatre !== visited.theatre || wanted.hall !== visited.hall) setVisited(wanted);
+  if (wanted.realm !== visited.realm || wanted.sanctuary !== visited.sanctuary || wanted.theatre !== visited.theatre || wanted.hall !== visited.hall || wanted.library !== visited.library) setVisited(wanted);
   const sanctuary = useRef<THREE.Group>(null);
   const theatre = useRef<THREE.Group>(null);
   const hall = useRef<THREE.Group>(null);
@@ -316,16 +346,21 @@ export default function OlympusScene({ show, flames, power, encores, listening, 
   if (show.place === "hall" && (show.since !== ceremony.since || show.players !== ceremony.players)) setCeremony(show);
   const revelSince = show.place === "theatre" && show.view === "worthy" ? show.since : null;
   const party = usePassed(revelSince, PARTY) === 0 && revelSince !== null;
-  const parts = useMemo(() => (["realm", "sanctuary", "theatre", "hall"] as const).filter((part) => visited[part]), [visited]);
+  const parts = useMemo(() => (["realm", "sanctuary", "theatre", "hall", "library"] as const).filter((part) => visited[part]), [visited]);
   const realm = useRef<THREE.Group>(null);
-  const [needs] = useState(() => (start === "realm" ? [sanctuary, realm] : start === "theatre" ? [theatre] : start === "hall" ? [hall] : [sanctuary]));
+  const library = useRef<THREE.Group>(null);
+  const [inner, setInner] = useState(start === "library");
+  const openLibrary = useCallback(() => setInner(true), []);
+  const [resting, setResting] = useState(false);
+  const slow = resting && show.place === "library" && inner;
+  const [needs] = useState(() => (start === "library" ? [sanctuary, realm, library] : start === "realm" ? [sanctuary, realm] : start === "theatre" ? [theatre] : start === "hall" ? [hall] : [sanctuary]));
   const handleReady = useCallback(() => { setBegun(true); onReady(); }, [onReady]);
 
   return (
     <Canvas
       dpr={dpr}
       // While it waits at its first view, nothing moves and nothing needs drawing.
-      frameloop={paused || (hold && begun) ? "never" : "always"}
+      frameloop={paused || (hold && begun) ? "never" : slow ? "demand" : "always"}
       // Asking the graphics card about every finished shader makes it stop and wait; only of use to developers.
       onCreated={({ gl }) => { gl.debug.checkShaderErrors = process.env.NODE_ENV !== "production"; if (first.smallTextures) smallTextures(gl); }}
       gl={{ antialias: false, powerPreference: "high-performance", stencil: false }}
@@ -335,35 +370,43 @@ export default function OlympusScene({ show, flames, power, encores, listening, 
       <Order parts={parts} />
       <Resolution profile={profile} composer={composer} onDpr={setDpr} />
       {hold && begun && !paused && <FirstMoment />}
-      {onQuality && running && <Pace level={quality} onChange={onQuality} onHopeless={onFail} />}
+      {slow && <Slowly />}
+      {onQuality && running && !slow && <Pace level={quality} onChange={onQuality} onHopeless={onFail} />}
       <ContextGuard onFail={onFail} />
       <fogExp2 attach="fog" args={[LIGHT.fog, LIGHT.haze]} />
       <Suspense fallback={null}>
-        <CameraRig show={show} calm={calm} begun={running} stride={profile.stride} board={board} onPlace={setPlace} />
+        <CameraRig show={show} calm={calm} begun={running} inner={inner} stride={profile.stride} board={board} onPlace={setPlace} onRest={setResting} />
         <Sky calm={calm} moon={place !== "hall"} />
         <Clouds share={profile.particles} />
         <Motes share={profile.particles} />
         {wanted.sanctuary && (
           <Suspense fallback={null}>
             <group ref={sanctuary} visible={place === "sanctuary"}>
-              <Sanctuary power={Math.max(power, calling)} calm={calm} leaving={show.place === "opening"} />
+              <Sanctuary show={show} power={Math.max(power, calling)} calm={calm} leaving={show.place === "opening"} />
               <Flames states={flames} />
             </group>
             <Rest place={sanctuary} />
             <PlateTracker plates={plates} />
-            {start !== "realm" && start !== "sanctuary" && start !== "opening" && <Rehearsal places={places} place="sanctuary" urgent={show.place === "sanctuary"} />}
+            {!fromAfar && start !== "sanctuary" && start !== "opening" && <Rehearsal places={places} place="sanctuary" urgent={show.place === "sanctuary"} />}
           </Suspense>
         )}
         {wanted.realm && (
           <Suspense fallback={null}>
-            <group ref={realm}><Realm show={show} calm={calm} begun={running} share={profile.particles} /></group>
+            <group ref={realm}><Realm show={show} calm={calm} begun={running} share={profile.particles} inner={inner} /></group>
             <SignTracker signs={signs} />
+          </Suspense>
+        )}
+        {wanted.library && (
+          <Suspense fallback={null}>
+            <group ref={library} visible={start === "library"}><Muses share={profile.particles} /></group>
+            <Threshold library={library} ready={inner} />
+            {start !== "library" && <Rehearsal places={places} place="sanctuary" extra={library} urgent={show.place === "library"} onDone={openLibrary} />}
           </Suspense>
         )}
         {wanted.theatre && (
           <Suspense fallback={null}>
             <group ref={theatre} visible={place === "theatre"}>
-              <Theatre listening={listening} stage={stage} welcome={show.place === "opening" || show.place === "sanctuary" || show.place === "realm"} party={party} revelSince={revelSince} calm={calm} tablet={tablet} />
+              <Theatre listening={listening} stage={stage} welcome={show.place === "opening" || show.place === "sanctuary" || show.place === "realm" || show.place === "library"} party={party} revelSince={revelSince} calm={calm} tablet={tablet} />
             </group>
             <Rest place={theatre} />
             {start !== "theatre" && <Rehearsal places={places} place="theatre" urgent={show.place === "opening" || show.place === "theatre"} />}

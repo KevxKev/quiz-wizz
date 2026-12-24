@@ -68,6 +68,7 @@
 .how strong { font-size: calc(26 * var(--u)); color: var(--star); font-weight: 700; }
 .how em { font-style: normal; font-weight: 700; font-size: calc(20 * var(--u)); color: #ffe3a3; overflow-wrap: anywhere; }
 
+.ways { display: flex; gap: calc(12 * var(--u)); }
 .quiet {
   align-self: flex-start;
   padding: calc(9 * var(--u)) calc(18 * var(--u));

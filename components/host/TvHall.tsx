@@ -1,11 +1,12 @@
 "use client";
 
-import { useContext, useEffect, useState, type CSSProperties } from "react";
+import { useContext, useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { ceremonyFor, HALL, hallRanking } from "@/components/olympus3d/layout";
 import { serverNow } from "@/lib/server-clock";
 import { usePassed } from "@/lib/use-passed";
 
+import { useFarewell } from "./farewell";
 import { playSound, prepareSounds, setClipAudible } from "./stage-sounds";
 import css from "./TvHall.module.css";
 import { Crown, Points } from "./TvReveal";
@@ -32,7 +33,7 @@ export type TvHallProps = {
   /** The ceremony is on and was not skipped. */
   onSkip?: () => void;
   onPlayAgain: () => void;
-  onMainMenu: () => void;
+  onLobby: () => void;
 };
 
 const NO_MARKS = [4] as const;
@@ -71,8 +72,10 @@ function usePage(pages: number) {
 }
 
 /** The final results: the champion, the podium, everyone's place, and what comes next. */
-export function TvHall({ ranking, startedAt, onSkip, onPlayAgain, onMainMenu }: TvHallProps) {
+export function TvHall({ ranking, startedAt, onSkip, onPlayAgain, onLobby }: TvHallProps) {
   const { scene, calm, board } = useContext(TvWorldContext);
+  const screen = useRef<HTMLDivElement>(null);
+  useFarewell(screen);
   const players = ranking.length;
   const passed = usePassed(calm ? null : startedAt, players ? ceremonyFor(players).marks : NO_MARKS);
   const done = calm ? 99 : passed;
@@ -96,7 +99,7 @@ export function TvHall({ ranking, startedAt, onSkip, onPlayAgain, onMainMenu }: 
   const columns = players > 6 ? 2 : 1, voterRow = Math.min(42, (height - 176) / Math.ceil(players / columns));
 
   return (
-    <div className={css.hall} data-scene={scene}>
+    <div ref={screen} className={css.hall} data-scene={scene}>
       <div ref={board} className={css.board}>
         <header className={css.title} data-shown={crowned ? "" : undefined} data-nobody={players ? undefined : ""}>
           <p>CHAMPION OF OLYMPUS</p>
@@ -164,7 +167,7 @@ export function TvHall({ ranking, startedAt, onSkip, onPlayAgain, onMainMenu }: 
       {/* There from the first moment, whatever the ceremony is doing. */}
       <nav className={css.dock}>
         <button type="button" className={ui.primary} data-calling={everyone ? "" : undefined} onClick={onPlayAgain}>PLAY AGAIN</button>
-        <button type="button" className={css.menu} onClick={onMainMenu}>MAIN MENU</button>
+        <button type="button" className={css.menu} onClick={onLobby}>BACK TO THE LOBBY</button>
       </nav>
       {onSkip && !calm && players > 0 && done < 7 && <button type="button" className={css.skip} onClick={onSkip}>SKIP CEREMONY</button>}
     </div>
@@ -182,7 +185,7 @@ export function HallRehearsal() {
   return (
     <TvWorldContext value={EMPTY_STAGE}>
       <div className={css.rehearsal} aria-hidden inert>
-        <TvHall ranking={EXTRAS} startedAt={null} onPlayAgain={nothing} onMainMenu={nothing} />
+        <TvHall ranking={EXTRAS} startedAt={null} onPlayAgain={nothing} onLobby={nothing} />
       </div>
     </TvWorldContext>
   );

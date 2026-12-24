@@ -29,4 +29,4 @@ Clean integration project: Olympus Night visual direction + Quiz Wizz game engin
 
 5. Stop: Ctrl+C, then `npm run db:stop`
 
-Details, host login and the automated game test: [supabase/README.md](supabase/README.md)
+Details and the automated tests: [supabase/README.md](supabase/README.md)

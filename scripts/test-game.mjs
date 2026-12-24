@@ -128,9 +128,9 @@ try {
   await tv.page.keyboard.press("Shift"); // no patience for the flight
   const menu = tv.page.getByRole("navigation", { name: "Main menu" });
   await menu.getByRole("link").first().waitFor({ timeout: 10000 });
-  const wanted = { "JOIN A GAME": "/join", "HOST A GAME": "/host", "ADD ENTRY": "/submit" };
+  const wanted = { "JOIN A GAME": "/join", "HOST A GAME": "/host", "LIBRARY OF THE MUSES": "/entries" };
   const links = await menu.getByRole("link").evaluateAll((all) => all.map((a) => [a.querySelector("strong").textContent, a.getAttribute("href")]));
-  check("the menu links to hosting, joining and adding songs", JSON.stringify(Object.fromEntries(links)) === JSON.stringify(wanted));
+  check("the menu links to hosting, joining and the library", JSON.stringify(Object.fromEntries(links)) === JSON.stringify(wanted));
   await until("menu music", async () => !(await music())?.silent, 6000).catch(() => null);
   check("music plays in the main menu", (await music())?.silent === false);
   await tv.page.screenshot({ path: `${SCREENSHOTS}/0-menu.png` });
@@ -150,7 +150,7 @@ try {
   roomId = (await db(`rooms?code=eq.${code}&select=id`))[0].id;
   check("the TV creates a room without username or password", (await tv.page.locator("input[type=password]").count()) === 0, code);
 
-  // Another browser with its own guest pass must not control this room or see the song list.
+  // Another browser with its own guest pass must not control this room. The songs are open to all.
   const pass = await (await fetch(`${API}/auth/v1/signup`, { method: "POST", headers: { apikey: env.NEXT_PUBLIC_SUPABASE_ANON_KEY, "Content-Type": "application/json" }, body: "{}" })).json();
   strangerId = pass.user.id;
   const asStranger = (path, options = {}) => fetch(`${API}/rest/v1/${path}`, { ...options, headers: { apikey: env.NEXT_PUBLIC_SUPABASE_ANON_KEY, Authorization: `Bearer ${pass.access_token}`, "Content-Type": "application/json", Prefer: "return=representation" } });
@@ -159,29 +159,11 @@ try {
   const advance = await asStranger("rpc/advance_room", { method: "POST", body: JSON.stringify({ p_room_id: roomId, p_from_status: "lobby", p_round_id: null }) });
   check("another guest cannot start or advance this room", !start.ok && (await advance.text()).includes("not_allowed"));
   check("another guest cannot change this room", await isEmpty(await asStranger(`rooms?id=eq.${roomId}`, { method: "PATCH", body: JSON.stringify({ status: "finished" }) })));
-  check("another guest cannot read the song list", await isEmpty(await asStranger("quiz_entries?select=id")));
+  check("the songs are open to every guest", (await (await asStranger("quiz_entries?select=id")).json()).length > 0);
   const vault = await openScreen("Vault", { width: 1200, height: 800 });
   await vault.page.goto(`${BASE_URL}/entries`);
-  check("the song list still asks for its login", await vault.page.getByLabel("PASSWORD").waitFor({ timeout: 12000 }).then(() => true, () => false));
-  const signIn = async (name, password) => {
-    await vault.page.getByLabel("USERNAME").fill(name);
-    await vault.page.getByLabel("PASSWORD").fill(password);
-    await vault.page.getByRole("button", { name: "SIGN IN" }).click();
-  };
-  await vault.page.getByRole("button", { name: "SIGN IN" }).click();
-  check("the gate asks for both fields", await sees(vault, "Enter your username and password."));
-  await signIn("devhost", "not-the-password");
-  check("a wrong password keeps the gate closed", await sees(vault, "Wrong username or password.") && (await vault.page.locator(".entries-main").count()) === 0);
-  if (env.DEV_HOST_PASSWORD) {
-    await signIn(env.DEV_HOST_USERNAME, env.DEV_HOST_PASSWORD);
-    check("the right password opens the gate to the song list", await vault.page.locator(".entries-main").waitFor({ timeout: 12000 }).then(() => true, () => false));
-    await vault.page.goto(`${BASE_URL}/submit`);
-    check("nobody signed in has to pass the gate again", await vault.page.locator(".submit-main").waitFor({ timeout: 8000 }).then(() => true, () => false));
-    await vault.page.goto(`${BASE_URL}/entries`);
-    await vault.page.getByRole("button", { name: "Sign out" }).click();
-    check("signing out closes it", await vault.page.getByLabel("PASSWORD").waitFor({ timeout: 8000 }).then(() => true, () => false));
-  }
-  check("the gate had no page errors", vault.errors.length === 0, vault.errors[0]);
+  check("the library opens without username or password", await vault.page.getByRole("list", { name: "Songs" }).getByRole("listitem").first().waitFor({ timeout: 12000 }).then(() => true, () => false) && (await vault.page.locator("input[type=password]").count()) === 0);
+  check("the library had no page errors", vault.errors.length === 0, vault.errors[0]);
   await vault.page.context().close();
 
   // Everything also arrives without the live connection, only a little later.
@@ -414,9 +396,9 @@ try {
   const felt = await zeus.page.evaluate(() => window.__felt.length);
   check("the phone vibrated for the big moments", felt > 0, `${felt}×`);
   await zeus.page.getByRole("button", { name: "Vibration" }).click();
-  const hall = tv.page.locator("[aria-label=Podium]");
+  const hall = tv.page.locator("[aria-label=Podium]:not([aria-hidden=true] *)");
   check("the podium shows first, second and third", /I\s+Zeus[\s\S]*II\s+Hera[\s\S]*III\s+Ares/.test(await hall.innerText()));
-  check("PLAY AGAIN and MAIN MENU are there from the start", await tv.page.getByRole("button", { name: "PLAY AGAIN" }).isEnabled() && await tv.page.getByRole("button", { name: "MAIN MENU" }).isEnabled());
+  check("PLAY AGAIN and BACK TO THE LOBBY are there from the start", await tv.page.getByRole("button", { name: "PLAY AGAIN" }).isEnabled() && await tv.page.getByRole("button", { name: "BACK TO THE LOBBY" }).isEnabled());
   check("the music waits for the fanfare", (await music()).silent);
   const ranked = tv.page.locator("[aria-label='Final ranking'][data-shown]");
   await ranked.waitFor({ timeout: 20000 }).catch(() => {});
@@ -461,8 +443,8 @@ try {
   check("SKIP CEREMONY on the TV tells the phones too, after the TV", skipped !== null && told.every((at) => at !== null && at > skipped), told.map((at) => `${Math.round(at - skipped)} ms`).join(", "));
   check("the late guest had no page errors", late.errors.length === 0, late.errors[0]);
   await late.page.context().close();
-  await tv.page.getByRole("button", { name: "MAIN MENU" }).click();
-  check("MAIN MENU leads back to the lobby with everyone in it", await sees(tv, "0 of 4 ready") && (await room()).status === "lobby" && (await sees(zeus, /I.M READY/)));
+  await tv.page.getByRole("button", { name: "BACK TO THE LOBBY" }).click();
+  check("BACK TO THE LOBBY leads there with everyone in it", await sees(tv, "0 of 4 ready") && (await room()).status === "lobby" && (await sees(zeus, /I.M READY/)));
 
   console.log("\nLive sync and isolation");
   [tv, ...phones].forEach((screen, i) => {

@@ -16,9 +16,7 @@
   min-height: 100dvh;
   color: var(--star);
   font: 500 15px/1.45 var(--font-plus-jakarta), sans-serif;
-  animation: arrive 0.9s ease both;
 }
-@keyframes arrive { from { opacity: 0; } }
 html:has(.treasury) { background: #070b2a; scrollbar-color: #6d5a34 #0a0e30; }
 .treasury button, .treasury input, .treasury select { font: inherit; color: inherit; }
 .treasury button { cursor: pointer; touch-action: manipulation; }
@@ -30,6 +28,8 @@ html:has(.treasury) { background: #070b2a; scrollbar-color: #6d5a34 #0a0e30; }
 
 /* ── The hall ────────────────────────────────────────────── */
 .hall { position: fixed; inset: 0; z-index: -1; overflow: hidden; container-type: size; background: #0a0f33; }
+.world { position: absolute; inset: 0; opacity: 0; }
+.treasury[data-world] .world { opacity: 1; }
 .picture {
   position: absolute; left: 50%; top: 0;
   width: max(100cqw, calc(100cqh * 16 / 9)); aspect-ratio: 16 / 9;
@@ -39,6 +39,12 @@ html:has(.treasury) { background: #070b2a; scrollbar-color: #6d5a34 #0a0e30; }
 .picture[data-view="library"] { background-image: url("/olympus/library/library.webp"); }
 .picture[data-view="scriptorium"] { background-image: url("/olympus/library/desk.webp"); }
 .picture[data-shown] { opacity: 1; }
+/* The world shows the same view as the picture that gives way to it. */
+.treasury[data-world] .picture { opacity: 0; transition: opacity 0.9s ease, visibility 0.9s; visibility: hidden; }
+.treasury[data-world] .dust { display: none; }
+/* While the camera is on its way in, there is nothing before it. */
+.veil, .bar, .page { transition: opacity 0.6s ease; }
+.treasury:not([data-shown]) :is(.veil, .bar, .page) { opacity: 0; pointer-events: none; }
 /* To the desk one walks forward, to the shelves one steps back. */
 .picture[data-view="library"]:not([data-shown]) { transform: translateX(-50%) scale(1.22); }
 .picture[data-view="scriptorium"]:not([data-shown]) { transform: translateX(-50%) scale(0.9); }
@@ -46,10 +52,7 @@ html:has(.treasury) { background: #070b2a; scrollbar-color: #6d5a34 #0a0e30; }
   .picture { width: max(100cqw, calc(100cqh * 6 / 13)); aspect-ratio: 6 / 13; }
   .picture[data-view="library"] { background-image: url("/olympus/library/library-tall.webp"); }
   .picture[data-view="scriptorium"] { background-image: url("/olympus/library/desk-tall.webp"); }
-  .picture i { display: none; }
 }
-.picture i { position: absolute; width: calc(150cqw / var(--far)); aspect-ratio: 1; margin: calc(-75cqw / var(--far)) 0 0 calc(-75cqw / var(--far)); border-radius: 50%; background: radial-gradient(circle, rgba(255, 184, 96, 0.55), rgba(255, 130, 40, 0.16) 36%, rgba(255, 120, 30, 0) 68%); mix-blend-mode: screen; animation: flicker 3.1s ease-in-out infinite; }
-@keyframes flicker { 0%, 100% { opacity: 0.75; } 23% { opacity: 1; } 41% { opacity: 0.6; } 60% { opacity: 0.95; } 78% { opacity: 0.68; } }
 .veil { position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(6, 9, 34, 0.5) 0, rgba(6, 9, 34, 0.12) 90px, rgba(6, 9, 34, 0.2) 22%, rgba(6, 9, 34, 0.62) 46%, rgba(6, 9, 34, 0.8) 100%); }
 .dust i { position: absolute; bottom: -2%; width: 3px; aspect-ratio: 1; border-radius: 50%; background: #ffe0a4; box-shadow: 0 0 7px #f0b04a; opacity: 0; animation: rise linear infinite; }
 .dust i:nth-child(3n) { background: #c4d6ff; box-shadow: 0 0 7px #7fb0ff; }
@@ -59,12 +62,11 @@ html:has(.treasury) { background: #070b2a; scrollbar-color: #6d5a34 #0a0e30; }
 .bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; width: min(1560px, 100%); margin: 0 auto; padding: max(14px, env(safe-area-inset-top)) max(28px, env(safe-area-inset-right)) 0 max(28px, env(safe-area-inset-left)); }
 .home { justify-self: start; display: flex; align-items: center; gap: 9px; min-height: 44px; font-size: 13px; font-weight: 700; letter-spacing: 0.1em; text-shadow: 0 1px 8px #050820; }
 .home svg { width: 30px; height: 30px; color: var(--gold); }
-.home:hover, .signOut:hover { color: #ffe3a3; }
+.home:hover { color: #ffe3a3; }
 .rooms { display: flex; border: 1px solid var(--gold-soft); background: rgba(9, 13, 42, 0.8); }
 .rooms a { display: grid; place-items: center; min-height: 42px; padding: 0 24px; font: 700 15px var(--display); letter-spacing: 0.1em; color: var(--mist); transition: color 0.2s, background 0.2s; }
 .rooms a:hover { color: var(--star); }
 .rooms a[aria-current] { color: #1a1230; background: linear-gradient(to bottom, #ffe7ad, #e5b14f 55%, #c98f34); }
-.signOut { justify-self: end; min-height: 44px; padding: 0 4px; border: 0; background: none; font-size: 14px; font-weight: 600; text-shadow: 0 1px 8px #050820; }
 
 .page { width: min(1560px, 100%); margin: 0 auto; padding: 0 max(28px, env(safe-area-inset-right)) max(40px, env(safe-area-inset-bottom)) max(28px, env(safe-area-inset-left)); }
 .title { display: grid; grid-template-columns: 1fr auto; align-content: end; align-items: end; column-gap: 24px; min-height: clamp(96px, 19vh, 230px); padding-bottom: 18px; }
@@ -301,7 +303,6 @@ html:has(.modal[open]) { overflow: hidden; }
   .home span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .rooms { justify-self: center; }
   .rooms a { padding: 0 12px; font-size: 13px; letter-spacing: 0.05em; min-height: 44px; }
-  .signOut { font-size: 13px; white-space: nowrap; }
   .page { padding-inline: max(14px, env(safe-area-inset-left)) max(14px, env(safe-area-inset-right)); }
   .title, .page[data-desk] .title { grid-template-columns: 1fr; min-height: 23vh; padding-bottom: 14px; }
   .title h1 { font-size: 29px; }

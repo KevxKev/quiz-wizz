@@ -9,7 +9,7 @@ import type { Show } from "@/components/olympus3d/CameraRig";
 import { DESTINATIONS, type Destination } from "@/components/olympus3d/layout";
 
 import { ARRIVAL, playSound, prepareSounds } from "./stage-sounds";
-import { wasAdmitted } from "@/components/AdminGate";
+import { useCameraPlace } from "@/lib/camera-place";
 import { savedRoom } from "@/lib/host-room";
 import { enterOlympus, leaveOpening, useOpening } from "@/lib/opening";
 import { useInBrowser } from "@/lib/player-session";
@@ -21,11 +21,12 @@ import { fetchMusic, primeMusic, useLobbyMusic } from "./useLobbyMusic";
 import { expectWorld, StageContext, useSilentScreen } from "./WorldStage";
 
 const PLACES: Record<Destination, { href: string; name: string; about: string; show: Show; flight: number }> = {
-  join: { href: "/join", name: "JOIN A GAME", about: "On your phone, with the room code", show: { place: "realm", view: "harbour" }, flight: 1500 },
+  join: { href: "/join", name: "JOIN A GAME", about: "On your phone, with the room code", show: { place: "realm", view: "harbour" }, flight: 420 },
   // The camera goes on flying while the next page opens; that one leads on to the altar, so the
   // flight goes there at once. Only a TV that still has a room waits at the gate.
   host: { href: "/host", name: "HOST A GAME", about: "On your TV. Create a room and run the show", show: { place: "realm", view: "gate" }, flight: 420 },
-  entry: { href: "/submit", name: "ADD ENTRY", about: "Songs, clips and answers for the vault", show: { place: "realm", view: "vault" }, flight: 1700 },
+  // Through the golden doors, which are open to all.
+  entry: { href: "/entries", name: "LIBRARY OF THE MUSES", about: "Care for the songs of the game", show: { place: "library", view: "archive" }, flight: 420 },
 };
 const Rehearsals = dynamic(() => import("./Rehearsals"), { ssr: false });
 const MENU = { place: "realm", view: "menu" } as const;
@@ -40,7 +41,6 @@ export function TvMenu({ onChoose }: { onChoose?: (destination: Destination) => 
   const silent = useSilentScreen();
   const [focus, setFocus] = useState<Destination | null>(null);
   const [leaving, setLeaving] = useState<Destination | null>(null);
-  const [night, setNight] = useState(false);
   // The game opens with ENTER OLYMPUS and, together with the music, a flight round the islands.
   // From then on any click or key takes the camera to the menu.
   const { scene } = useContext(StageContext);
@@ -70,17 +70,14 @@ export function TvMenu({ onChoose }: { onChoose?: (destination: Destination) => 
   useEffect(() => {
     if (!leaving) return;
     const { href, flight } = PLACES[leaving];
-    // The player page and, behind its gate, the library are not part of this world: the night
-    // closes over it.
-    const fade = leaving === "join" || (leaving === "entry" && wasAdmitted()) ? window.setTimeout(() => setNight(true), flight - 450) : undefined;
     const go = window.setTimeout(() => { if (onChoose) onChoose(leaving); else router.push(href); }, flight);
-    return () => { window.clearTimeout(fade); window.clearTimeout(go); };
+    return () => window.clearTimeout(go);
   }, [leaving, onChoose, router]);
 
   const [toAltar, setToAltar] = useState(false);
   const show: Show = leaving ? (leaving === "host" && toAltar ? ALTAR : PLACES[leaving].show) : { ...MENU, focus, hurry, aerial: opening !== "known" };
   return (
-    <TvWorld show={show} dim={night} lightOnPhones hold={opening === "waiting"} cover={!flat && <div className={css.still} data-view={opening === "known" ? "menu" : "opening"} data-calm={opening === "waiting" ? "" : undefined} data-gone={scene === "ready" ? "" : undefined} aria-hidden />}>
+    <TvWorld show={show} lightOnPhones hold={opening === "waiting"} cover={!flat && <div className={css.still} data-view={opening === "known" ? "menu" : "opening"} data-calm={opening === "waiting" ? "" : undefined} data-gone={scene === "ready" ? "" : undefined} aria-hidden />}>
       {!silent && !flat && <Rehearsals go={scene === "ready" && !leaving && (opening !== "flying" || rested)} />}
       <Destinations focus={focus} leaving={leaving} onFocus={setFocus} onLeave={(to) => { setToAltar(!savedRoom()); setLeaving(to); }} replaced={onChoose} />
     </TvWorld>
@@ -119,6 +116,9 @@ function Destinations({ focus, leaving, onFocus, onLeave, replaced }: { focus: D
   const { scene, calm, signs } = useContext(TvWorldContext);
   const list = useRef<HTMLElement>(null);
   const setSkip = (el: HTMLElement | null) => { signs?.current.splice(DESTINATIONS.length, 1, el); };
+  // On the way back from another place the title waits until the camera has left its gates behind.
+  const at = useCameraPlace(), [home, setHome] = useState(false), [begun] = useState(() => scene === "ready" && Boolean(at) && at !== "menu");
+  if (!home && (!begun || at === "menu" || scene === "flat")) setHome(true);
   const flies = scene === "ready" && !calm, waiting = useOpening() === "waiting" && scene !== "flat";
 
   const moveFocus = (event: KeyboardEvent) => {
@@ -138,7 +138,7 @@ function Destinations({ focus, leaving, onFocus, onLeave, replaced }: { focus: D
   }, []);
 
   return (
-    <main className={css.stage} data-scene={scene} data-leaving={leaving ? "" : undefined} data-waiting={waiting ? "" : undefined} inert={leaving !== null}>
+    <main className={css.stage} data-scene={scene} data-leaving={leaving ? "" : undefined} data-waiting={waiting ? "" : undefined} data-away={home ? undefined : ""} inert={leaving !== null}>
       <div className={css.scrim} aria-hidden />
       <header className={css.title}>
         <LyreMark className={css.mark} />

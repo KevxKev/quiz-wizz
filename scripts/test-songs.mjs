@@ -41,11 +41,6 @@ const open = async (viewport, phone = false) => {
   return page;
 };
 const seen = (locator, timeout = 8000) => locator.first().waitFor({ timeout }).then(() => true, () => false);
-const signIn = async (page) => {
-  await page.getByLabel("USERNAME").fill(env.DEV_HOST_USERNAME);
-  await page.getByLabel("PASSWORD").fill(env.DEV_HOST_PASSWORD);
-  await page.getByRole("button", { name: "SIGN IN" }).click();
-};
 const field = (page, name) => page.locator(`[data-field="${name}"]`);
 const write = async (page, song) => {
   if (song.video !== undefined) await field(page, "video").fill(song.video);
@@ -61,11 +56,8 @@ const settle = async (page, count) => { for (let i = 0; i < 60; i += 1) { if ((a
 const before = (await db("quiz_entries?select=id")).length;
 try {
   const page = await open({ width: 1440, height: 900 });
-  console.log("\nThe gate");
   await page.goto(`${BASE}/submit`);
-  check("the editor asks for the login", await seen(page.getByLabel("PASSWORD"), 15000) && (await page.locator(".submit-main").count()) === 0);
-  await signIn(page);
-  check("after it, the editor opens", await seen(page.locator(".submit-main"), 15000));
+  check("the editor is open to all, without username or password", await seen(page.locator(".submit-main"), 15000) && (await page.locator("input[type=password]").count()) === 0);
 
   console.log("\nA new song");
   await page.getByRole("button", { name: "SAVE SONG" }).click();
@@ -211,7 +203,6 @@ try {
   const heavy = [];
   phone.on("request", (request) => { if (/\.(glb|mp3|wasm)|draco/.test(request.url())) heavy.push(request.url()); });
   await phone.goto(`${BASE}/entries`);
-  await signIn(phone);
   await phone.locator(".entries-main").waitFor({ timeout: 15000 });
   await phone.getByRole("searchbox").fill("Sintel");
   await settle(phone, 1);
@@ -223,8 +214,6 @@ try {
   await field(phone, "title").waitFor();
   check("the editor fits the phone", await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth) && (await phone.getByRole("dialog").count()) === 0);
   check("phones load no 3D world and no sound", heavy.length === 0, heavy[0] ?? "");
-  await phone.getByRole("button", { name: "Sign out" }).tap();
-  check("signing out closes the archive", await seen(phone.getByLabel("PASSWORD")) && (await phone.locator(".submit-main").count()) === 0);
 
   check("no page errors", errors.length === 0, errors[0] ?? "");
   check("no request to any hosted Supabase database", forbidden.length === 0, forbidden[0] ?? "");

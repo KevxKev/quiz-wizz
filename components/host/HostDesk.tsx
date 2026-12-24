@@ -11,7 +11,7 @@ import { Frame } from "./TvWorld";
 import ui from "./TvWorld.module.css";
 
 /** What the host is being asked at the moment. */
-export type Asking = { kind: "players" } | { kind: "remove"; id: string } | { kind: "new-room" } | null;
+export type Asking = { kind: "players" } | { kind: "remove"; id: string } | { kind: "new-room" } | { kind: "menu" } | null;
 
 export type HostDeskProps = {
   /** Where the world is, so that the desk never covers the question, the video or the room code. */
@@ -26,6 +26,7 @@ export type HostDeskProps = {
   onRemove: (roomPlayerId: string) => void;
   onReturn: (requestId: string, allow: boolean) => void;
   onNewRoom: () => void;
+  onMenu: () => void;
 };
 
 /** A question that wants an answer first. Escape and the first button leave everything as it is. */
@@ -67,7 +68,7 @@ function useConnection(offline: boolean) {
 
 /** The host's own controls, out of the way of the show: who is in the room, who wants to come
     back, and anything that has to be confirmed. */
-export function HostDesk({ place, players, requests, roomCode, offline, message, asking, onAsk, onRemove, onReturn, onNewRoom }: HostDeskProps) {
+export function HostDesk({ place, players, requests, roomCode, offline, message, asking, onAsk, onRemove, onReturn, onNewRoom, onMenu }: HostDeskProps) {
   const connection = useConnection(offline);
   const removing = asking?.kind === "remove" ? players.find((p) => p.id === asking.id) : undefined;
   const open = asking?.kind === "players";
@@ -131,6 +132,18 @@ export function HostDesk({ place, players, requests, roomCode, offline, message,
           <p>Everyone has to join again with the new code.</p>
         </Question>
       )}
+
+      {asking?.kind === "menu" && (place === "temple" ? (
+        <Question title="Leave the game?" no="KEEP PLAYING" yes="MAIN MENU" onNo={() => onAsk(null)} onYes={onMenu}>
+          <p>The game is still on, and without this screen nobody sees or hears it.</p>
+          <p>Room {roomCode} stays open: HOST A GAME brings you back to it.</p>
+        </Question>
+      ) : (
+        <Question title="Go to the main menu?" no="STAY HERE" yes="MAIN MENU" onNo={() => onAsk(null)} onYes={onMenu}>
+          <p>Room {roomCode} stays open, and {players.length === 1 ? "the player in it keeps their place" : `all ${players.length} players keep their places`}.</p>
+          <p>HOST A GAME brings you back here.</p>
+        </Question>
+      ))}
 
       <p className={css.note} role="status" data-shown={note ? "" : undefined}>{note}</p>
     </div>

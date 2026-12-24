@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
   Avatar, Btn, G, Laurel,
@@ -15,7 +16,6 @@ import { TvMenu } from "@/components/host/TvMenu";
 import { TvSummoning } from "@/components/host/TvSummoning";
 import { TvWorld } from "@/components/host/TvWorld";
 import { WorldStage } from "@/components/host/WorldStage";
-import { VaultGate, type VaultGateProps } from "@/components/AdminGate";
 import { ClosedGate } from "@/components/HostGate";
 import { useSecondsLeft } from "@/lib/use-seconds-left";
 import type { Show } from "@/components/olympus3d/CameraRig";
@@ -167,7 +167,7 @@ function WorldWithMockPlayers({ start, at }: { start: PreviewPhase; at: number }
             startedAt={startedAt}
             onSkip={() => setPart({ phase: "hall", startedAt: Date.now() - 60_000 })}
             onPlayAgain={() => { setVotes(0); go("opening"); }}
-            onMainMenu={() => { setFromHall(true); go("lobby"); }}
+            onLobby={() => { setFromHall(true); go("lobby"); }}
           />
         )}
         {phase !== "lobby" && phase !== "hall" && (
@@ -238,47 +238,26 @@ function WorldWithMockPlayers({ start, at }: { start: PreviewPhase; at: number }
 
 // ─── The way to Olympus ──────────────────────────────────────────────────────
 
-type Arrival = "menu" | "gate" | "problem" | "sign-in" | "altar" | "lobby";
-const ARRIVALS: Arrival[] = ["menu", "gate", "problem", "sign-in", "altar", "lobby"];
-const SIGN_INS: { name: string; state: VaultGateProps["state"]; message: string; busy: boolean }[] = [
-  { name: "form", state: "signed-out", message: "", busy: false },
-  { name: "wrong password", state: "signed-out", message: "Wrong username or password.", busy: false },
-  { name: "signing in", state: "signed-out", message: "", busy: true },
-  { name: "not allowed", state: "not-admin", message: "", busy: false },
-  { name: "checking", state: "checking", message: "", busy: false },
-  { name: "opening", state: "opening", message: "", busy: false },
-];
-
+type Arrival = "menu" | "gate" | "problem" | "altar" | "lobby";
+const ARRIVALS: Arrival[] = ["menu", "gate", "problem", "altar", "lobby"];
 /** Main menu, Divine Gate and Summoning without a database. ?arrival=menu, gate, problem,
-    sign-in, altar or lobby; ?arrival=gate&open shows the gate wide open. Nothing here signs in or creates a room. */
+    altar or lobby; ?arrival=gate&open shows the gate wide open. Nothing here signs in or creates a room. */
 function ArrivalScreens({ start }: { start: Arrival }) {
   const [stop, setStop] = useState<Arrival>(() => ARRIVALS.find((a) => a === new URLSearchParams(window.location.search).get("arrival")) ?? start);
-  const [form, setForm] = useState(0);
+  const router = useRouter();
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState(false);
-  const [typed, setTyped] = useState({ username: "", password: "" });
   useEffect(() => {
     if (!creating) return;
     const timer = window.setTimeout(() => { setCreating(false); setStop("lobby"); }, 900);
     return () => window.clearTimeout(timer);
   }, [creating]);
-  const go = (next: Arrival) => { setForm(0); setCreating(false); setStop(next); };
-  const mock = SIGN_INS[form];
+  const go = (next: Arrival) => { setCreating(false); setStop(next); };
   const button = (label: string, onClick: () => void, on = false) => (
     <button key={label} type="button" onClick={onClick} style={{ padding: "4px 10px", color: on ? G : TX, background: "rgba(0,0,0,.5)", border: `1px solid ${on ? G : "rgba(255,255,255,.25)"}`, cursor: "pointer", fontSize: 12 }}>{label}</button>
   );
   const world = (() => {
-    if (stop === "menu") return <TvMenu onChoose={(place) => go(place === "host" ? "altar" : place === "entry" ? "sign-in" : "menu")} />;
-    if (stop === "sign-in") {
-      return (
-        <VaultGate
-          {...typed} state={mock.state} message={mock.message} busy={mock.busy}
-          onUsername={(username) => setTyped((t) => ({ ...t, username }))}
-          onPassword={(password) => setTyped((t) => ({ ...t, password }))}
-          onSignIn={() => setForm(5)} onSignOut={() => setForm(0)} onPassed={() => { setForm(0); setStop("menu"); }}
-        />
-      );
-    }
+    if (stop === "menu") return <TvMenu onChoose={(place) => { if (place === "entry") router.push("/preview/treasury"); else go(place === "host" ? "altar" : "menu"); }} />;
     const show: Show = stop === "lobby" ? { place: "sanctuary" } : stop === "altar" ? { place: "realm", view: "altar", charging: creating } : { place: "realm", view: "gate", open: new URLSearchParams(window.location.search).has("open") };
     return (
       <TvWorld show={show}>
@@ -299,7 +278,6 @@ function ArrivalScreens({ start }: { start: Arrival }) {
       {world}
       <div data-preview-tools style={{ position: "absolute", bottom: 8, right: 12, zIndex: 20, display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
         {ARRIVALS.map((a) => button(a, () => go(a), a === stop))}
-        {stop === "sign-in" && button(`state: ${mock.name}`, () => setForm((n) => (n + 1) % SIGN_INS.length))}
         {stop === "altar" && button("error", () => setError((e) => !e), error)}
       </div>
     </>
@@ -388,7 +366,7 @@ export default function PreviewPage() {
   function renderPhase() {
     switch (phase) {
       case "menu":         return <ArrivalWorld start="menu" />;
-      case "gate":         return <ArrivalWorld start="sign-in" />;
+      case "gate":         return <ArrivalWorld start="gate" />;
       case "summoning":    return <ArrivalWorld start="altar" />;
       case "lobby":        return <PhaseWorld key="lobby" start="lobby" at={at} />;
       case "question":     return <PhaseWorld key="question" start="question" at={at} />;

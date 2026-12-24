@@ -30,8 +30,12 @@
   height: calc(468 * var(--u));
   overflow: hidden;
 }
-.video { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity 0.35s ease; }
+.video { position: absolute; inset: 0; background: #07051c; opacity: 0; transition: opacity 0.35s ease; }
 .video[data-on] { opacity: 1; }
+/* The end of a round: the picture sinks into the dark of the frame before the next one comes. */
+.temple[data-ending] .video { opacity: 0; transition: opacity 0.5s ease; }
+.temple[data-ending] .picture::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 50%, rgba(10, 8, 38, 0) 40%, rgba(10, 8, 38, 0.8)); animation: rise-in 0.5s ease both; }
+@keyframes rise-in { from { opacity: 0; } }
 /* YouTube writes the title and its buttons along the edges. The player is larger than the
    opening, so they fall behind the frame and never give the answer away. */
 .crop {
@@ -71,9 +75,14 @@
   78% { opacity: 1; }
   to { opacity: 0; transform: scale(0.94); }
 }
-.round { font-family: var(--display); line-height: 1; animation: rise 0.4s ease-out both; }
-.round span { display: block; font-size: calc(44 * var(--u)); letter-spacing: 0.4em; margin-right: -0.4em; color: var(--mist); }
-.round strong { font-size: calc(230 * var(--u)); font-weight: 800; color: #ffeec2; text-shadow: 0 0 calc(40 * var(--u)) rgba(240, 180, 80, 0.55); }
+.round { position: relative; display: grid; justify-items: center; align-content: center; width: calc(400 * var(--u)); height: calc(400 * var(--u)); font-family: var(--display); line-height: 1; animation: open 0.55s cubic-bezier(0.2, 0.8, 0.3, 1) both; }
+.round svg { position: absolute; inset: 0; fill: none; stroke: var(--gold); stroke-width: 2.4; animation: wheel 1.6s ease-out both; }
+.round[data-gone] { animation: part 0.5s ease-in both; }
+@keyframes open { from { opacity: 0; transform: scale(0.86); } }
+@keyframes part { to { opacity: 0; transform: scale(1.24); visibility: hidden; } }
+@keyframes wheel { from { transform: rotate(-30deg); } }
+.round span { display: block; font-size: calc(34 * var(--u)); letter-spacing: 0.4em; margin-right: -0.4em; color: var(--mist); }
+.round strong { font-size: calc(170 * var(--u)); font-weight: 800; color: #ffeec2; text-shadow: 0 0 calc(40 * var(--u)) rgba(240, 180, 80, 0.55); }
 @keyframes rise { from { opacity: 0; transform: translateY(calc(24 * var(--u))); } }
 .listen { margin: 0; font-family: var(--display); font-weight: 700; font-size: calc(42 * var(--u)); letter-spacing: 0.22em; margin-right: -0.22em; color: #ffeec2; text-shadow: 0 0 calc(18 * var(--u)) #0a0826, 0 0 calc(30 * var(--u)) rgba(240, 180, 80, 0.6); }
 .problem { margin: 0; max-width: 70%; padding: calc(16 * var(--u)) calc(24 * var(--u)); font-size: calc(24 * var(--u)); line-height: 1.4; background: var(--night); }
@@ -129,6 +138,14 @@
   animation: inscribe 0.25s ease-out;
 }
 .answers li[data-empty] { background: rgba(8, 10, 38, 0.35); animation: none; }
+/* One after the other the panels turn away, and the next answers turn to the front. */
+.temple[data-phase="question"] .answers li { animation: inscribe 0.4s ease-out calc(var(--i) * 0.045s) both; transform-origin: 50% 50%; }
+.temple[data-leaves] .answers li, .temple[data-leaves] .answers li[data-verdict] { animation: turn-away 0.45s ease-in calc(0.12s + var(--i) * 0.07s) both; }
+.temple[data-leaves] .question { animation: fade-off 0.4s ease 0.05s both; }
+.temple[data-phase="question"] .question { animation: inscribe 0.4s ease-out both; }
+@keyframes turn-away { from { opacity: var(--from, 1); } to { opacity: 0; transform: perspective(calc(900 * var(--u))) rotateX(82deg); } }
+@keyframes fade-off { to { opacity: 0; } }
+.temple[data-leaves] .answers li[data-verdict="wrong"] { --from: 0.38; }
 .answers li[data-size="medium"] { font-size: calc(30 * var(--u)); }
 .answers li[data-size="small"] { font-size: calc(24 * var(--u)); }
 .answers li:nth-child(odd) { left: calc(130 * var(--u)); }
@@ -164,7 +181,7 @@
 @keyframes gild { from { opacity: 0.3; } }
 @keyframes sweep { to { transform: translateX(100%); } }
 .answers span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-@keyframes inscribe { from { opacity: 0.2; } }
+@keyframes inscribe { from { opacity: 0.15; transform: perspective(calc(900 * var(--u))) rotateX(-28deg); } }
 
 /* ── Steles ──────────────────────────────────────────────── */
 .stele {
@@ -180,8 +197,8 @@
 }
 .left { left: calc(40 * var(--u)); }
 .right { left: calc(1338 * var(--u)); }
-.right { transition: opacity 0.4s ease; }
-.temple .board > .right[data-gone] { opacity: 0; }
+.stele { transition: opacity 0.45s ease !important; animation: rise-in 0.45s ease; }
+.temple .board > .stele[data-gone] { opacity: 0; }
 .stele h2 { margin: calc(14 * var(--u)) 0 0; font-size: calc(20 * var(--u)); font-weight: 700; letter-spacing: 0.16em; margin-right: -0.16em; color: var(--mist); }
 
 .tally { margin: calc(2 * var(--u)) 0 calc(8 * var(--u)); font-family: var(--display); font-size: calc(34 * var(--u)); font-weight: 700; line-height: 1; color: var(--mist); }
@@ -281,6 +298,6 @@
 .temple[data-scene="flat"] .title { inset: 0; display: grid; align-content: center; background: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  .number, .round, .title[data-shown], .tally strong, [data-in] .grapes, .answers li, .answers li[data-verdict="right"]::before, .song, .right[data-last] .dial strong { animation: none; }
+  .number, .round, .round svg, .stele, .question, .title[data-shown], .tally strong, [data-in] .grapes, .answers li, .answers li[data-verdict="right"]::before, .song, .right[data-last] .dial strong { animation: none; }
   .board, .answers li[data-verdict], .right { transition: none !important; }
 }

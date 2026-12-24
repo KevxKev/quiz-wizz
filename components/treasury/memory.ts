@@ -11,7 +11,7 @@ export const EVERYTHING: View = { search: "", mode: "all", category: "", sort: "
 
 /** What the two pages remember while the tab is open, so that going from one to the other and
     back loses nothing: neither the place in the list nor a half-written song. */
-const fresh = () => ({
+export const memory = {
   songs: null as QuizEntry[] | null,
   view: EVERYTHING,
   selected: null as string | null,
@@ -20,6 +20,4 @@ const fresh = () => ({
   saved: null as string | null,
   /** Unsaved forms, by the ID of the song, or "new". */
   drafts: new Map<string, Form>(),
-});
-export const memory = fresh();
-export const forgetEverything = () => { Object.assign(memory, fresh()); };
+};

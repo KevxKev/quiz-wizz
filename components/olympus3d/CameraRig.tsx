@@ -4,9 +4,11 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useMemo, useRef, type RefObject } from "react";
 import * as THREE from "three";
 
+import { cameraIsAt } from "@/lib/camera-place";
 import { serverNow } from "@/lib/server-clock";
 
-import { CAMERA, ceremonyFor, FLIGHTS, FRAMINGS, HALL_FRAMINGS, LIGHT, OPENING, REALM, STOPS, THEATRE, WORTHY, type Destination, type Framing, type RealmView, type Vec3 } from "./layout";
+import { CAMERA, ceremonyFor, FLIGHTS, FRAMINGS, HALL_FRAMINGS, LIBRARY_STOPS, LIGHT, OPENING, REALM, STOPS, THEATRE, WORTHY, type Destination, type Framing, type LibraryView, type RealmView, type Spot, type Stop, type Vec3 } from "./layout";
+import { NOISE } from "./glsl";
 import { addCarry, flightAt, passed as flown, planFlight, rest, takeAlong, turnBetween, type Flight, type Momentum } from "./flight";
 
 /** Where the camera belongs. The opening runs on the database clock, so it ends exactly when
@@ -16,6 +18,8 @@ export type Show =
       `focus`: the highlighted destination. `charging`: a room is being created.
       `aerial`: the game opens with a flight round Olympus; `hurry`: no patience for it. */
   | { place: "realm"; view: RealmView; open?: boolean; focus?: Destination | null; charging?: boolean; aerial?: boolean; hurry?: boolean }
+  /** The Library of the Muses behind the treasury's doors: among the shelves, or at the writing desk. */
+  | { place: "library"; view: LibraryView }
   | { place: "sanctuary" }
   | { place: "opening"; startsAt: number; endsAt: number }
   /** `since`: when this part of the round began, on the database clock. */
@@ -25,7 +29,7 @@ export type Show =
 
 /** What is around the camera right now. */
 export type Place = "sanctuary" | "theatre" | "hall";
-export const placeOf = (show: Show): Place => (show.place === "opening" || show.place === "realm" ? "sanctuary" : show.place);
+export const placeOf = (show: Show): Place => (show.place === "opening" || show.place === "realm" || show.place === "library" ? "sanctuary" : show.place);
 
 /** Position, direction and lens. The lens shifts instead of the camera turning, so columns
     stay upright; the shift is in fractions of the picture. */
@@ -85,8 +89,9 @@ function climbShot(s: Shot, k: number) {
 const spin = new THREE.Euler();
 const placed = new THREE.Vector3();
 const seen = new THREE.Vector3();
-function realmShot(s: Shot, view: RealmView, t: number, w: number, h: number, calm: boolean, glance: THREE.Vector3) {
-  const stop = STOPS[view], anchor = view === "gate" ? REALM.gate : view === "vault" ? REALM.vault : null;
+const isInner = (view: string): view is LibraryView => view in LIBRARY_STOPS;
+function realmShot(s: Shot, view: RealmView | LibraryView, t: number, w: number, h: number, calm: boolean, glance: THREE.Vector3) {
+  const stop: Stop = isInner(view) ? LIBRARY_STOPS[view] : STOPS[view], anchor: Spot | null = view === "gate" ? REALM.gate : view === "vault" || isInner(view) ? REALM.vault : null;
   const put = (out: THREE.Vector3, [x, y, z]: Vec3) => {
     out.set(x, y, z);
     if (anchor) out.multiplyScalar(anchor.scale).applyEuler(spin.set(0, anchor.turn, 0)).add(placed.set(...anchor.at));
@@ -105,20 +110,44 @@ function realmShot(s: Shot, view: RealmView, t: number, w: number, h: number, ca
 }
 
 /** A flight between two stops: along a curve that never cuts through marble. */
-type Stage = RealmView | "lobby";
-type Tour = { k: number; seconds: number; flight: Flight; end: THREE.Vector3; panorama?: boolean };
+type Stage = RealmView | LibraryView | "lobby";
+type Tour = { k: number; seconds: number; flight: Flight; end: THREE.Vector3; panorama?: boolean; /** Down from the stars to the lobby. */ descent?: boolean };
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+const vault = new THREE.Matrix4().compose(v(...REALM.vault.at), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, REALM.vault.turn, 0)), v(1, 1, 1).multiplyScalar(REALM.vault.scale));
+const vaultBack = vault.clone().invert();
+const hereInVault = new THREE.Vector3();
+/** In the measure of the treasury: is this behind its doors? */
+const behindDoors = (at: THREE.Vector3, before = 3) => { const p = hereInVault.copy(at).applyMatrix4(vaultBack); return Math.abs(p.x) < 21 && p.z < before && p.z > -50 && p.y < 28 && p.y > -4; };
+/** The way through the golden doors and along the nave: where, and what one looks at. */
+const NAVE: [Vec3, Vec3][] = [[[0, 7.2, 38], [0, 8, -8]], [[0, 6.9, 18], [0, 7.6, -24]], [[0, 6.4, 4], [0, 7.2, -34]], [[0, 6, -9], [0, 6.8, -36]], [[0, 5.8, -18.5], [-0.8, 6.4, -38]]];
+/** From the nave or the shelves round the scroll cases to the desk. */
+const AISLE: [Vec3, Vec3][] = [[[-1.6, 5.6, -26.7], [-9, 5.6, -36]], [[-6.7, 5.4, -31.2], [-16, 5.3, -26.5]], [[-9.5, 5.25, -29.5], [-16.4, 5.2, -24.6]]];
+const inVault = (at: Vec3) => v(...at).applyMatrix4(vault);
+const depth = (at: THREE.Vector3) => hereInVault.copy(at).applyMatrix4(vaultBack).z;
+
 function planTour(from: Shot, goal: Shot, to: Stage, last: Stage | null, momentum: Momentum): Tour {
   const path = [from.at.clone()], sight = [v(0, 0, -45).applyQuaternion(from.turn).add(from.at)];
   const via = (at: THREE.Vector3, look: THREE.Vector3) => { path.push(at); sight.push(look); };
+  const walk = (stops: [Vec3, Vec3][]) => { for (const [at, look] of stops) via(inVault(at), inVault(look)); };
   const { gate, altar } = REALM, axis = gate.at[1] + 6.4;
   // Already on the way somewhere else: go on for a moment, then turn.
   if (momentum.move.length() > 3) via(momentum.move.clone().multiplyScalar(0.4).add(from.at), momentum.move.clone().multiplyScalar(0.4).add(sight[0]));
-  if (from.at.y > 26 && from.at.x > 14 && from.at.z < 40) via(v(134, 36, 30), v(0, 0, 0)); // still behind the temple: go on round it
-  const outside = from.at.z > gate.at[2] - 2 || Math.abs(from.at.x) > 14;
-  if (to === "altar" || (to === "lobby" && last !== "menu")) {
+  const within = behindDoors(from.at), enters = isInner(to), z = depth(from.at);
+  // Out of the library one goes backwards: from outside, that is how one looks at Olympus anyway.
+  if (within && !enters) {
+    if (last === "desk") walk([...AISLE].reverse());
+    walk([...NAVE].reverse().filter(([at]) => at[2] > z + 4 && (to !== "vault" || at[2] < 30)));
+  }
+  const start = path[path.length - 1];
+  if (!within && start.y > 26 && start.x > 14 && start.z < 40) via(v(134, 36, 30), v(0, 0, 0)); // still behind the temple: go on round it
+  const outside = start.z > gate.at[2] - 2 || Math.abs(start.x) > 14;
+  if (enters) {
+    if (within && last === "desk") walk([...AISLE].reverse());
+    else walk(NAVE.filter(([at]) => at[2] < (within ? z : depth(start)) - 4));
+    if (to === "desk") walk(AISLE);
+  } else if (to === "altar" || (to === "lobby" && last !== "menu")) {
     // From the side, one wide bend out in front of the gate, looking through it from early on.
-    const { x, y, z } = from.at, aside = outside && Math.abs(x) > 14;
+    const { x, y, z } = start, aside = outside && Math.abs(x) > 14;
     if (aside && (Math.abs(x) > 40 || z < gate.at[2] + 14)) via(v(x * 0.63, lerp(y, axis, 0.46), gate.at[2] + 48), v(x * 0.22, axis + 3.6, gate.at[2] - 48));
     if (aside) via(v(x * 0.17, axis + 2.6, gate.at[2] + 34), v(x * 0.04, axis + 1.6, gate.at[2] - 48));
     if (outside && z > gate.at[2] + 12 || aside) via(v(0, axis + 0.6, gate.at[2] + 10), v(0, axis + 2.6, gate.at[2] - 58));
@@ -128,16 +157,23 @@ function planTour(from: Shot, goal: Shot, to: Stage, last: Stage | null, momentu
     }
   } else if (to === "menu" || to === "gate") {
     const inner = last === "altar" || last === "lobby";
-    if (inner && from.at.z < gate.at[2] - 4) via(v(0, axis, gate.at[2] + 14), v(0, axis, gate.at[2]));
+    if (inner && start.z < gate.at[2] - 4) via(v(0, axis, gate.at[2] + 14), v(0, axis, gate.at[2]));
     if (last === "menu" && to === "gate") via(v(-34, 12, gate.at[2] + 54), v(-12, -2, gate.at[2] - 28));
     else if (inner || last === "gate") via(v(-36, 9, gate.at[2] + 34), v(-6, 0, gate.at[2] - 14));
   }
   path.push(goal.at.clone());
   sight.push(v(0, 0, -45).applyQuaternion(goal.turn).add(goal.at));
   const flight = planFlight(path, sight, from.turn, goal.turn);
-  const seconds = THREE.MathUtils.clamp(1.8 + flight.total / 36, 2.2, to === "vault" || to === "harbour" ? 2.7 : to === "lobby" ? 4.6 : 5.2);
+  // Between the shelves and the desk one goes often: that is a turn and a few steps, no journey.
+  const [least, most] = within && enters ? [1.3, 1.7] : [2.2, enters || within ? 4.8 : to === "vault" || to === "harbour" ? 2.7 : to === "lobby" ? 4.6 : 5.2];
+  const seconds = THREE.MathUtils.clamp(1.8 + flight.total / 36, least, most);
   takeAlong(flight, seconds, momentum);
   return { k: 0, end: goal.at.clone(), flight, seconds };
+}
+/** From the stars, which every place of Olympus shares, down to the lobby. */
+function planDescent(from: Shot, goal: Shot): Tour {
+  const ahead = (s: Shot) => v(0, 0, -45).applyQuaternion(s.turn).add(s.at);
+  return { k: 0, end: goal.at.clone(), flight: planFlight([from.at.clone(), goal.at.clone()], [ahead(from), ahead(goal)], from.turn, goal.turn), seconds: 3, descent: true };
 }
 const onWay = shot();
 /** `now` holds the goal as it is this moment; it becomes the place on the way there. */
@@ -261,18 +297,19 @@ function pinBoard(page: HTMLElement, { zoom, x, y }: Framing, u: number, last: D
   } else if (page.style.willChange !== "auto") page.style.willChange = "auto";
 }
 
-export function CameraRig({ show, calm, begun, stride, board, onPlace }: { show: Show; calm: boolean; /** The picture is visible: flights may begin. */ begun: boolean; /** The gods move with every so many pictures. */ stride: number; board: RefObject<HTMLElement | null>; onPlace: (place: Place) => void }) {
+export function CameraRig({ show, calm, begun, inner, stride, board, onPlace, onRest }: { show: Show; calm: boolean; /** The library is prepared; until then the camera waits in front of its doors. */ inner: boolean; /** The picture is visible: flights may begin. */ begun: boolean; /** The gods move with every so many pictures. */ stride: number; board: RefObject<HTMLElement | null>; onPlace: (place: Place) => void; /** In the library: nothing moves but the flames. */ onRest: (resting: boolean) => void }) {
   const size = useThree((s) => s.size);
   const veil = useRef<THREE.ShaderMaterial>(null);
-  const uniforms = useMemo(() => ({ uAmount: { value: 0 }, uNight: { value: 0 } }), []);
+  const curtain = useRef<THREE.Mesh>(null);
+  const uniforms = useMemo(() => ({ uAmount: { value: 0 }, uGold: { value: 0 }, uTime: { value: 0 }, uAspect: { value: 1.78 } }), []);
   const frame = useRef({ now: copyFraming(FRAMINGS.question), from: copyFraming(FRAMINGS.question), view: "question", since: 0, seen: false, drawn: "" });
   const state = useRef({
     now: shot(), from: shot(), travelled: CAMERA.arrival.seconds * CAMERA.arrival.from, sweep: 1, cut: 0, place: show.place, blend: false,
     where: placeOf(show),
     /** The flight out of the last place, 0–1, and where it goes; the opening waits for it. */
-    flight: 1, flown: false, flying: HALL_FRAMINGS.stars as Framing, wait: 0, night: 0, since: 0,
+    flight: 1, /** Up to the stars, or into the clouds. */ stars: false, /** The next place is seen from the stars first. */ falling: false, skip: 1, since: 0,
     /** Where the camera stands outside the temple, and its flight there. */
-    stage: null as Stage | null, tour: null as Tour | null, /** How fast the panorama passes; more than 1 when someone does not want to wait. */ pace: 1, glance: new THREE.Vector3(), glancing: new THREE.Vector3(), moon: 0,
+    stage: null as Stage | null, tour: null as Tour | null, /** How fast the panorama passes; more than 1 when someone does not want to wait. */ pace: 1, glance: new THREE.Vector3(), glancing: new THREE.Vector3(), moon: 0, moonFrom: 0, still: 0, resting: false,
     /** How the camera is moving, and where it was one picture ago. */
     momentum: rest(), before: shot(), beat: 1 / 60,
   });
@@ -286,46 +323,57 @@ export function CameraRig({ show, calm, begun, stride, board, onPlace }: { show:
 
     if (st.place !== show.place) {
       st.place = show.place;
-      const leavingHall = st.where === "hall", flies = !calm && (leavingHall || (show.place === "hall" && st.where === "theatre"));
+      const next = placeOf(show), far = st.where !== next;
+      // From the theatre and the hall every way leads over the stars; elsewhere clouds close over the change.
+      const over = far && !calm && st.where !== "sanctuary";
+      const near = now.at.z < 72 && Math.abs(now.at.x) < 16 && !behindDoors(now.at);
+      const straight = show.place === "opening" && st.where === "sanctuary" && !calm && near;
+      const flies = over || (far && t > 0.5) || (show.place === "opening" && st.where === "sanctuary" && !straight && t > 0.5);
       st.flight = flies ? 0 : 1;
-      st.flown = flies;
-      st.flying = !leavingHall ? HALL_FRAMINGS.stars : show.place === "opening" ? FLIGHTS.eclipse : FLIGHTS.night;
-      st.night = leavingHall || show.place === "realm" || st.stage ? 1 : 0;
-      st.wait = flies && show.place === "opening" ? FLIGHTS.seconds : 0;
+      st.stars = over;
+      st.falling = false;
       fr.from = copyFraming(fr.now);
-      if (leavingHall || show.place === "hall") cam.userData.arrived = 0;
-      // From the hall, the camera comes down to the lobby with the last part of the first flight.
-      if (leavingHall && show.place === "sanctuary") st.travelled = CAMERA.arrival.seconds * CAMERA.arrival.from;
-      // Starting in the middle of the first flight: a flash of light hides the jump.
-      st.blend = show.place === "opening" && !leavingHall && (cam.userData.arrived ?? 0) > 0.99;
-      if (show.place === "opening" && !st.blend && !flies) st.cut = 1;
+      if (far) cam.userData.arrived = 0;
+      if (far) st.travelled = CAMERA.arrival.seconds;
+      st.blend = straight;
       from.at.copy(now.at); from.turn.copy(now.turn); from.fov = now.fov; from.x = now.x; from.y = now.y;
     }
 
-    let where: Place = placeOf(show), light = 0;
+    let where: Place = placeOf(show), light = 0, mist = 0;
     const u = Math.min(w / 1600, h / 900);
     const flying = st.flight < 1;
     if (flying) {
       where = st.where;
-      const rising = st.flying === HALL_FRAMINGS.stars, seconds = rising ? FLIGHTS.rise : FLIGHTS.seconds;
-      st.flight = Math.min(1, st.flight + step / seconds);
-      const soft = smootherstep(st.flight, 0, 1);
-      mixFraming(fr.now, fr.from, st.flying, rising ? soft : st.flight * st.flight * (1.6 - 0.6 * st.flight));
-      theatreShot(now, 1, fr.now, t, w, h, calm);
-      if (board.current) pinBoard(board.current, fr.now, u, fr);
-      // Both places share the sky, so among the stars one can become the other unseen.
-      light = rising ? 0 : smoothstep(st.flight, 0.35, 0.96);
-    } else if (show.place === "sanctuary" || show.place === "realm") {
-      const stage: Stage = show.place === "realm" ? show.view : "lobby", { glance } = st, realm = show.place === "realm" ? show : null;
+      st.flight = Math.min(1, st.flight + step / (st.stars ? FLIGHTS.rise : FLIGHTS.clouds));
+      if (st.stars) {
+        // All places share the sky, so among the stars one can become the other unseen.
+        mixFraming(fr.now, fr.from, HALL_FRAMINGS.stars, smootherstep(st.flight, 0, 1));
+        theatreShot(now, 1, fr.now, t, w, h, calm);
+        if (board.current) pinBoard(board.current, fr.now, u, fr);
+        st.falling = true;
+      } else {
+        mist = smoothstep(st.flight, 0, 1);
+        if (st.flight >= 1) st.cut = 1; // and they part again over the next place
+      }
+    } else if (show.place === "sanctuary" || show.place === "realm" || show.place === "library") {
+      const stage: Stage = show.place === "realm" ? show.view : show.place === "library" ? (inner ? show.view : "vault") : "lobby", { glance } = st, realm = show.place === "realm" ? show : null;
       const sign = realm?.view === "menu" && realm.focus && !calm ? REALM.signs[realm.focus] : null;
       // The eye swings over to the highlighted place like a weight on a spring.
       seen.set(sign ? (sign[0] + 19) * 0.07 : 0, sign ? (sign[1] - 6) * 0.05 : 0, 0).sub(glance).multiplyScalar(GLANCE * GLANCE);
       st.glancing.addScaledVector(seen.addScaledVector(st.glancing, -2 * GLANCE), step);
       glance.addScaledVector(st.glancing, step);
       const look = () => {
-        if (realm) realmShot(now, realm.view, t, w, h, calm, glance);
+        if (stage !== "lobby") realmShot(now, stage, t, w, h, calm, glance);
         else cam.userData.arrived = sanctuaryShot(now, st.travelled, t, w, h, calm);
       };
+      if (st.falling) {
+        st.falling = false;
+        st.stage = "lobby";
+        st.moonFrom = st.moon = 0;
+        from.at.copy(now.at); from.turn.copy(now.turn); from.fov = now.fov; from.x = now.x; from.y = now.y;
+        if (stage === "lobby") { look(); st.tour = planDescent(from, now); }
+        now.at.copy(from.at); now.turn.copy(from.turn); now.fov = from.fov; now.x = from.x; now.y = from.y;
+      }
       if (stage !== st.stage) {
         // The first sight of the altar is from the threshold of the gate.
         if (st.stage === null && stage === "altar" && !calm) { realmShot(now, "gate", t, w, h, calm, glance); st.stage = "gate"; }
@@ -334,36 +382,46 @@ export function CameraRig({ show, calm, begun, stride, board, onPlace }: { show:
           st.tour = planPanorama(from, now);
         } else if (st.stage !== null && !calm) {
           from.at.copy(now.at); from.turn.copy(now.turn); from.fov = now.fov; from.x = now.x; from.y = now.y;
-          if (!realm) st.travelled = CAMERA.arrival.seconds;
+          if (stage === "lobby") st.travelled = CAMERA.arrival.seconds;
+          st.moonFrom = st.moon;
           look();
           st.tour = planTour(from, now, stage, st.stage, st.momentum);
         }
         st.stage = stage;
         panoramaShown = true;
       }
-      if (!realm && !st.tour) st.travelled += step;
+      if (stage === "lobby" && !st.tour) st.travelled += step;
       look();
       if (st.tour) {
         if (st.tour.panorama) st.pace = THREE.MathUtils.damp(st.pace, realm?.hurry ? 7 : 1, 3, step);
         if (begun) st.tour.k = Math.min(1, st.tour.k + (step * (st.tour.panorama ? st.pace : 1)) / st.tour.seconds);
         followTour(now, from, st.tour);
-        if (!realm) cam.userData.arrived = smoothstep(st.tour.k, 0.82, 1);
+        if (stage === "lobby") cam.userData.arrived = smoothstep(st.tour.k, 0.82, 1);
         if (st.tour.k >= 1) st.tour = null;
       }
-      if (realm) cam.userData.arrived = 0;
+      if (stage !== "lobby") cam.userData.arrived = 0;
     } else if (show.place === "opening") {
       const passed = Math.max(0, (serverNow() - show.startsAt) / 1000);
       const total = (show.endsAt - show.startsAt) / 1000;
       const enter = calm ? 0 : Math.min(OPENING.enter, total * 0.45);
       st.travelled = CAMERA.arrival.seconds; // no second flight after the game
-      if (passed >= enter) {
+      if (st.falling) {
+        // Another game: from the stars down to the temple, as large as life, and then to one's seat.
+        where = "theatre";
+        st.sweep = 1;
+        mixFraming(fr.now, HALL_FRAMINGS.stars, FRAMINGS.party, smootherstep(passed, FLIGHTS.rise, FLIGHTS.rise + 3.2));
+        const seated = smootherstep(passed, total - OPENING.countdown - 2, total - OPENING.countdown);
+        if (seated > 0) { mixFraming(goal, fr.now, FRAMINGS.question, seated); Object.assign(fr.now, copyFraming(goal)); }
+        theatreShot(now, 1, fr.now, t, w, h, calm);
+        if (board.current) pinBoard(board.current, fr.now, u, fr);
+      } else if (passed >= enter) {
         where = "theatre";
         const walk = Math.max(0.5, total - OPENING.countdown - enter);
         st.sweep = calm ? 1 : Math.min(1, (passed - enter) / walk);
-        light = calm ? 0 : 1 - smoothstep(passed - enter, 0, 0.9);
+        light = calm ? 0 : 1 - smoothstep(passed - enter, 0, 1.3);
       } else {
-        climbShot(now, Math.max(0, passed - st.wait) / (enter - st.wait));
-        light = smoothstep(passed, enter - 1.1, enter - 0.1);
+        climbShot(now, Math.max(0, passed) / enter);
+        light = smoothstep(passed, enter - 1.2, enter - 0.1);
         const b = st.blend ? smootherstep(passed, 0, 2) : 1;
         now.at.lerpVectors(from.at, now.at, b);
         mixTurn(now.turn, from.turn, now.turn, b);
@@ -375,20 +433,27 @@ export function CameraRig({ show, calm, begun, stride, board, onPlace }: { show:
       st.sweep = Math.min(1, st.sweep + step * 1.5);
     }
     if (where !== st.where) {
-      if ((show.place !== "opening" || st.where === "hall") && !(where === "hall" && st.flying === HALL_FRAMINGS.stars && st.flown)) st.cut = 1;
-      st.flown = false;
       if (show.place === "theatre") st.sweep = 1;
       st.where = where;
       fr.seen = false; // a new place: there is nothing to travel from
       onPlace(where);
     }
-    if (!flying && where !== "sanctuary") {
+    if (!flying && where !== "sanctuary" && !(show.place === "opening" && st.falling)) {
       if (show.place === "hall") {
-        if (st.since !== show.since && fr.seen) st.cut = 0.8; // the ceremony was skipped
+        if (st.since !== show.since) {
+          // The ceremony was skipped: the camera goes on from where it is.
+          st.skip = fr.seen && !calm ? 0 : 1;
+          fr.from = copyFraming(fr.now);
+        }
         st.since = show.since;
         fr.seen = true;
         fr.view = "hall";
         followCeremony(fr.now, show.players, (serverNow() - show.since) / 1000, calm);
+        if (st.skip < 1) {
+          st.skip = Math.min(1, st.skip + step / 1.5);
+          mixFraming(goal, fr.from, fr.now, smootherstep(st.skip, 0, 1));
+          Object.assign(fr.now, copyFraming(goal));
+        }
         theatreShot(now, 1, fr.now, t, w, h, calm);
       } else {
         const view = show.place === "theatre" ? show.view : "question", since = show.place === "theatre" ? show.since : 0;
@@ -404,14 +469,25 @@ export function CameraRig({ show, calm, begun, stride, board, onPlace }: { show:
     }
 
     // What the rest of the world needs to know about the way there.
-    const outside = show.place === "realm" || st.tour !== null;
-    if (show.place !== "realm" && show.place !== "sanctuary") { st.stage = null; st.tour = null; }
+    const away = show.place === "realm" || show.place === "library";
+    const outside = (away && where === "sanctuary") || (st.tour !== null && !st.tour.descent);
+    if (!away && show.place !== "sanctuary") { st.stage = null; st.tour = null; }
     const panorama = st.tour?.panorama ? st.tour.k : 1;
     // The moon of the main menu stands elsewhere; it takes its place while it is out of sight.
     if (panorama < 1) st.moon = panorama < PANORAMA_TURN ? 0 : 1;
-    else st.moon = THREE.MathUtils.damp(st.moon, show.place === "realm" && (show.view === "menu" || show.view === "harbour" || show.view === "vault") ? 1 : 0, calm || t < 0.5 ? 99 : 1.5, step);
+    else {
+      const aside = show.place === "library" || (show.place === "realm" && (show.view === "menu" || show.view === "harbour" || show.view === "vault")) ? 1 : 0;
+      // On a long way it moves with the camera, so slowly against the stars that nobody notices.
+      if (st.tour) st.moon = lerp(st.moonFrom, aside, smootherstep(st.tour.k, 0, 1)); else st.moon = THREE.MathUtils.damp(st.moon, aside, calm || t < 0.5 ? 99 : 1.5, step);
+    }
+    // The page behind a flight waits for the camera; the picture may rest while somebody works.
+    cameraIsAt(st.stage && (!st.tour || st.tour.k > 0.72) ? st.stage : null);
+    st.still = show.place === "library" && st.stage === show.view && !st.tour ? st.still + step : 0;
+    if (st.still > 2.5 !== st.resting) onRest(st.resting = st.still > 2.5);
     cam.userData.outside = outside;
-    cam.userData.realm = show.place === "realm";
+    cam.userData.realm = away;
+    cam.userData.library = behindDoors(now.at);
+    cam.userData.deep = behindDoors(now.at, -4);
     cam.userData.waiting = !begun;
     cam.userData.stride = stride;
     // Not now: the players are listening, or everybody watches the camera.
@@ -422,7 +498,7 @@ export function CameraRig({ show, calm, begun, stride, board, onPlace }: { show:
     cam.userData.skip = panorama < 0.7 && !(show.place === "realm" && show.hurry) ? 1 : 0;
     cam.userData.far = panorama > PANORAMA_TURN;
     cam.userData.signs = show.place === "realm" && show.view === "menu" && st.tour ? smoothstep(st.tour.k, 0.72, 0.95) : 1;
-    if (scene.fog instanceof THREE.FogExp2) scene.fog.density = THREE.MathUtils.damp(scene.fog.density, show.place === "realm" ? STOPS[show.view].fog : LIGHT.haze, calm || t < 0.5 ? 99 : 1.3, step);
+    if (scene.fog instanceof THREE.FogExp2) scene.fog.density = THREE.MathUtils.damp(scene.fog.density, show.place === "realm" ? STOPS[show.view].fog : show.place === "library" ? LIBRARY_STOPS[show.view].fog : LIGHT.haze, calm || t < 0.5 ? 99 : 1.3, step);
 
     const { momentum, before } = st;
     momentum.move.subVectors(now.at, before.at).divideScalar(step);
@@ -433,20 +509,27 @@ export function CameraRig({ show, calm, begun, stride, board, onPlace }: { show:
     cam.position.copy(now.at);
     cam.quaternion.copy(now.turn);
     cam.fov = now.fov;
+    cam.near = cam.userData.library ? 0.3 : 1;
     cam.setViewOffset(w, h, now.x * w, now.y * h, w, h); // also updates the projection
     cam.updateMatrixWorld();
     const sight = (cam.userData.sight ??= new THREE.Frustum()) as THREE.Frustum;
     sight.setFromProjectionMatrix(through.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
-    st.cut = Math.max(0, st.cut - step * 1.4);
-    if (veil.current) {
-      veil.current.uniforms.uAmount.value = Math.max(light, st.cut);
-      veil.current.uniforms.uNight.value = st.night;
+    st.cut = Math.max(0, st.cut - step / 1.1);
+    mist = Math.max(mist, smoothstep(st.cut, 0, 1));
+    if (veil.current && curtain.current) {
+      const { uniforms } = veil.current, amount = Math.max(light, mist);
+      curtain.current.visible = amount > 0.001;
+      uniforms.uAmount.value = amount;
+      uniforms.uGold.value = light > mist ? 1 : 0;
+      uniforms.uTime.value = t;
+      uniforms.uAspect.value = w / h;
     }
   });
 
-  // Divine light over the whole picture while the camera passes from one place to the other: golden, or the blue of the night on the way out of the hall.
+  // Between two places: the light of the doorway while the camera passes through it, or clouds
+  // where no way leads. Both gather from the edges and part again from the middle.
   return (
-    <mesh frustumCulled={false} renderOrder={100}>
+    <mesh ref={curtain} frustumCulled={false} renderOrder={100}>
       <planeGeometry args={[2, 2]} />
       <shaderMaterial
         ref={veil}
@@ -455,7 +538,24 @@ export function CameraRig({ show, calm, begun, stride, board, onPlace }: { show:
         depthWrite={false}
         uniforms={uniforms}
         vertexShader="varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }"
-        fragmentShader="uniform float uAmount, uNight; varying vec2 vUv; void main() { float d = smoothstep(0.0, 0.75, length(vUv - 0.5)); vec3 gold = mix(vec3(1.5, 1.08, 0.62), vec3(1.0, 0.56, 0.22), d), night = mix(vec3(0.028, 0.045, 0.15), vec3(0.008, 0.014, 0.055), d); gl_FragColor = vec4(mix(gold, night, uNight), uAmount * uAmount * (3.0 - 2.0 * uAmount)); }"
+        fragmentShader={/* glsl */ `
+          uniform float uAmount, uGold, uTime, uAspect; varying vec2 vUv;
+          ${NOISE}
+          void main() {
+            vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);
+            float d = length(p), a = uAmount;
+            vec2 q = p * (2.0 - a * 0.35);                                  // they come nearer as they close
+            vec2 warp = vec2(fbm(q * 1.4 + vec2(uTime * 0.05, 3.0), 3), fbm(q * 1.4 + vec2(9.0, -uTime * 0.04), 3)) - 0.5;
+            float body = fbm(q * 1.5 + warp * 1.5 + vec2(0.0, -uTime * 0.06), 5);
+            float dense = smoothstep(1.25 - a * 1.5, 1.85 - a * 1.5, body + d * 0.62);
+            float alpha = max(dense, smoothstep(0.86, 1.0, a)) * smoothstep(0.0, 0.12, a);
+            float lit = sat(0.25 + (body - fbm(q * 1.5 + warp * 1.5 + vec2(-0.05, 0.12 - uTime * 0.06), 4)) * 2.6 + p.y * 0.35);
+            vec3 cloud = mix(vec3(0.018, 0.028, 0.095), vec3(0.17, 0.235, 0.46), lit * lit + body * 0.12);
+            // The same light that stands in the temple's doorway.
+            float veil = fbm(vec2(p.x * 2.6 + fbm(p * 1.2, 3), p.y * 1.1 - uTime * 0.12), 5), core = exp(-d * d * 2.6);
+            vec3 gold = mix(vec3(0.62, 0.27, 0.085), vec3(0.96, 0.64, 0.31), core) * (0.42 + 0.72 * veil + core * 0.28);
+            gl_FragColor = vec4(mix(cloud, gold, uGold), alpha);
+          }`}
       />
     </mesh>
   );

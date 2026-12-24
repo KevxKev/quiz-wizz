@@ -1,0 +1,23 @@
+/* The harbour on a computer. Colours and --u come from TvWorld.module.css; the plates, fields and
+   buttons are those of the phone, sized in this stage's units. */
+.harbour { position: fixed; inset: 0; background: #070b2a; }
+
+/* Painted by the world itself (art/olympus/make_opening_art.mjs) and aligned with its camera, so
+   the picture and the live view can change places unnoticed. */
+.still { position: absolute; left: 50%; top: 0; width: 237.04cqh; height: 100cqh; transform: translateX(calc(-50% + 12cqw - 28.44cqh)); background: url("/olympus/harbour.webp") center / 100% 100%; transition: opacity 0.6s ease; pointer-events: none; }
+.harbour [data-scene="ready"] .still { opacity: 0; }
+.harbour[data-crossing] [data-scene="ready"] .still { opacity: 1; }
+@container (min-aspect-ratio: 237/100) { .still { width: 100cqw; transform: translateX(-50%); background-size: cover; } }
+
+.scrim { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to right, rgba(6, 9, 32, 0.84) 0%, rgba(6, 9, 32, 0.6) 24%, rgba(6, 9, 32, 0) 46%); }
+/* Going through: the light of the harbour sinks to that of the player's page, which goes on with
+   this same picture. */
+.harbour::after { content: ""; position: absolute; inset: 0; z-index: 2; background: rgba(6, 9, 34, 0.72); opacity: 0; pointer-events: none; transition: opacity 0.9s ease; }
+.harbour[data-crossing]::after { opacity: 1; }
+
+.harbour .berth { --s: calc(1.1 * var(--u)); position: absolute; z-index: 3; inset: 0 auto 0 calc(72 * var(--u)); width: calc(440 * var(--u)); background: none; overflow: visible; container-type: normal; animation: appear 0.9s ease 0.35s both; }
+@keyframes appear { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .harbour .berth { animation: none; }
+  .still, .harbour::after { transition: none; }
+}
