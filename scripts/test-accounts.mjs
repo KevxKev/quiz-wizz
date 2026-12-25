@@ -424,13 +424,16 @@ async function evening() {
     const r = await until("clip_playing", n), song = list[n - 1], [secret] = await db(`round_secrets?round_id=eq.${r.current_round_id}`), mine = song.source === "personal";
     await Promise.all(phones.map((p) => button(p, new RegExp(`^${secret.correct_answer}\\s`)).click({ timeout: 12_000 })));
     if (await Promise.all([tv, ...phones].map((p) => p.locator("body").innerText())).then((t) => t.some((x) => credit.test(x) || /50% points/i.test(x)))) early.push(n);
+    // Skipping ahead must not overtake an answer that is still on its way.
+    let arrived = 0; for (let i = 0; i < 60 && arrived < 3; i += 1) { arrived = (await db(`answers?round_id=eq.${r.current_round_id}`)).length; if (arrived < 3) await sleep(100); }
+    if (arrived < 3) late.push(`${n}: only ${arrived} answers arrived`);
     await until("revealed", n);
     if (mine) {
       const plaque = tv.getByText("From the library of Kevan"), ok = [await seen(plaque), await seen(kevs.getByText("50% points")), await seen(mothers.getByText("From the library of Kevan")), (await joes.getByText("50% points").count()) === 0];
       await sleep(900);
-      const [a, v] = [await plaque.boundingBox(), await tv.evaluate(() => { const e = window.__video.box.getBoundingClientRect(); return { x: e.x, y: e.y, width: e.width, height: e.height }; })];
-      ok.push(Boolean(a) && (a.y >= v.y + v.height - 1 || a.y + a.height <= v.y + 1 || a.x >= v.x + v.width - 1 || a.x + a.width <= v.x + 1));
-      if (ok.includes(false)) late.push(`${n}: ${ok.map(Number).join("")}`);
+      const a = await plaque.boundingBox(), v = await tv.evaluate(() => { let e = window.__players.find((p) => p.me === window.__video).box, r = { l: -1e4, t: -1e4, r: 1e4, b: 1e4 }; for (let first = true; e; e = e.parentElement, first = false) { if (!first && getComputedStyle(e).overflow === "visible") continue; const c = e.getBoundingClientRect(); r = { l: Math.max(r.l, c.left), t: Math.max(r.t, c.top), r: Math.min(r.r, c.right), b: Math.min(r.b, c.bottom) }; } return { x: r.l, y: r.t, width: r.r - r.l, height: r.b - r.t, whole: r.r - r.l > 300 && r.b - r.t > 200 }; }), whole = v.whole;
+      ok.push(Boolean(a) && whole && (a.y >= v.y + v.height - 1 || a.y + a.height <= v.y + 1 || a.x >= v.x + v.width - 1 || a.x + a.width <= v.x + 1));
+      if (ok.includes(false)) late.push(`${n}: ${ok.map(Number).join("")} ${JSON.stringify([a, v].map((b) => b && Object.values(b).map((x) => Math.round(Number(x)))))}`);
       await tv.screenshot({ path: `${SHOTS}/evening-tv.png` }); await kevs.screenshot({ path: `${SHOTS}/evening-kevan.png` });
     } else { await sleep(500); if ((await tv.getByText(credit).count()) || (await kevs.getByText("50% points").count())) late.push(`${n}: credit for the Grand Library`); }
     const names = Object.fromEntries((await db(`room_players?room_id=eq.${game.id}`)).map((p) => [p.player_id, p.nickname]));

@@ -81,6 +81,8 @@ const AWAY = "Olympus cannot be reached right now. Please try again in a moment.
 const WORDS: Record<string, string> = {
   invalid_credentials: "Wrong email or password.",
   over_request_rate_limit: "Too many attempts. Please wait a few minutes.",
+  // The mail service of the database project only writes to its own members.
+  email_address_not_authorized: "New accounts cannot be confirmed by email yet. Please try again later; playing needs no account.",
   over_email_send_rate_limit: "A message was sent a moment ago. Please wait a minute before asking again.",
   weak_password: "Choose a longer or less common password: at least 8 characters.",
   same_password: "That is your password already. Choose a new one.",
