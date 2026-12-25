@@ -1,17 +1,20 @@
 # Putting the French version live
 
+> **Released on 25 December 2026.** Left: restart the Forge, and the email sender (step 1 of GATHERING-RELEASE.md).
+> The way back is the Vercel deployment `quiz-wizz-l7hcsk5nc`.
+
 About ten minutes, while **nobody is playing**. Do the steps in this order: the present site works with the new database,
 but the new site does not work with the old one.
 
-- [ ] 1. A fresh song backup ([SONG-BACKUP.md](SONG-BACKUP.md)).
-- [ ] 2. The live database gets `supabase/migrations/20261227100000_two_tongues.sql`. It only adds places for words.
-- [ ] 3. The French questions of the present songs. The file is private (it holds the songs) and is kept with the song
+- [x] 1. A fresh song backup ([SONG-BACKUP.md](SONG-BACKUP.md)).
+- [x] 2. The live database gets `supabase/migrations/20261227100000_two_tongues.sql`. It only adds places for words.
+- [x] 3. The French questions of the present songs. The file is private (it holds the songs) and is kept with the song
       backups. It skips a song that was changed since, and never touches English words, answers or clips.
       Songs added after 25 December 2026 have to be looked at first.
-- [ ] 4. The emails: templates in `supabase/templates/` and their subjects in `supabase/config.jsonc`.
-- [ ] 5. The site.
-- [ ] 6. The Forge's new version, then restart it.
-- [ ] 7. Check on the live site: the TV in English with a phone in French, one question, the library.
+- [x] 4. The emails: templates in `supabase/templates/` and their subjects in `supabase/config.jsonc`.
+- [x] 5. The site.
+- [x] 6. The Forge's new version (it needs a restart).
+- [x] 7. Check on the live site: the TV in English with a phone in French, one question, the library.
 
 **Back:** promote the previous deployment in Vercel. The database can stay as it is.
 
