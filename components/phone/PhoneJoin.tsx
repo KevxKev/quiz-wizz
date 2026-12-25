@@ -44,6 +44,8 @@ export function PhoneJoin({ roomCode, nickname, onRoomCode, onNickname, onJoin, 
             : <h1><span>OLYMPUS</span> <span>NIGHT</span></h1>}
         </div>
         <form className={css.invitation} onSubmit={submit} noValidate>
+          {/* First, so that nobody types a name before seeing it; everybody else simply goes on below. */}
+          {onAccount && !account && <button type="button" className={css.signIn} disabled={joining || crossing} onClick={onAccount}><span>Do you have an account? <small>Play with your name and your songs</small></span> <strong>SIGN IN</strong></button>}
           <Plate className={css.fields}>
             <label>
               <span>ROOM CODE</span>
@@ -68,7 +70,7 @@ export function PhoneJoin({ roomCode, nickname, onRoomCode, onNickname, onJoin, 
               <PhoneButton kind="stone" disabled={closed} onClick={() => onJoin(false)}>PLAY WITHOUT MY SONGS</PhoneButton>
             </div>
           ) : <PhoneButton type="submit" disabled={closed}>{joining || crossing ? <>THE GATE OPENS <Waiting /></> : "ENTER OLYMPUS"}</PhoneButton>}
-          {onAccount && <button type="button" className={css.account} disabled={joining || crossing} onClick={onAccount}>{account ? <>Signed in as <strong>{account.playerName || "…"}</strong></> : <>Do you have an account? <strong>Sign in</strong></>}</button>}
+          {onAccount && account && <button type="button" className={css.account} disabled={joining || crossing} onClick={onAccount}>Signed in as <strong>{account.playerName || "…"}</strong></button>}
         </form>
       </div>
     </PhoneShell>

@@ -140,6 +140,10 @@
 .bring { display: flex; flex-direction: column; gap: calc(10 * var(--s)); }
 .phone .bring h2 { font: 700 calc(18.5 * var(--s)) / 1.25 var(--display); letter-spacing: 0.02em; text-align: center; color: #ffe7b4; text-shadow: 0 1px 8px #050820; }
 .bring .button + .button { min-height: max(46px, calc(50 * var(--s))); }
+.signIn { display: flex; align-items: center; justify-content: space-between; gap: calc(12 * var(--s)); width: 100%; min-height: 52px; padding: calc(8 * var(--s)) calc(14 * var(--s)); border: 1px solid rgba(233, 189, 98, 0.65); background: rgba(10, 14, 52, 0.9); text-align: left; font: 600 calc(16 * var(--s)) var(--font-plus-jakarta), sans-serif; color: #f4efff; cursor: pointer; }
+.signIn small { display: block; margin-top: 2px; font-size: calc(13 * var(--s)); font-weight: 500; color: var(--mist); }
+.signIn strong { flex: none; padding: calc(8 * var(--s)) calc(12 * var(--s)); border: 1px solid #e9bd62; color: #ffe2a0; letter-spacing: 0.06em; font-size: calc(14 * var(--s)); }
+.signIn:focus-visible { outline: 3px solid #ffe2a0; outline-offset: 2px; }
 .account { min-height: 44px; margin: calc(-6 * var(--s)) 0 calc(-6 * var(--s)); padding: 0; border: 0; background: none; font: 500 calc(15 * var(--s)) var(--font-plus-jakarta), sans-serif; color: var(--mist); text-shadow: 0 1px 8px #050820; cursor: pointer; }
 .account strong { color: #ffe2a0; }
 .songs { display: inline-flex; align-items: center; gap: calc(12 * var(--s)); min-height: 44px; margin-top: calc(4 * var(--s)); padding: 0 calc(16 * var(--s)); font: 600 calc(15.5 * var(--s)) var(--font-plus-jakarta), sans-serif; color: var(--mist); background: rgba(8, 12, 42, 0.78); border: 1px solid rgba(188, 199, 236, 0.4); text-shadow: none; cursor: pointer; touch-action: manipulation; transition: color 0.2s, border-color 0.2s; }
