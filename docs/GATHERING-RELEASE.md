@@ -3,7 +3,7 @@
 A checklist from top to bottom, about an hour, at a time when **nobody is playing**.
 
 > **Released on 25 December 2026.** Done: steps 2, 3, 5 to 9, and the Forge's new version of step 12 (it needs a restart).
-> **Left: 1, 4, 10, 11**, then Part 3. Until step 1 is done, new accounts cannot be confirmed by email; games
+> Done since: 4, 10 and 11. **Left: 1**, then Part 3. Until step 1 is done, new accounts cannot be confirmed by email; games
 > without an account are not affected. The way back is the Vercel deployment `quiz-wizz-8vf4tifri`.
 
 - Do the steps **in order**. Stop when something does not match: until step 9 the current game keeps working.
@@ -52,7 +52,7 @@ A checklist from top to bottom, about an hour, at a time when **nobody is playin
 
   On a free plan the templates may only be editable after step 1.
 
-- [ ] **4. Whose the songs are (you).** `npm run songs:ownership -- --mine "the names you signed songs with"`.
+- [x] **4. Whose the songs are (you).** `npm run songs:ownership -- --mine "the names you signed songs with"`.
       Open `report.md` in the new folder under `Olympus Night backups`. Decide about the songs under **Uncertain**: add
       their name to `--mine` (`"(none)"` for songs without one), or put single ids from `songs.csv` into a text file and add
       `--mine-ids that-file.txt`. What stays uncertain stays in the Grand Library and can be moved later.
@@ -69,9 +69,9 @@ A checklist from top to bottom, about an hour, at a time when **nobody is playin
 - [x] **9. Put the new version live.** From this project: `git push origin gathering-of-the-muses:olympus-live`.
       Vercel builds it; before, write down the deployment that is **Current**: it is the way back. No environment
       variable is new or changes: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SITE_URL`.
-- [ ] **10. Your account (you).** On the live site: SIGN IN → Create an account → enter the code from the email.
+- [x] **10. Your account (you).** On the live site: SIGN IN → Create an account → enter the code from the email.
       It is an ordinary account, like everybody's.
-- [ ] **11. Your songs.** Now, not earlier, so that songs of the last days are in it:
+- [x] **11. Your songs.** Now, not earlier, so that songs of the last days are in it:
       `npm run songs:ownership -- --mine "…" --email your@address`. Compare the report with step 4, then run its
       `assign.sql`. It moves only the songs it names, checks its own numbers and changes nothing if they do not agree.
 - [ ] **12. The Forge.** In `C:\dev\muses-forge`: `git merge gathering-of-the-muses`, start it, read the live songs once. It
