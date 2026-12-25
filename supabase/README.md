@@ -52,6 +52,8 @@ stops working with it. `release-status.sql` shows how far a database is.
 **Accounts and private libraries:** [docs/GATHERING.md](../docs/GATHERING.md) explains them,
 [docs/GATHERING-RELEASE.md](../docs/GATHERING-RELEASE.md) puts them live.
 
+**English and French:** [docs/FRENCH-RELEASE.md](../docs/FRENCH-RELEASE.md).
+
 ## Files
 
 - `migrations/`: the database structure. Put future changes in new files here.
