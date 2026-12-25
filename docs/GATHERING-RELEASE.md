@@ -1,7 +1,10 @@
 # Putting the Gathering of the Muses live
 
-A checklist from top to bottom, about an hour, at a time when **nobody is playing**. Nothing here has been done yet.
-Claude can carry out most steps on your word; the ones marked **you** need you.
+A checklist from top to bottom, about an hour, at a time when **nobody is playing**.
+
+> **Released on 25 December 2026.** Done: steps 2, 3, 5 to 9, and the Forge's new version of step 12 (it needs a restart).
+> **Left: 1, 4, 10, 11**, then Part 3. Until step 1 is done, new accounts cannot be confirmed by email; games
+> without an account are not affected. The way back is the Vercel deployment `quiz-wizz-8vf4tifri`.
 
 - Do the steps **in order**. Stop when something does not match: until step 9 the current game keeps working.
 - "Run a file": Supabase → **SQL Editor** → new query → paste **everything** → **Run** → *Success*. A file with a red error
@@ -24,7 +27,7 @@ Claude can carry out most steps on your word; the ones marked **you** need you.
   With a domain of your own, a service such as Brevo or Resend is the better choice; the fields are the same.
   The password belongs only in that dashboard, never in this project.
 
-- [ ] **2. Settings in Supabase → Authentication.**
+- [x] **2. Settings in Supabase → Authentication.**
 
   | Where | Setting | Value |
   |---|---|---|
@@ -39,7 +42,7 @@ Claude can carry out most steps on your word; the ones marked **you** need you.
   | | Redirect URLs | `https://olympusnight.vercel.app/**` |
   | Attack Protection | CAPTCHA | **off** |
 
-- [ ] **3. The three emails.** Authentication → **Emails → Templates**. Paste each file completely, with its subject:
+- [x] **3. The three emails.** Authentication → **Emails → Templates**. Paste each file completely, with its subject:
 
   | Template | File | Subject |
   |---|---|---|
@@ -56,14 +59,14 @@ Claude can carry out most steps on your word; the ones marked **you** need you.
 
 ## Part 2: The release
 
-- [ ] **5. Let the Forge rest.** No job is running and no approved song is still on its way. Close it.
-- [ ] **6. Back up.** `npm run backup:songs`, and compare the two numbers. On the free plan also a copy of the database:
+- [x] **5. Let the Forge rest.** No job is running and no approved song is still on its way. Close it.
+- [x] **6. Back up.** `npm run backup:songs`, and compare the two numbers. On the free plan also a copy of the database:
       step 2 of [GO-LIVE.md](GO-LIVE.md). Copy both to a second place. **Not without this.**
-- [ ] **7. Run** `supabase/migrations/20261226100000_accounts_and_libraries.sql`, then
+- [x] **7. Run** `supabase/migrations/20261226100000_accounts_and_libraries.sql`, then
       `supabase/migrations/20261226110000_divine_mix.sql`. In this order, each once.
-- [ ] **8. Check:** `supabase/release-status.sql` says **yes** everywhere, and the number of songs equals the backup.
+- [x] **8. Check:** `supabase/release-status.sql` says **yes** everywhere, and the number of songs equals the backup.
       The current site still hosts games now; its library page shows no songs until step 9.
-- [ ] **9. Put the new version live.** From this project: `git push origin gathering-of-the-muses:olympus-live`.
+- [x] **9. Put the new version live.** From this project: `git push origin gathering-of-the-muses:olympus-live`.
       Vercel builds it; before, write down the deployment that is **Current**: it is the way back. No environment
       variable is new or changes: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SITE_URL`.
 - [ ] **10. Your account (you).** On the live site: SIGN IN → Create an account → enter the code from the email.
