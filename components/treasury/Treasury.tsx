@@ -10,7 +10,9 @@ import { Slot } from "@/components/host/TvWorld";
 import { StageContext, useSilentScreen } from "@/components/host/WorldStage";
 import { useCameraPlace } from "@/lib/camera-place";
 import { LyreMark } from "@/components/LyreMark";
+import { lockVault } from "@/lib/vault";
 
+import { memory } from "./memory";
 import css from "./Treasury.module.css";
 
 export type Room = "library" | "scriptorium";
@@ -33,7 +35,7 @@ const PATIENCE_MS = 5200;
 /** The hall behind both rooms. On a computer it is the library of the 3D world: from the main menu
     the camera comes in through the golden doors, and between the shelves and the desk it turns.
     Phones, the 2D version and the first moments show two pictures of the same place instead. */
-export function Treasury({ room, children }: { room: Room; children: ReactNode }) {
+export function Treasury({ room, onLock, children }: { room: Room; onLock?: () => void; children: ReactNode }) {
   const silent = useSilentScreen();
   const { scene, calm } = useContext(StageContext);
   const world = !silent && scene === "ready";
@@ -77,13 +79,15 @@ export function Treasury({ room, children }: { room: Room; children: ReactNode }
           <Way href="/entries" aria-current={room === "library" ? "page" : undefined}>LIBRARY</Way>
           <Way href="/submit" aria-current={room === "scriptorium" ? "page" : undefined}>SCRIPTORIUM</Way>
         </div>
+        {onLock && <button type="button" className={css.lock} onClick={onLock}>LOCK</button>}
       </nav>
       {children}
     </div>
   );
 }
 
+const lock = () => { memory.songs = null; lockVault(); };
 /** Both rooms by their address. */
 export function TreasuryRooms({ children }: { children: ReactNode }) {
-  return <Treasury room={usePathname().startsWith("/submit") ? "scriptorium" : "library"}>{children}</Treasury>;
+  return <Treasury room={usePathname().startsWith("/submit") ? "scriptorium" : "library"} onLock={lock}>{children}</Treasury>;
 }

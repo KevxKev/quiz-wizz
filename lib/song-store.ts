@@ -1,7 +1,7 @@
-import { ensureGuestPass } from "@/lib/guest-pass";
 import { createLocalQuizEntry, mergeQuizEntries, readStoredQuizEntries, removeStoredQuizEntry, upsertStoredQuizEntry } from "@/lib/room";
 import type { SongFields } from "@/lib/song-entry";
-import { formatSupabaseErrorMessage, getSupabaseBrowserClient, getSupabaseSetupMessage } from "@/lib/supabase";
+import { formatSupabaseErrorMessage, getSupabaseSetupMessage } from "@/lib/supabase";
+import { getVaultClient } from "@/lib/vault";
 import type { QuizEntry } from "@/types/game";
 
 /** Where the Library and the Scriptorium keep their songs. The preview has one of its own. */
@@ -16,9 +16,6 @@ export type SongStore = {
   remove: (id: string) => Promise<void>;
 };
 
-/** The library is open to all; the database only wants to know that a browser is asking. */
-const guest = async () => { const problem = await ensureGuestPass(); if (problem) throw new Error(problem); };
-
 /** A song that never reached the database, and exists in this browser only. */
 export const isLocalSong = (id: string) => id.startsWith("local-");
 
@@ -27,11 +24,10 @@ const tidy = (row: QuizEntry): QuizEntry => ({ ...row, answer_options: Array.isA
 
 export const songStore: SongStore = {
   async list() {
-    const supabase = getSupabaseBrowserClient();
+    const supabase = getVaultClient();
     const kept = readStoredQuizEntries();
     if (!supabase) return { songs: kept, problem: getSupabaseSetupMessage() };
     try {
-      await guest();
       const rows: QuizEntry[] = [];
       for (;;) {
         const { data, error } = await supabase.from("quiz_entries").select("*").order("created_at", { ascending: false }).order("id").range(rows.length, rows.length + PAGE - 1);
@@ -47,8 +43,8 @@ export const songStore: SongStore = {
   },
 
   async find(id) {
-    const supabase = getSupabaseBrowserClient();
-    if (supabase && !isLocalSong(id) && !(await ensureGuestPass())) {
+    const supabase = getVaultClient();
+    if (supabase && !isLocalSong(id)) {
       const { data, error } = await supabase.from("quiz_entries").select("*").eq("id", id).maybeSingle();
       if (data) return tidy(data as QuizEntry);
       if (!error) return null;
@@ -57,11 +53,10 @@ export const songStore: SongStore = {
   },
 
   async save(song, id, spare) {
-    const supabase = getSupabaseBrowserClient();
+    const supabase = getVaultClient();
     if (!supabase) throw new Error(getSupabaseSetupMessage());
     if (id && isLocalSong(id)) { spare = id; id = null; }
     try {
-      await guest();
       const songs = supabase.from("quiz_entries");
       const { data, error } = await (id ? songs.update(song).eq("id", id) : songs.insert(song)).select("*").single();
       if (error) throw error;
@@ -77,9 +72,8 @@ export const songStore: SongStore = {
   },
 
   async remove(id) {
-    const supabase = getSupabaseBrowserClient();
+    const supabase = getVaultClient();
     if (supabase && !isLocalSong(id)) {
-      await guest();
       const { error } = await supabase.from("quiz_entries").delete().eq("id", id);
       if (error) throw new Error(formatSupabaseErrorMessage(error, "Could not delete the song."));
     }

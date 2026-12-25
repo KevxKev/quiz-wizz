@@ -1,4 +1,4 @@
-// Starts (or resets) the local Supabase database, creates an admin account (nothing asks for it at the moment)
+// Starts (or resets) the local Supabase database, creates an admin account (the keeper of the song library)
 // and points .env.local at it. Only ever talks to this computer.
 //   npm run db:start   start, keeping existing local data
 //   npm run db:reset   start over with fresh sample data
@@ -76,7 +76,7 @@ writeFileSync(
     "NEXT_PUBLIC_SITE_URL=http://localhost:4100",
     `NEXT_PUBLIC_SUPABASE_URL=${apiUrl}`,
     `NEXT_PUBLIC_SUPABASE_ANON_KEY=${publicKey}`,
-    "# Admin account of the local database; the game itself never asks for a login",
+    "# The keeper of the local song library; playing never asks for a login",
     `DEV_HOST_USERNAME=${HOST_USERNAME}`,
     `DEV_HOST_PASSWORD=${password}`,
     "",

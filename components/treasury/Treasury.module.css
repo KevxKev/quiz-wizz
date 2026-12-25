@@ -63,6 +63,8 @@ html:has(.treasury) { background: #070b2a; scrollbar-color: #6d5a34 #0a0e30; }
 .home { justify-self: start; display: flex; align-items: center; gap: 9px; min-height: 44px; font-size: 13px; font-weight: 700; letter-spacing: 0.1em; text-shadow: 0 1px 8px #050820; }
 .home svg { width: 30px; height: 30px; color: var(--gold); }
 .home:hover { color: #ffe3a3; }
+.lock { justify-self: end; min-height: 42px; padding: 0 16px; font-size: 13px; font-weight: 700; letter-spacing: 0.1em; color: var(--mist); border: 1px solid var(--line); background: rgba(9, 13, 42, 0.8); }
+.lock:hover { color: var(--star); border-color: var(--gold); }
 .rooms { display: flex; border: 1px solid var(--gold-soft); background: rgba(9, 13, 42, 0.8); }
 .rooms a { display: grid; place-items: center; min-height: 42px; padding: 0 24px; font: 700 15px var(--display); letter-spacing: 0.1em; color: var(--mist); transition: color 0.2s, background 0.2s; }
 .rooms a:hover { color: var(--star); }

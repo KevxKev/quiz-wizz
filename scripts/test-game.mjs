@@ -150,7 +150,7 @@ try {
   roomId = (await db(`rooms?code=eq.${code}&select=id`))[0].id;
   check("the TV creates a room without username or password", (await tv.page.locator("input[type=password]").count()) === 0, code);
 
-  // Another browser with its own guest pass must not control this room. The songs are open to all.
+  // Another browser with its own guest pass must not control this room, nor see the songs.
   const pass = await (await fetch(`${API}/auth/v1/signup`, { method: "POST", headers: { apikey: env.NEXT_PUBLIC_SUPABASE_ANON_KEY, "Content-Type": "application/json" }, body: "{}" })).json();
   strangerId = pass.user.id;
   const asStranger = (path, options = {}) => fetch(`${API}/rest/v1/${path}`, { ...options, headers: { apikey: env.NEXT_PUBLIC_SUPABASE_ANON_KEY, Authorization: `Bearer ${pass.access_token}`, "Content-Type": "application/json", Prefer: "return=representation" } });
@@ -159,10 +159,10 @@ try {
   const advance = await asStranger("rpc/advance_room", { method: "POST", body: JSON.stringify({ p_room_id: roomId, p_from_status: "lobby", p_round_id: null }) });
   check("another guest cannot start or advance this room", !start.ok && (await advance.text()).includes("not_allowed"));
   check("another guest cannot change this room", await isEmpty(await asStranger(`rooms?id=eq.${roomId}`, { method: "PATCH", body: JSON.stringify({ status: "finished" }) })));
-  check("the songs are open to every guest", (await (await asStranger("quiz_entries?select=id")).json()).length > 0);
+  check("another guest cannot read, add, change or delete songs", await isEmpty(await asStranger("quiz_entries?select=id")) && await isEmpty(await asStranger("quiz_entries", { method: "POST", body: JSON.stringify({ title: "intruder" }) })) && await isEmpty(await asStranger(`quiz_entries?id=eq.${songs[0].id}`, { method: "PATCH", body: JSON.stringify({ title: "intruder" }) })) && await isEmpty(await asStranger(`quiz_entries?id=eq.${songs[0].id}`, { method: "DELETE" })) && (await db("quiz_entries?select=id")).length === songs.length);
   const vault = await openScreen("Vault", { width: 1200, height: 800 });
   await vault.page.goto(`${BASE_URL}/entries`);
-  check("the library opens without username or password", await vault.page.getByRole("list", { name: "Songs" }).getByRole("listitem").first().waitFor({ timeout: 12000 }).then(() => true, () => false) && (await vault.page.locator("input[type=password]").count()) === 0);
+  check("the library is under construction for everybody else", await vault.page.getByRole("heading", { name: "UNDER CONSTRUCTION" }).waitFor({ timeout: 12000 }).then(() => true, () => false) && (await vault.page.getByRole("list", { name: "Songs" }).count()) === 0);
   check("the library had no page errors", vault.errors.length === 0, vault.errors[0]);
   await vault.page.context().close();
 

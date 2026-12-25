@@ -54,7 +54,7 @@ The signs are ordinary links: mouse, touch, Tab, arrow keys and Enter all work.
 **The Divine Gate** opens by itself.
 
 - **Hosting** never asks for a password. The gate opens by itself as soon as the TV has its invisible pass. It stays closed, with the reason and TRY AGAIN, only when the game server cannot be reached.
-- **The library** is open to all. Its doors open as the camera comes; while the hall is still loading, the camera waits in front of them.
+- **The library** belongs to its keeper. Everybody else stops at its closed doors, before a bronze panel: UNDER CONSTRUCTION (`VaultDoor.tsx`). All four corners carry the same bronze grapes; those in the **upper left** turn the panel round to a username and password. Then the panel rises, the doors open and the camera goes in. It stays open until LOCK or until the tab is closed (`lib/vault.ts`). The database checks the same account, so the panel is not the only lock.
 
 **The Summoning.** Golden rings turn around a light on the altar. CREATE ROOM speeds them up; when the room exists, the light leaps to the sanctuary and the camera follows it into the lobby. If creating fails, the altar calms down and the message appears. A TV that still has a room goes straight to its lobby.
 
@@ -180,7 +180,7 @@ One quiet hall for the host's work. The Library (`/entries`) is where songs are 
 - **On a computer it is a real place.** `build_muses.py` builds the interior behind the treasury's doors: a nave with shelves, a round hall with a golden lyre under a night-blue dome, three great windows with the real Olympus outside, and the Scriptorium's desk in a bay of its own that looks at the great temple. `library_plan.py` has the measures that inside and outside share, so windows, dome and doors are the same from both sides. Between shelves and desk the camera only turns and takes a few steps (at most 1.7 s), and the page never waits for it.
 - **It is loaded only when somebody goes there** (3.3 MB), and drawn only while its doors are open. At rest it is drawn 24 times a second.
 - **Pictures for phones, the 2D version and the first moment of a direct visit:** `make_library_art.mjs` photographs the 3D library, wide and tall, into `public/olympus/library/`. Run it again after any change to the hall.
-- **One place, two rooms.** `app/(treasury)/layout.tsx` keeps the hall while the page changes, so going from one to the other is a short glide. Search, selection, scroll position and unsaved work are kept while the tab is open. There is no login: the library is open to all.
+- **One place, two rooms.** `app/(treasury)/layout.tsx` keeps the hall while the page changes, so going from one to the other is a short glide. Search, selection, scroll position and unsaved work are kept while the tab is open. Only the keeper signs in, at the doors.
 - **Browsing is dense.** Compact rows with picture, title, artist, mode and category. The chosen song opens beside the list on wide screens and as a sheet on phones.
 - **Writing has three parts:** I the video, II the song, III the question. The correct answer is a gold plate with the word CORRECT, never colour alone.
 - **The database has the last word.** Only songs that failed to reach it are shown from the browser, marked "Only in this browser".
@@ -243,7 +243,7 @@ One quiet hall for the host's work. The Library (`/entries`) is where songs are 
 6. **The gods get a subtle moonlit outline** and stay mysterious silhouettes. Done.
 7. **A real, light 3D Library of the Muses.** Done.
 8. **One Athena:** her harbour travels with the camera. Nothing stands on the library's dome. Done.
-9. **No username or password anywhere**, also not for the library. Profiles may come later. Done.
+9. **No username or password to play.** The library alone asks its keeper, behind the bronze panel (user's decision, 24 December 2026). Done.
 
 ## The host's desk
 

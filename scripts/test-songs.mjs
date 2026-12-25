@@ -41,6 +41,13 @@ const open = async (viewport, phone = false) => {
   return page;
 };
 const seen = (locator, timeout = 8000) => locator.first().waitFor({ timeout }).then(() => true, () => false);
+/** Behind the bronze panel's upper left grapes the keeper signs in. */
+const unlock = async (page, password = env.DEV_HOST_PASSWORD) => {
+  await page.getByRole("button", { name: "Bronze grapes" }).click();
+  await page.getByLabel("USERNAME").fill(env.DEV_HOST_USERNAME);
+  await page.getByLabel("PASSWORD").fill(password);
+  await page.getByRole("button", { name: "OPEN THE DOORS" }).click();
+};
 const field = (page, name) => page.locator(`[data-field="${name}"]`);
 const write = async (page, song) => {
   if (song.video !== undefined) await field(page, "video").fill(song.video);
@@ -57,7 +64,12 @@ const before = (await db("quiz_entries?select=id")).length;
 try {
   const page = await open({ width: 1440, height: 900 });
   await page.goto(`${BASE}/submit`);
-  check("the editor is open to all, without username or password", await seen(page.locator(".submit-main"), 15000) && (await page.locator("input[type=password]").count()) === 0);
+  check("strangers find a bronze panel, no songs and no login", await seen(page.getByRole("heading", { name: "UNDER CONSTRUCTION" }), 15000) && (await page.locator("input[type=password], .submit-main").count()) === 0);
+  await unlock(page, "not the password");
+  check("a wrong password opens nothing", await seen(page.getByText("Wrong username or password.")) && (await page.locator(".submit-main").count()) === 0);
+  await page.keyboard.press("Escape");
+  await unlock(page);
+  check("the keeper's password opens the editor", await seen(page.locator(".submit-main"), 15000) && (await page.locator("input[type=password]").count()) === 0);
 
   console.log("\nA new song");
   await page.getByRole("button", { name: "SAVE SONG" }).click();
@@ -203,6 +215,11 @@ try {
   const heavy = [];
   phone.on("request", (request) => { if (/\.(glb|mp3|wasm)|draco/.test(request.url())) heavy.push(request.url()); });
   await phone.goto(`${BASE}/entries`);
+  await seen(phone.getByRole("heading", { name: "UNDER CONSTRUCTION" }), 15000);
+  await phone.waitForTimeout(800);
+  check("the bronze panel fits the phone", await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await phone.screenshot({ path: `${OUT}/vault-phone.jpg`, type: "jpeg", quality: 88 });
+  await unlock(phone);
   await phone.locator(".entries-main").waitFor({ timeout: 15000 });
   await phone.getByRole("searchbox").fill("Sintel");
   await settle(phone, 1);
@@ -214,6 +231,11 @@ try {
   await field(phone, "title").waitFor();
   check("the editor fits the phone", await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth) && (await phone.getByRole("dialog").count()) === 0);
   check("phones load no 3D world and no sound", heavy.length === 0, heavy[0] ?? "");
+
+  await page.goto(`${BASE}/entries`);
+  await page.locator(".entries-main").waitFor({ timeout: 15000 });
+  await page.getByRole("button", { name: "LOCK", exact: true }).click();
+  check("LOCK shuts the library, also after a reload", await seen(page.getByRole("heading", { name: "UNDER CONSTRUCTION" })) && (await page.reload(), await seen(page.getByRole("heading", { name: "UNDER CONSTRUCTION" }), 15000)) && (await page.locator(".entries-main").count()) === 0);
 
   check("no page errors", errors.length === 0, errors[0] ?? "");
   check("no request to any hosted Supabase database", forbidden.length === 0, forbidden[0] ?? "");

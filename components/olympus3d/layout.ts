@@ -182,7 +182,7 @@ export const STOPS: Record<RealmView, Stop> = {
   /** Low over the landing where Athena stands, with the great temple beyond. The page's still of
       this view (public/olympus/harbour.webp) follows `x`: see TvHarbour.module.css. */
   harbour: { eye: [-68, 11.4, 69], look: [-45, 11, 0], fov: 36.5, x: 0.62, y: 0.55, drift: 0, fog: 0.0035 },
-  vault: atGate,
+  vault: { ...atGate, x: 0.5 }, // behind the bronze panel, which hangs in the middle
   gate: atGate,
   altar: { eye: [0, -2.4, 80], look: [0, -2.4, 56], fov: 40, x: 0.5, y: 0.44, drift: 0.5, fog: 0.0045 },
 };
