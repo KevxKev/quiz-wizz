@@ -20,7 +20,7 @@ import { ClosedGate } from "@/components/HostGate";
 import { useHurry } from "@/lib/use-hurry";
 import { useSecondsLeft } from "@/lib/use-seconds-left";
 import type { Show } from "@/components/olympus3d/CameraRig";
-import type { PlaybackMode } from "@/types/game";
+import type { Catalogue, PlaybackMode } from "@/types/game";
 
 // ─── Mock data ───────────────────────────────────────────────────────────────
 
@@ -105,6 +105,7 @@ function WorldWithMockPlayers({ start, at }: { start: PreviewPhase; at: number }
   const [finish, setFinish] = useState<Finish>(() => FINISHES.find((f) => f === params.get("finish")) ?? "normal");
   const [fromHall, setFromHall] = useState(false);
   const [rounds, setRounds] = useState<5 | 25 | 50>(5);
+  const [catalogue, setCatalogue] = useState<Catalogue>("divine");
   const [mode, setMode] = useState<PlaybackMode>(() => MODES.find((m) => m === params.get("mode")) ?? "audio-video");
   // The database clock is not there, so this computer's clock decides, as `serverNow` does without one.
   const [{ phase, startedAt }, setPart] = useState<{ phase: PreviewPhase; startedAt: number }>(() => ({ phase: PREVIEW_PHASES.find((p) => p === params.get("phase")) ?? start, startedAt: at }));
@@ -156,6 +157,7 @@ function WorldWithMockPlayers({ start, at }: { start: PreviewPhase; at: number }
             creatingRoom={false}
             leaving={phase === "opening"}
             arriving={fromHall && "aerial"}
+            catalogue={catalogue} libraries={asked("libraries", 2)} onCatalogue={setCatalogue}
             onCreateRoom={() => setJoined(0)}
             onSelectRounds={setRounds}
             onStart={() => go("opening")}
@@ -185,7 +187,7 @@ function WorldWithMockPlayers({ start, at }: { start: PreviewPhase; at: number }
             options={long ? LONG_OPTIONS : MOCK_ROUND.answer_options}
             mode={mode}
             players={players}
-            reveal={phase === "reveal" || phase === "worthy" ? {
+            reveal={phase === "reveal" || phase === "worthy" ? { library: params.get("library"),
               correct: 1,
               title: long ? "(Everything I Do) I Do It for You (From “Robin Hood: Prince of Thieves”)" : MOCK_ROUND.entry_title,
               artist: long ? "Bryan Adams" : MOCK_ROUND.entry_artist,

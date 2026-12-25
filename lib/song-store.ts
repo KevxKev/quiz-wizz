@@ -1,10 +1,11 @@
+import { accountId, copiesKey, getAccountClient, refreshAccount } from "@/lib/account";
 import { createLocalQuizEntry, mergeQuizEntries, readStoredQuizEntries, removeStoredQuizEntry, upsertStoredQuizEntry } from "@/lib/room";
 import type { SongFields } from "@/lib/song-entry";
 import { formatSupabaseErrorMessage, getSupabaseSetupMessage } from "@/lib/supabase";
-import { getVaultClient } from "@/lib/vault";
 import type { QuizEntry } from "@/types/game";
 
-/** Where the Library and the Scriptorium keep their songs. The preview has one of its own. */
+/** Where the Library and the Scriptorium keep the songs of whoever is signed in. The database gives
+    out and changes nobody else's. The preview has a store of its own. */
 export type SongStore = {
   /** `problem`: why these are only the songs kept in this browser. */
   list: () => Promise<{ songs: QuizEntry[]; problem: string }>;
@@ -19,13 +20,15 @@ export type SongStore = {
 /** A song that never reached the database, and exists in this browser only. */
 export const isLocalSong = (id: string) => id.startsWith("local-");
 
+/** The copies in this browser belong to one account, too. */
+const copies = () => copiesKey(accountId());
 const PAGE = 1000; // the database never sends more rows at once
 const tidy = (row: QuizEntry): QuizEntry => ({ ...row, answer_options: Array.isArray(row.answer_options) ? row.answer_options : [] });
 
 export const songStore: SongStore = {
   async list() {
-    const supabase = getVaultClient();
-    const kept = readStoredQuizEntries();
+    const supabase = getAccountClient();
+    const kept = readStoredQuizEntries(copies());
     if (!supabase) return { songs: kept, problem: getSupabaseSetupMessage() };
     try {
       const rows: QuizEntry[] = [];
@@ -43,17 +46,17 @@ export const songStore: SongStore = {
   },
 
   async find(id) {
-    const supabase = getVaultClient();
+    const supabase = getAccountClient();
     if (supabase && !isLocalSong(id)) {
       const { data, error } = await supabase.from("quiz_entries").select("*").eq("id", id).maybeSingle();
       if (data) return tidy(data as QuizEntry);
       if (!error) return null;
     }
-    return readStoredQuizEntries().find((song) => song.id === id) ?? null;
+    return readStoredQuizEntries(copies()).find((song) => song.id === id) ?? null;
   },
 
   async save(song, id, spare) {
-    const supabase = getVaultClient();
+    const supabase = getAccountClient();
     if (!supabase) throw new Error(getSupabaseSetupMessage());
     if (id && isLocalSong(id)) { spare = id; id = null; }
     try {
@@ -61,22 +64,24 @@ export const songStore: SongStore = {
       const { data, error } = await (id ? songs.update(song).eq("id", id) : songs.insert(song)).select("*").single();
       if (error) throw error;
       const saved = tidy(data as QuizEntry);
-      if (spare) removeStoredQuizEntry(spare);
-      upsertStoredQuizEntry(saved);
+      if (spare) removeStoredQuizEntry(copies(), spare);
+      upsertStoredQuizEntry(copies(), saved);
+      void refreshAccount(); // the number of songs in the profile
       return { song: saved, problem: "" };
     } catch (error) {
       const copy = createLocalQuizEntry({ ...song, id: spare ?? undefined });
-      upsertStoredQuizEntry(copy);
+      upsertStoredQuizEntry(copies(), copy);
       return { song: copy, problem: formatSupabaseErrorMessage(error, "Could not save the song.") };
     }
   },
 
   async remove(id) {
-    const supabase = getVaultClient();
+    const supabase = getAccountClient();
     if (supabase && !isLocalSong(id)) {
       const { error } = await supabase.from("quiz_entries").delete().eq("id", id);
       if (error) throw new Error(formatSupabaseErrorMessage(error, "Could not delete the song."));
     }
-    removeStoredQuizEntry(id);
+    removeStoredQuizEntry(copies(), id);
+    void refreshAccount();
   },
 };

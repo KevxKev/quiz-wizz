@@ -6,8 +6,11 @@ import { OPTION_COLORS } from "@/components/olympus";
 import { useMedia } from "@/components/host/WorldStage";
 import { serverNow } from "@/lib/server-clock";
 
+import type { MusesRule } from "@/types/game";
+
 import css from "./Phone.module.css";
 import { PhoneFlame } from "./PhoneFlame";
+import { PhoneMusic, type OwnSongs } from "./PhoneMusic";
 import { PhoneButton, PhoneLink, PhoneShell, Plate, Waiting, type Place } from "./PhoneShell";
 
 /** What every screen of a running game may need besides its own content. */
@@ -65,16 +68,19 @@ const AFTER_LOBBY: readonly Place[] = ["hall-night", "worthy", "hall"];
 
 export type PhoneLobbyProps = Common & {
   code: string; nickname: string; ready: boolean; readyCount: number; players: number; totalRounds: number;
+  /** Only for a registered player. */
+  music?: OwnSongs | null;
   onReady: () => void; onSelectRounds: (rounds: RoundChoice) => void; onStart: () => void;
 };
 /** The player's own brazier at the foot of the temple. READY sets it alight in gold, here and on the TV. */
-export function PhoneLobby({ code, nickname, ready, readyCount, players, totalRounds, onReady, onSelectRounds, onStart, notice, good }: PhoneLobbyProps) {
+export function PhoneLobby({ code, nickname, ready, readyCount, players, totalRounds, music, onReady, onSelectRounds, onStart, notice, good }: PhoneLobbyProps) {
   return (
     <PhoneShell place="temple" mood={ready ? "gold" : "night"} next={AFTER_LOBBY} notice={notice} good={good} header={<RoomChip code={code} />}>
       <div className={css.lobby} data-ready={ready ? "" : undefined}>
         <div className={css.nameplate}>
           <p>YOU ARE IN</p>
           <h1 style={{ "--letters": Math.max(7, nickname.length) } as CSSProperties}>{nickname}</h1>
+          {music && <PhoneMusic {...music} />}
         </div>
         <Brazier gold={ready} />
         <div className={css.controls}>
@@ -194,10 +200,14 @@ export type PhoneRevealProps = Common & {
   round: number; totalRounds: number; options: string[];
   /** This player's answer and the right one: a letter, or free text in very old songs. */
   mine: string | null; correct: string | null; gain: number;
+  /** Why a right answer earned half (the Muse's Rule). */
+  rule?: MusesRule | null;
+  /** Whose library the song came from; null for the Grand Library. */
+  library?: string | null;
   title: string | null; artist: string | null;
   vote: boolean | null; onVote: (worthy: boolean) => void;
 };
-export function PhoneReveal({ round, totalRounds, options, mine, correct, gain, title, artist, vote, onVote, notice, good }: PhoneRevealProps) {
+export function PhoneReveal({ round, totalRounds, options, mine, correct, gain, rule = null, library = null, title, artist, vote, onVote, notice, good }: PhoneRevealProps) {
   const outcome = mine === null ? "none" : mine === correct ? "right" : "wrong";
   const index = (answer: string | null) => (answer && /^[A-D]$/.test(answer) ? answer.charCodeAt(0) - 65 : -1);
   const text = (answer: string | null) => options[index(answer)] ?? answer ?? "-";
@@ -215,6 +225,7 @@ export function PhoneReveal({ round, totalRounds, options, mine, correct, gain, 
               <img className={css.laurel} src="/olympus/phone/laurel.webp" alt="" />
               <h1>CORRECT</h1>
               <p className={css.gain} aria-label={`${gain} points`}><strong>+<Count to={gain} /></strong><small>POINTS</small></p>
+              {rule && <p className={css.halved}><span>{rule === "contributed" ? "Your contribution" : "Your own question"} —</span> <span>50% points</span></p>}
             </>
           ) : (
             <>
@@ -228,6 +239,7 @@ export function PhoneReveal({ round, totalRounds, options, mine, correct, gain, 
           <p>CORRECT ANSWER</p>
           <h2>{index(correct) >= 0 && <b>{correct}</b>} <span>{text(correct)}</span></h2>
           {title && <small>{title}{artist && ` · ${artist}`}</small>}
+          {library && <small className={css.origin}>{rule === "contributed" ? "From your library" : <>From the library of {library}</>}</small>}
         </Plate>
         <Plate tone="wine" className={css.judgment}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -287,12 +299,14 @@ export type PhoneHallProps = Common & {
   champion: { nickname: string; score: number } | null;
   /** The champion has the same points as the second, and won by speed. */
   bySpeed: boolean;
+  /** Only for a registered player. */
+  music?: OwnSongs | null;
   again: boolean; votes: number; onAgain: () => void;
 };
 const PLACE_NAMES = ["CHAMPION", "SECOND PLACE", "THIRD PLACE"], NUMERALS = ["I", "II", "III"];
 const LEAVES = Array.from({ length: 16 }, (_, i) => i);
 
-export function PhoneHall({ told, players, voters, nickname, place, score, champion, bySpeed, again, votes, onAgain, notice, good }: PhoneHallProps) {
+export function PhoneHall({ told, players, voters, nickname, place, score, champion, bySpeed, music, again, votes, onAgain, notice, good }: PhoneHallProps) {
   const crowned = told >= 6 && champion !== null;
   // The second and the third hear it from the TV first, then their own phone says it.
   const mineTold = crowned || (place === 1 && told >= 4) || (place === 2 && told >= 2);
@@ -336,6 +350,7 @@ export function PhoneHall({ told, players, voters, nickname, place, score, champ
               <small>{won ? "Olympus remembers this night" : <>{champion.nickname} won with <span style={{ whiteSpace: "nowrap" }}>{champion.score.toLocaleString("en-US")} pts</span>{nearly && <em>the same score, with faster answers</em>}</>}</small>
             </div>
           </Plate>
+          {music && <PhoneMusic {...music} />}
           {again
             ? <p className={css.voted} role="status">VOTED YES ✓<small>{votes} of {voters} want another game</small></p>
             : <PhoneButton onClick={onAgain}>PLAY AGAIN</PhoneButton>}

@@ -10,13 +10,15 @@
     "db:start": "node scripts/dev-db.mjs start",
     "db:stop": "supabase stop",
     "db:reset": "node scripts/dev-db.mjs reset",
+    "test:accounts": "node scripts/test-accounts.mjs",
     "test:catalogue": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-catalogue.mjs",
     "test:game": "node scripts/test-game.mjs",
     "test:graphics": "node scripts/test-graphics.mjs",
     "test:rooms": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-rooms.mjs",
     "test:songs": "node scripts/test-songs.mjs",
     "test:world": "node scripts/test-world.mjs",
-    "backup:songs": "node scripts/backup-songs.mjs"
+    "backup:songs": "node scripts/backup-songs.mjs",
+    "songs:ownership": "node --disable-warning=ExperimentalWarning scripts/song-ownership.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",

@@ -13,7 +13,8 @@ import { useSecondsLeft } from "@/lib/use-seconds-left";
 
 // The phone's screens with made-up data: no room and no database. For a real phone or a narrow
 // window: /preview/phone?state=question, plus &seconds=20&text=long, &answer=right, wrong or
-// none, &place=1&players=8&tie, &ready, &voted. &bare hides the row of buttons.
+// none, &place=1&players=8&tie, &ready, &voted; &songs=42 for a registered player with a library,
+// &library=Kev for whose song it was, &rule=contributed or authored. &bare hides the row of buttons.
 const STATES = ["join", "taken", "already", "waiting", "lobby", "opening", "intro", "question", "reveal", "worthy", "hall", "standings", "loading", "expired", "removed", "offline", "notice"] as const;
 type State = (typeof STATES)[number];
 const OPTIONS = ["Blinding Lights", "I Took A Pill In Ibiza", "Someone Like You", "Levitating"];
@@ -47,16 +48,19 @@ function Screens() {
     return () => window.clearTimeout(timer);
   }, [crossing]);
 
+  const [bring, setBring] = useState(false), songs = Number(params.get("songs") ?? 0), registered = params.has("songs");
+  const music = registered ? { songs, contributes: bring, onChange: setBring } : null;
+  const rule = params.get("rule") === "contributed" ? "contributed" : params.get("rule") === "authored" ? "authored" : null;
   const screen = (() => {
     switch (state) {
-      case "join": return <PhoneJoin roomCode={typed.code} nickname={typed.name} onRoomCode={(code) => setTyped((t) => ({ ...t, code }))} onNickname={(n) => setTyped((t) => ({ ...t, name: n }))} onJoin={() => setCrossing(true)} joining={false} crossing={crossing} problem={params.has("problem") ? "Nickname already taken in this room." : ""} />;
-      case "lobby": return <PhoneLobby code="KEU8D" nickname={name} ready={ready} readyCount={(ready ? 1 : 0) + 3} players={players} totalRounds={rounds} onReady={() => setReady(true)} onSelectRounds={setRounds} onStart={() => go("opening")} />;
+      case "join": return <PhoneJoin roomCode={typed.code} nickname={typed.name} onRoomCode={(code) => setTyped((t) => ({ ...t, code }))} onNickname={(n) => setTyped((t) => ({ ...t, name: n }))} account={registered ? { playerName: "Kev", songs } : null} onAccount={() => {}} onJoin={() => setCrossing(true)} joining={false} crossing={crossing} problem={params.has("problem") ? "Nickname already taken in this room." : ""} />;
+      case "lobby": return <PhoneLobby code="KEU8D" nickname={name} ready={ready} readyCount={(ready ? 1 : 0) + 3} players={players} totalRounds={rounds} music={music} onReady={() => setReady(true)} onSelectRounds={setRounds} onStart={() => go("opening")} />;
       case "opening": return <PhoneOpening key={at} round={1} totalRounds={5} secondsLeft={left} since={0} />;
       case "intro": return <PhoneOpening round={Number(params.get("round") ?? 3)} totalRounds={5} secondsLeft={1} since={0} />;
       case "question": return <PhoneQuestion round={2} totalRounds={5} question={long ? "Which legendary artist recorded this song for the soundtrack of a film from the nineties?" : "What is the name of this song?"} options={options} selected={picked} secondsLeft={left} startsAt={at} endsAt={at + seconds * 1000} clockKnown problem={params.has("problem") ? "Too late: this round is closed." : null} onAnswer={setPicked} />;
-      case "reveal": return <PhoneReveal key={at} round={2} totalRounds={5} options={options} correct="B" mine={answer === "right" ? "B" : answer === "wrong" ? "A" : null} gain={answer === "right" ? 146 : 0} title={long ? "(Everything I Do) I Do It for You (From “Robin Hood: Prince of Thieves”)" : "I Took A Pill In Ibiza (Seeb Remix)"} artist={long ? "Bryan Adams" : "Mike Posner"} vote={vote} onVote={setVote} />;
+      case "reveal": return <PhoneReveal key={at} round={2} totalRounds={5} options={options} correct="B" mine={answer === "right" ? "B" : answer === "wrong" ? "A" : null} gain={answer === "right" ? (rule ? 75 : 146) : 0} rule={rule} library={params.get("library")} title={long ? "(Everything I Do) I Do It for You (From “Robin Hood: Prince of Thieves”)" : "I Took A Pill In Ibiza (Seeb Remix)"} artist={long ? "Bryan Adams" : "Mike Posner"} vote={vote} onVote={setVote} />;
       case "worthy": return <PhoneWorthy title={long ? "(Everything I Do) I Do It for You (From “Robin Hood: Prince of Thieves”)" : "I Took A Pill In Ibiza (Seeb Remix)"} artist="Mike Posner" />;
-      case "hall": return <PhoneHall told={told} players={players} voters={Number(params.get("voters") ?? players)} nickname={name} place={place} score={params.has("tie") && place < 2 ? 728 : Math.max(0, 728 - place * 41)} champion={{ nickname: place === 0 ? name : long ? "Persephone Great" : "Persephone", score: 728 }} bySpeed={params.has("tie")} again={ready} votes={ready ? 3 : 2} onAgain={() => setReady(true)} />;
+      case "hall": return <PhoneHall told={told} players={players} voters={Number(params.get("voters") ?? players)} nickname={name} place={place} score={params.has("tie") && place < 2 ? 728 : Math.max(0, 728 - place * 41)} champion={{ nickname: place === 0 ? name : long ? "Persephone Great" : "Persephone", score: 728 }} bySpeed={params.has("tie")} music={music} again={ready} votes={ready ? 3 : 2} onAgain={() => setReady(true)} />;
       case "standings": return <PhoneStandings rows={["Persephone", name, "Darius", "Soph"].map((nickname, i) => ({ id: nickname, nickname, score: 450 - i * 70, gain: i % 2 ? 0 : 120, me: i === 1 }))} />;
       case "taken": return <PhoneReturn step="taken" nickname={name} onMe={() => go("waiting")} onOther={() => go("join")} />;
       case "already": return <PhoneReturn step="already" nickname={name} onContinue={() => go("lobby")} onOther={() => go("join")} />;

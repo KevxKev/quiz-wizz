@@ -41,12 +41,14 @@ const open = async (viewport, phone = false) => {
   return page;
 };
 const seen = (locator, timeout = 8000) => locator.first().waitFor({ timeout }).then(() => true, () => false);
-/** Behind the bronze panel's upper left grapes the keeper signs in. */
-const unlock = async (page, password = env.DEV_HOST_PASSWORD) => {
-  await page.getByRole("button", { name: "Bronze grapes" }).click();
-  await page.getByLabel("USERNAME").fill(env.DEV_HOST_USERNAME);
-  await page.getByLabel("PASSWORD").fill(password);
-  await page.getByRole("button", { name: "OPEN THE DOORS" }).click();
+/** The bronze panel before the doors leads to one's own library. */
+const unlock = async (page, password = PASS) => {
+  // Not the medallion of the main menu, which has the same name and may still be leaving.
+  await page.locator("section", { has: page.getByRole("heading", { name: "A LIBRARY OF YOUR OWN" }) }).getByRole("button", { name: "SIGN IN", exact: true }).click({ timeout: 15000 });
+  const panel = page.getByRole("dialog", { name: "Your account" });
+  await panel.getByLabel("EMAIL").fill(EMAIL);
+  await panel.getByLabel("PASSWORD", { exact: true }).fill(password);
+  await panel.getByRole("button", { name: "SIGN IN", exact: true }).click();
 };
 const field = (page, name) => page.locator(`[data-field="${name}"]`);
 const write = async (page, song) => {
@@ -60,18 +62,21 @@ const cards = (page) => page.getByRole("list", { name: "Songs" }).getByRole("lis
 const search = (page, text) => page.getByRole("searchbox").fill(text);
 const settle = async (page, count) => { for (let i = 0; i < 60; i += 1) { if ((await cards(page).count()) === count) return true; await page.waitForTimeout(100); } return false; };
 
-const before = (await db("quiz_entries?select=id")).length;
+// An account of its own, whose library begins with copies of the sample songs.
+const EMAIL = `${TAG}@example.com`, PASS = "olive tree 77", admin = { apikey: key, "Content-Type": "application/json" };
+const grand = () => db("quiz_entries?owner_id=is.null&select=*&order=id"), samples = await grand();
+const me = await (await fetch(`${API}/auth/v1/admin/users`, { method: "POST", headers: admin, body: JSON.stringify({ email: EMAIL, password: PASS, email_confirm: true, user_metadata: { player_name: "Song Test" } }) })).json();
+await db("quiz_entries", { method: "POST", body: JSON.stringify(samples.map(({ id: _id, song_id: _song, created_at: _at, ...song }) => ({ ...song, creator: "Sample", owner_id: me.id }))) });
+const before = samples.length;
 try {
   const page = await open({ width: 1440, height: 900 });
   await page.goto(`${BASE}/submit`);
-  check("strangers find a bronze panel, no songs and no login", await seen(page.getByRole("heading", { name: "UNDER CONSTRUCTION" }), 15000) && (await page.locator("input[type=password], .submit-main").count()) === 0);
-  await page.getByRole("button", { name: "Bronze grapes" }).hover();
-  check("nothing gives the grapes away: no hand, no Tab stop", await page.getByRole("button", { name: "Bronze grapes" }).evaluate((el) => el.tabIndex === -1 && [el, ...el.querySelectorAll("*")].every((part) => getComputedStyle(part).cursor === "default")) && await seen(page.getByRole("link", { name: "BACK TO MAIN MENU" })));
+  check("without an account there is an invitation and no songs", await seen(page.getByRole("heading", { name: "A LIBRARY OF YOUR OWN" }), 15000) && (await page.locator(".submit-main").count()) === 0 && await seen(page.getByRole("link", { name: "BACK TO MAIN MENU" })));
   await unlock(page, "not the password");
-  check("a wrong password opens nothing", await seen(page.getByText("Wrong username or password.")) && (await page.locator(".submit-main").count()) === 0);
+  check("a wrong password opens nothing", await seen(page.getByRole("dialog").getByRole("alert")) && (await page.locator(".submit-main").count()) === 0);
   await page.keyboard.press("Escape");
   await unlock(page);
-  check("the keeper's password opens the editor", await seen(page.locator(".submit-main"), 15000) && (await page.locator("input[type=password]").count()) === 0);
+  check("signing in opens the editor", await seen(page.locator(".submit-main"), 15000) && (await page.locator("input[type=password]").count()) === 0);
 
   console.log("\nA new song");
   await page.getByRole("button", { name: "SAVE SONG" }).click();
@@ -101,7 +106,7 @@ try {
   await page.waitForTimeout(900);
   await page.screenshot({ path: `${OUT}/scriptorium-saved.jpg`, type: "jpeg", quality: 88 });
   const [stored] = await db(`quiz_entries?creator=eq.${TAG}&select=*`);
-  check("the database has it exactly as written", stored?.youtube_video_id === "aqz-KE-bpKQ" && stored.clip_start_seconds === 81 && stored.clip_end_seconds === 96 && stored.playback_mode === "audio-video" && stored.correct_answer === "C" && stored.answer_options.join() === "One,Two,Three,Four" && stored.category === "Music" && stored.is_active === true);
+  check("the database has it exactly as written, in this account's library", stored?.owner_id === me.id && stored?.youtube_video_id === "aqz-KE-bpKQ" && stored.clip_start_seconds === 81 && stored.clip_end_seconds === 96 && stored.playback_mode === "audio-video" && stored.correct_answer === "C" && stored.answer_options.join() === "One,Two,Three,Four" && stored.category === "Music" && stored.is_active === true);
   check("the desk is empty for the next song", (await field(page, "title").inputValue()) === "" && (await field(page, "option-0").inputValue()) === "" && (await page.getByLabel("Added by").inputValue()) === TAG);
 
   console.log("\nThe Library");
@@ -185,7 +190,7 @@ try {
   check("it does not come back", await seen(page.getByText("No songs match your search.")));
 
   console.log("\nA large collection");
-  const many = [...Array(1200)].map((_, i) => ({ title: i === 700 ? `Ünïque ${TAG} ${"A very long title that goes on ".repeat(6)}` : `Song ${i} ${TAG}`, artist: `Choir ${i % 40}`, category: i % 2 ? "Hymns" : null, creator: TAG, youtube_video_id: "aqz-KE-bpKQ", clip_start_seconds: 0, clip_end_seconds: 15, playback_mode: "audio-only", prompt_text: "?", answer_options: ["1", "2", "3", "4"], correct_answer: "A", is_active: false }));
+  const many = [...Array(1200)].map((_, i) => ({ title: i === 700 ? `Ünïque ${TAG} ${"A very long title that goes on ".repeat(6)}` : `Song ${i} ${TAG}`, artist: `Choir ${i % 40}`, category: i % 2 ? "Hymns" : null, creator: TAG, youtube_video_id: "aqz-KE-bpKQ", clip_start_seconds: 0, clip_end_seconds: 15, playback_mode: "audio-only", prompt_text: "?", answer_options: ["1", "2", "3", "4"], correct_answer: "A", is_active: false, owner_id: me.id }));
   await db("quiz_entries", { method: "POST", body: JSON.stringify(many) });
   const began = Date.now();
   await page.goto(`${BASE}/entries`);
@@ -217,7 +222,7 @@ try {
   const heavy = [];
   phone.on("request", (request) => { if (/\.(glb|mp3|wasm)|draco/.test(request.url())) heavy.push(request.url()); });
   await phone.goto(`${BASE}/entries`);
-  await seen(phone.getByRole("heading", { name: "UNDER CONSTRUCTION" }), 15000);
+  await seen(phone.getByRole("heading", { name: "A LIBRARY OF YOUR OWN" }), 15000);
   await phone.waitForTimeout(800);
   check("the bronze panel fits the phone", await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await phone.screenshot({ path: `${OUT}/vault-phone.jpg`, type: "jpeg", quality: 88 });
@@ -236,8 +241,9 @@ try {
 
   await page.goto(`${BASE}/entries`);
   await page.locator(".entries-main").waitFor({ timeout: 15000 });
-  await page.getByRole("button", { name: "LOCK", exact: true }).click();
-  check("LOCK shuts the library, also after a reload", await seen(page.getByRole("heading", { name: "UNDER CONSTRUCTION" })) && (await page.reload(), await seen(page.getByRole("heading", { name: "UNDER CONSTRUCTION" }), 15000)) && (await page.locator(".entries-main").count()) === 0);
+  await page.getByRole("button", { name: "Your account" }).click();
+  await page.getByRole("dialog", { name: "Your account" }).getByRole("button", { name: "SIGN OUT", exact: true }).click();
+  check("signing out shuts the library, also after a reload", await seen(page.getByRole("heading", { name: "A LIBRARY OF YOUR OWN" })) && (await page.reload(), await seen(page.getByRole("heading", { name: "A LIBRARY OF YOUR OWN" }), 15000)) && (await page.locator(".entries-main").count()) === 0);
 
   check("no page errors", errors.length === 0, errors[0] ?? "");
   check("no request to any hosted Supabase database", forbidden.length === 0, forbidden[0] ?? "");
@@ -246,8 +252,8 @@ try {
   for (const [i, context] of browser.contexts().entries()) await context.pages()[0]?.screenshot({ path: `${OUT}/failure-songs-${i}.png` }).catch(() => {});
 } finally {
   await browser.close();
-  await db(`quiz_entries?creator=eq.${TAG}`, { method: "DELETE" });
+  await fetch(`${API}/auth/v1/admin/users/${me.id}`, { method: "DELETE", headers: admin, body: "{}" }); // its songs go with it
 }
-check("the collection is as it was before the test", (await db("quiz_entries?select=id")).length === before);
+check("the Grand Library is as it was before the test, and the account left nothing", JSON.stringify(await grand()) === JSON.stringify(samples) && (await db(`quiz_entries?owner_id=eq.${me.id}&select=id`)).length === 0);
 console.log(failures ? `\n${failures} CHECK(S) FAILED` : "\nALL CHECKS PASSED");
 process.exit(failures ? 1 : 0);

@@ -12,7 +12,11 @@ export type PhoneJoinProps = {
   nickname: string;
   onRoomCode: (code: string) => void;
   onNickname: (name: string) => void;
-  onJoin: () => void;
+  /** With the answer to "Bring your music to Olympus tonight?", if it was asked. */
+  onJoin: (bring?: boolean) => void;
+  /** Whoever is signed in, and how many songs they could bring; null for guests. */
+  account?: { playerName: string; songs: number } | null;
+  onAccount?: () => void;
   joining: boolean;
   /** Joined: the gate opens and the phone goes through. */
   crossing: boolean;
@@ -22,12 +26,13 @@ export type PhoneJoinProps = {
 const NEXT = ["gate-open", "temple"] as const;
 
 /** The invitation: the Divine Gate, which opens for whoever has the room code. */
-export function PhoneJoin({ roomCode, nickname, onRoomCode, onNickname, onJoin, joining, crossing, problem }: PhoneJoinProps) {
+export function PhoneJoin({ roomCode, nickname, onRoomCode, onNickname, onJoin, account = null, onAccount, joining, crossing, problem }: PhoneJoinProps) {
   const harbour = useContext(HarbourContext);
   const complete = roomCode.trim().length >= 4 && nickname.trim().length >= 2;
+  const songs = account?.songs ?? 0, closed = !complete || joining || crossing;
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (complete && !joining && !crossing) onJoin();
+    if (!closed && !songs) onJoin(); // with songs there is a question to answer first
   };
   return (
     <PhoneShell place={crossing ? "gate-open" : "gate"} journey={crossing ? "enter" : "none"} next={NEXT}>
@@ -56,7 +61,14 @@ export function PhoneJoin({ roomCode, nickname, onRoomCode, onNickname, onJoin, 
             </label>
           </Plate>
           <p className={css.problem} role="alert">{problem}</p>
-          <PhoneButton type="submit" disabled={!complete || joining || crossing}>{joining || crossing ? <>THE GATE OPENS <Waiting /></> : "ENTER OLYMPUS"}</PhoneButton>
+          {songs > 0 && !joining && !crossing ? (
+            <div className={css.bring} role="group" aria-label="Bring your music to Olympus tonight?">
+              <h2>Bring your music to Olympus tonight?</h2>
+              <PhoneButton disabled={closed} onClick={() => onJoin(true)}>INCLUDE MY {songs === 1 ? "SONG" : `${songs} SONGS`}</PhoneButton>
+              <PhoneButton kind="stone" disabled={closed} onClick={() => onJoin(false)}>PLAY WITHOUT MY SONGS</PhoneButton>
+            </div>
+          ) : <PhoneButton type="submit" disabled={closed}>{joining || crossing ? <>THE GATE OPENS <Waiting /></> : "ENTER OLYMPUS"}</PhoneButton>}
+          {onAccount && <button type="button" className={css.account} disabled={joining || crossing} onClick={onAccount}>{account ? <>Signed in as <strong>{account.playerName || "…"}</strong></> : <>Do you have an account? <strong>Sign in</strong></>}</button>}
         </form>
       </div>
     </PhoneShell>

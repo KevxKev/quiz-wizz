@@ -162,7 +162,7 @@ try {
   check("another guest cannot read, add, change or delete songs", await isEmpty(await asStranger("quiz_entries?select=id")) && await isEmpty(await asStranger("quiz_entries", { method: "POST", body: JSON.stringify({ title: "intruder" }) })) && await isEmpty(await asStranger(`quiz_entries?id=eq.${songs[0].id}`, { method: "PATCH", body: JSON.stringify({ title: "intruder" }) })) && await isEmpty(await asStranger(`quiz_entries?id=eq.${songs[0].id}`, { method: "DELETE" })) && (await db("quiz_entries?select=id")).length === songs.length);
   const vault = await openScreen("Vault", { width: 1200, height: 800 });
   await vault.page.goto(`${BASE_URL}/entries`);
-  check("the library is under construction for everybody else", await vault.page.getByRole("heading", { name: "UNDER CONSTRUCTION" }).waitFor({ timeout: 12000 }).then(() => true, () => false) && (await vault.page.getByRole("list", { name: "Songs" }).count()) === 0);
+  check("without an account the library shows an invitation and no songs", await vault.page.getByRole("heading", { name: "A LIBRARY OF YOUR OWN" }).waitFor({ timeout: 12000 }).then(() => true, () => false) && (await vault.page.getByRole("list", { name: "Songs" }).count()) === 0);
   check("the library had no page errors", vault.errors.length === 0, vault.errors[0]);
   await vault.page.context().close();
 
@@ -253,7 +253,7 @@ try {
     const picture = await pictureOn(ares), visible = picture.rounds.find((r) => r.id === roundId);
     check("question reaches all phones; answer still hidden from them", visible.answer_options.length === 4 && visible.correct_answer === null && !visible.youtube_video_id && !visible.entry_title && !picture.answers.some(([n]) => n === number));
     if (number === 1) {
-      const closed = await Promise.all(["quiz_entries", "rooms", "rounds", "answers", "room_players", "players", "round_secrets", "player_secrets", "return_requests", "next_songs"].map((table) => asPhone(`${table}?select=*`)));
+      const closed = await Promise.all(["quiz_entries", "rooms", "rounds", "answers", "room_players", "players", "round_secrets", "player_secrets", "return_requests", "game_songs", "songs", "authored_questions", "profiles"].map((table) => asPhone(`${table}?select=*`)));
       check("phones cannot read any table, the song list included", closed.every((response) => [401, 403].includes(response.status)), closed.map((r) => r.status).join());
       const video = await until("video plays", async () => {
         if (STAND_IN) return tv.page.evaluate(() => window.__video?.state === 1 && window.__video.time);

@@ -20,4 +20,13 @@ export const memory = {
   saved: null as string | null,
   /** Unsaved forms, by the ID of the song, or "new". */
   drafts: new Map<string, Form>(),
+  /** Whose memory this is. */
+  owner: null as string | null,
 };
+
+/** Somebody else is signed in now: nothing of the one before is left. */
+export function rememberFor(owner: string) {
+  if (memory.owner === owner) return;
+  memory.drafts.clear();
+  Object.assign(memory, { songs: null, view: EVERYTHING, selected: null, scroll: 0, saved: null, owner });
+}

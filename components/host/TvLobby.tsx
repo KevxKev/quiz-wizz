@@ -8,7 +8,9 @@ import { PLACES } from "@/components/olympus3d/layout";
 
 import { useCameraPlace } from "@/lib/camera-place";
 import { MAX_PLAYERS } from "@/lib/room";
+import type { Catalogue } from "@/types/game";
 
+import { MusicPicker } from "./MusicPicker";
 import { QrCode } from "./QrCode";
 import { LOBBY, playSound, prepareSounds } from "./stage-sounds";
 import css from "./TvLobby.module.css";
@@ -28,6 +30,10 @@ export type TvLobbyProps = {
   players: TvLobbyPlayer[];
   totalRounds: number;
   creatingRoom: boolean;
+  /** Where the songs come from, and how many players bring their own. */
+  catalogue?: Catalogue;
+  libraries?: number;
+  onCatalogue?: (catalogue: Catalogue) => void;
   /** The game has started: the lobby fades while the camera sets off. */
   leaving?: boolean;
   /** From the altar or the Hall of Champions, or from the main menu to a room that is there
@@ -83,7 +89,7 @@ function useLanded(aerial: boolean) {
   return landed;
 }
 
-export function TvLobby({ roomCode, joinUrl, qrText, players, totalRounds, creatingRoom, leaving = false, arriving = false, onCreateRoom, onMenu, onSelectRounds, onStart }: TvLobbyProps) {
+export function TvLobby({ roomCode, joinUrl, qrText, players, totalRounds, creatingRoom, catalogue = "divine", libraries = 0, onCatalogue, leaving = false, arriving = false, onCreateRoom, onMenu, onSelectRounds, onStart }: TvLobbyProps) {
   const { scene, plates } = useContext(TvWorldContext);
   useLobbySounds(roomCode, players, leaving);
   const landed = useLanded(arriving === "aerial");
@@ -157,6 +163,7 @@ export function TvLobby({ roomCode, joinUrl, qrText, players, totalRounds, creat
           <button type="button" className={ui.primary} data-calling={everyoneReady ? "" : undefined} onClick={onStart}>START GAME</button>
         </Frame>
       </section>
+      {onCatalogue && <MusicPicker className={css.music} catalogue={catalogue} libraries={libraries} onChoose={onCatalogue} />}
     </div>
     </>
   );

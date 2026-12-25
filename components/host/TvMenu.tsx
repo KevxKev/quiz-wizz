@@ -14,7 +14,8 @@ import { savedRoom } from "@/lib/host-room";
 import { enterOlympus, leaveOpening, useOpening } from "@/lib/opening";
 import { useInBrowser } from "@/lib/player-session";
 import { useHurry } from "@/lib/use-hurry";
-import { useVault } from "@/lib/vault";
+import { useAccount } from "@/lib/account";
+import { Medallion } from "@/components/account/Medallion";
 import { LyreMark } from "@/components/LyreMark";
 import { HostSettings } from "./HostSettings";
 import css from "./TvMenu.module.css";
@@ -27,8 +28,8 @@ const PLACES: Record<Destination, { href: string; name: string; about: string; s
   // The camera goes on flying while the next page opens; that one leads on to the altar, so the
   // flight goes there at once. Only a TV that still has a room waits at the gate.
   host: { href: "/host", name: "HOST A GAME", about: "On your TV. Create a room and run the show", show: { place: "realm", view: "gate" }, flight: 420 },
-  // Through the golden doors, or, for all but their keeper, up to them.
-  entry: { href: "/entries", name: "LIBRARY OF THE MUSES", about: "Care for the songs of the game", show: { place: "library", view: "archive" }, flight: 420 },
+  // Through the golden doors, or, without an account, up to them.
+  entry: { href: "/entries", name: "LIBRARY OF THE MUSES", about: "Your own songs for the game", show: { place: "library", view: "archive" }, flight: 420 },
 };
 const Rehearsals = dynamic(() => import("./Rehearsals"), { ssr: false });
 const MENU = { place: "realm", view: "menu" } as const;
@@ -70,8 +71,8 @@ export function TvMenu({ onChoose }: { onChoose?: (destination: Destination) => 
     return () => window.clearTimeout(go);
   }, [leaving, onChoose, router]);
 
-  const [toAltar, setToAltar] = useState(false), keeper = useVault();
-  const show: Show = leaving ? (leaving === "host" && toAltar ? ALTAR : leaving === "entry" && !keeper ? DOORS : PLACES[leaving].show) : { ...MENU, focus, hurry, aerial: opening !== "known" };
+  const [toAltar, setToAltar] = useState(false), signedIn = Boolean(useAccount());
+  const show: Show = leaving ? (leaving === "host" && toAltar ? ALTAR : leaving === "entry" && !signedIn ? DOORS : PLACES[leaving].show) : { ...MENU, focus, hurry, aerial: opening !== "known" };
   return (
     <TvWorld show={show} lightOnPhones hold={opening === "waiting"} cover={!flat && <div className={css.still} data-view={opening === "known" ? "menu" : "opening"} data-calm={opening === "waiting" ? "" : undefined} data-gone={scene === "ready" ? "" : undefined} aria-hidden />}>
       {!silent && !flat && <Rehearsals go={scene === "ready" && !leaving && (opening !== "flying" || rested)} />}
@@ -165,6 +166,7 @@ function Destinations({ focus, leaving, onFocus, onLeave, replaced }: { focus: D
       </nav>
       {scene === "ready" && !calm && <button type="button" ref={setSkip} className={css.skip}>SKIP INTRO</button>}
       {scene !== "loading" && !waiting && <HostSettings className={css.graphics} />}
+      {scene !== "loading" && !waiting && <Medallion />}
     </main>
   );
 }

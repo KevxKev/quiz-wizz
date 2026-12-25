@@ -9,5 +9,7 @@ select step, case when done then 'yes' else 'NOT YET' end as done from (values
   (7, '20261224130000_private_rooms', to_regclass('public.return_requests') is not null and not exists (select 1 from pg_policies where schemaname = 'public' and policyname = 'rooms_public_read')),
   (8, '20261225100000_next_song_and_close_room', to_regprocedure('public.close_room(uuid)') is not null and to_regprocedure('public.host_next_song(uuid)') is not null),
   (9, '20261225200000_close_library (only the keeper sees the songs)', not exists (select 1 from pg_policies where schemaname = 'public' and policyname = 'quiz_entries_open')),
-  (10, 'Songs in the collection: ' || (select count(*) from public.quiz_entries), true)
+  (10, '20261226100000_accounts_and_libraries', to_regclass('public.profiles') is not null and to_regclass('public.authored_questions') is not null),
+  (11, '20261226110000_divine_mix', to_regclass('public.game_songs') is not null and to_regprocedure('public.host_set_catalogue(uuid,text)') is not null),
+  (12, 'Songs in the collection: ' || (select count(*) from public.quiz_entries), true)
 ) as steps (number, step, done) order by number;

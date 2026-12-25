@@ -53,12 +53,14 @@ async function screen(browser, path, options = {}, { known = true, before } = {}
 const ready = (page) => page.waitForSelector("[class*=world][data-scene=ready]", { timeout: 60000 });
 const link = (page, name) => page.getByRole("link", { name });
 const at = (page, path) => new URL(page.url()).pathname === path;
-/** Behind the bronze panel's upper left grapes the keeper of the library signs in. */
+/** The bronze panel before the doors leads to one's own library. */
 const unlock = async (page) => {
-  await page.getByRole("button", { name: "Bronze grapes" }).click({ timeout: 15000 });
-  await page.getByLabel("USERNAME").fill(env.DEV_HOST_USERNAME);
-  await page.getByLabel("PASSWORD").fill(env.DEV_HOST_PASSWORD);
-  await page.getByRole("button", { name: "OPEN THE DOORS" }).click();
+  // Not the medallion of the main menu, which has the same name and may still be leaving.
+  await page.locator("section", { has: page.getByRole("heading", { name: "A LIBRARY OF YOUR OWN" }) }).getByRole("button", { name: "SIGN IN", exact: true }).click({ timeout: 15000 });
+  const panel = page.getByRole("dialog", { name: "Your account" });
+  await panel.getByLabel("EMAIL").fill(env.DEV_ACCOUNT_EMAIL);
+  await panel.getByLabel("PASSWORD", { exact: true }).fill(env.DEV_ACCOUNT_PASSWORD);
+  await panel.getByRole("button", { name: "SIGN IN", exact: true }).click();
 };
 /** The main menu is there and the camera has arrived: its names can be read. */
 const home = (page, ms = 12000) => within(ms, async () => at(page, "/") && await link(page, /HOST A GAME/).evaluate((el) => { let v = 1; for (let e = el; e; e = e.parentElement) v *= Number(getComputedStyle(e).opacity); return v > 0.9; }));
@@ -77,9 +79,9 @@ async function library(browser) {
   await link(page, /LIBRARY OF THE MUSES/).click();
   const search = page.getByPlaceholder(/Search/);
   const inside = () => page.waitForSelector("[class*=treasury][data-world][data-shown]", { timeout: 20000 }).then(() => true, () => false);
-  check("strangers stop at the closed doors, before a bronze panel", await seen(page.getByRole("heading", { name: "UNDER CONSTRUCTION" }), 15000) && (await search.count()) === 0);
+  check("strangers stop at the closed doors, before a bronze panel", await seen(page.getByRole("heading", { name: "A LIBRARY OF YOUR OWN" }), 15000) && (await search.count()) === 0);
   await unlock(page);
-  check("for the keeper the camera goes through the doors into the same world", await inside() && await oneWorld(page));
+  check("signed in, the camera goes through the doors into the same world", await inside() && await oneWorld(page));
   await search.fill("e");
   await page.evaluate(() => scrollTo(0, 120));
   const down = await page.evaluate(() => scrollY);
@@ -108,8 +110,9 @@ async function library(browser) {
   check("Back and Forward work through the doors, too", await home(page) && (await page.goForward(), await inside()));
   await page.reload();
   check("a reload shows the songs at once and the world after them", await seen(search, 6000) && await inside());
-  await page.getByRole("button", { name: "LOCK", exact: true }).click();
-  check("LOCK leads out before the closed doors", await within(12000, () => page.evaluate(() => { const panel = document.querySelector("[class*=hang]"); return panel && getComputedStyle(panel).opacity > 0.95; })) && (await search.count()) === 0);
+  await page.getByRole("button", { name: "Your account" }).click();
+  await page.getByRole("dialog", { name: "Your account" }).getByRole("button", { name: "SIGN OUT", exact: true }).click();
+  check("signing out leads out before the closed doors", await within(12000, () => page.evaluate(() => { const panel = document.querySelector("[class*=hang]"); return panel && getComputedStyle(panel).opacity > 0.95; })) && (await search.count()) === 0);
   await link(page, "MAIN MENU").click();
   check("and from there back to the main menu", await home(page) && await oneWorld(page));
   check("no errors in the library", page.problems.length === 0, page.problems[0]);
@@ -137,7 +140,7 @@ async function harbour(browser) {
   await page.context().close();
 
   const [direct, phone, books] = await Promise.all([screen(browser, "/join"), screen(browser, "/join", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }), screen(browser, "/entries", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })]);
-  await Promise.all([seen(direct.getByLabel("ROOM CODE")), seen(phone.getByLabel("ROOM CODE")), seen(books.getByRole("heading", { name: "UNDER CONSTRUCTION" })).then(() => unlock(books)).then(() => seen(books.getByPlaceholder(/Search/)))]);
+  await Promise.all([seen(direct.getByLabel("ROOM CODE")), seen(phone.getByLabel("ROOM CODE")), seen(books.getByRole("heading", { name: "A LIBRARY OF YOUR OWN" })).then(() => unlock(books)).then(() => seen(books.getByPlaceholder(/Search/)))]);
   await sleep(1800);
   check("who opens the joining page directly sees the harbour without loading a 3D world", direct.files.length === 0 && (await direct.locator("[class*=still]").evaluate((el) => getComputedStyle(el).backgroundImage)).includes("harbour.webp"));
   check("phones join and care for the songs without any 3D", phone.files.length + books.files.length === 0 && (await phone.locator("[class*=harbour]").count()) === 0);

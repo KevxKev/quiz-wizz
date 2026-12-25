@@ -42,7 +42,7 @@ import { serverNow, useServerClockSync } from "@/lib/server-clock";
 import { followRoom, readAsHost, type GameState } from "@/lib/game-state";
 import { formatSupabaseErrorMessage, getSupabaseBrowserClient, getSupabaseSetupMessage, isConnectionError, logProblem } from "@/lib/supabase";
 import { useWakeLock } from "@/lib/wake-lock";
-import type { PlaybackMode, Room, RoomPlayer, Round, RoundAnswer } from "@/types/game";
+import type { Catalogue, PlaybackMode, Room, RoomPlayer, Round, RoundAnswer } from "@/types/game";
 
 // Rooms idle longer than this are not resumed; the TV offers a fresh room instead.
 const HOST_RESUME_MAX_IDLE_MS = 12 * 60 * 60 * 1000;
@@ -335,6 +335,14 @@ function HostScreen() {
     await refresh();
   };
 
+  const handleCatalogue = async (catalogue: Catalogue) => {
+    if (!supabase || !room) return;
+    setGame((now) => now && { ...now, room: { ...now.room, catalogue } });
+    const { error } = await supabase.rpc("host_set_catalogue", { p_room_id: room.id, p_catalogue: catalogue });
+    if (error) complain(error, "The music could not be changed.");
+    await refresh();
+  };
+
   // Starts a game. The database picks the songs, clears any previous game in this
   // room (so it also works after "Main menu") and ignores a second press.
   const handleStartGame = async () => {
@@ -371,6 +379,7 @@ function HostScreen() {
       correct: correct ? correct.charCodeAt(0) - 65 : null,
       title: round.entry_title ?? null,
       artist: round.entry_artist ?? null,
+      library: round.library ?? null,
       standings: compareStandings(before, leaderboard, (id) => answersByPlayer.get(id)?.answer_text, round.correct_answer ?? null),
       votes: players.map((p) => p.worthy_vote ?? null),
     };
@@ -561,6 +570,9 @@ function HostScreen() {
       players={opening ? players.map((p) => ({ ...p, is_ready: true })) : players}
       totalRounds={selectedTotalRounds}
       creatingRoom={isCreatingRoom}
+      catalogue={room!.catalogue}
+      libraries={room!.libraries}
+      onCatalogue={(catalogue) => void handleCatalogue(catalogue)}
       leaving={opening || homeward}
       onMenu={() => setAsking({ kind: "menu" })}
       arriving={arriving}

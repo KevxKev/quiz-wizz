@@ -148,6 +148,9 @@
 .rounds button:hover { color: var(--star); border-color: var(--star); }
 .rounds button[aria-pressed="true"] { color: #ffeec2; border-color: var(--gold); background: rgba(233, 189, 98, 0.2); }
 
+/* Above the dock, which may be as wide as the corner is far. */
+.stage .music { position: absolute; z-index: 4; right: calc(28 * var(--u)); bottom: calc(122 * var(--u)); }
+
 @media (prefers-reduced-motion: reduce) {
   .plate, .code, .stage[data-arriving][data-scene="ready"] { animation: none; }
 }

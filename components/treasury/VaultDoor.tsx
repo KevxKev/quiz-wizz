@@ -1,14 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import { useContext, useEffect, useState, type ReactNode } from "react";
 
+import { AccountPanel } from "@/components/account/AccountPanel";
 import { ARRIVAL, playSound, prepareSounds } from "@/components/host/stage-sounds";
 import { TvWorld, TvWorldContext } from "@/components/host/TvWorld";
 import { useSilentScreen } from "@/components/host/WorldStage";
+import { useAccount } from "@/lib/account";
 import { useCameraPlace } from "@/lib/camera-place";
-import { openVault, unlockVault, useVault } from "@/lib/vault";
 
+import { rememberFor } from "./memory";
 import css from "./VaultDoor.module.css";
 
 /** The doors swing open while the panel rises; then the camera goes in. */
@@ -16,30 +19,43 @@ const RISE_MS = 750;
 /** Nobody waits longer than this for the camera. */
 const PATIENCE_MS = 4500;
 
-/** The library's golden doors. For everybody but its keeper they stay closed, behind a bronze panel
-    that says so. The grapes in its upper left corner turn it round. */
+/** The library's golden doors. Everybody has a library of their own behind them, and opens them by
+    signing in; a bronze panel before them says so. */
 export function VaultDoor({ children }: { children: ReactNode }) {
-  const open = useVault();
-  const [rising, setRising] = useState(false);
-  if (open && rising) setRising(false); // for the next time it is locked
-  if (open) return <>{children}</>;
+  const account = useAccount();
+  // Whose library is open. Whoever comes signed in walks straight through.
+  const [inside, setInside] = useState<string | null | undefined>(undefined);
+  if (inside === undefined && account !== undefined) setInside(account?.id ?? null);
+  if (account === null && inside) setInside(null);
+  const id = account?.id, rising = Boolean(id) && inside !== undefined && inside !== id;
+  useEffect(() => {
+    if (!rising || !id) return;
+    playSound("gate");
+    const timer = window.setTimeout(() => setInside(id), RISE_MS);
+    return () => window.clearTimeout(timer);
+  }, [rising, id]);
+
+  if (id && inside === id) return <Inside key={id} owner={id}>{children}</Inside>;
   return (
     <div className={css.place}>
-      {open === false && (
+      {inside !== undefined && (
         <TvWorld show={{ place: "realm", view: "vault", open: rising }} lightOnPhones>
-          <Panel rising={rising} onOpen={() => { setRising(true); window.setTimeout(openVault, RISE_MS); }} />
+          <Panel rising={rising} />
         </TvWorld>
       )}
     </div>
   );
 }
 
-function Panel({ rising, onOpen }: { rising: boolean; onOpen: () => void }) {
+function Inside({ owner, children }: { owner: string; children: ReactNode }) {
+  useState(() => rememberFor(owner)); // before anything in the library is drawn
+  return <>{children}</>;
+}
+
+function Panel({ rising }: { rising: boolean }) {
   const { scene, calm } = useContext(TvWorldContext);
-  const silent = useSilentScreen(), at = useCameraPlace();
-  const [late, setLate] = useState(false), [turned, setTurned] = useState(false);
-  const [busy, setBusy] = useState(false), [problem, setProblem] = useState("");
-  const name = useRef<HTMLInputElement>(null), back = useRef<HTMLAnchorElement>(null);
+  const silent = useSilentScreen(), at = useCameraPlace(), path = usePathname();
+  const [late, setLate] = useState(false), [asking, setAsking] = useState<"sign-in" | "register" | null>(null);
   useEffect(() => { if (!silent) prepareSounds(ARRIVAL); }, [silent]);
   useEffect(() => {
     const timer = window.setTimeout(() => setLate(true), PATIENCE_MS);
@@ -47,53 +63,22 @@ function Panel({ rising, onOpen }: { rising: boolean; onOpen: () => void }) {
   }, []);
   const shown = scene === "flat" || (scene === "ready" && (calm || at === "vault")) || late;
 
-  useEffect(() => { if (turned) name.current?.focus({ preventScroll: true }); }, [turned]);
-  const turn = (to: boolean) => { playSound("enter"); setProblem(""); setTurned(to); if (!to) back.current?.focus({ preventScroll: true }); };
-
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (busy || rising) return;
-    const form = event.currentTarget, data = new FormData(form);
-    setBusy(true);
-    setProblem("");
-    const wrong = await unlockVault(String(data.get("username") ?? ""), String(data.get("password") ?? "")).catch(() => "Olympus cannot be reached right now. Please try again in a moment.");
-    setBusy(false);
-    if (!wrong) { playSound("gate"); onOpen(); return; }
-    setProblem(wrong);
-    form.querySelector<HTMLInputElement>("[name=password]")?.select();
-  };
-
   return (
     <main className={css.stage} data-shown={shown ? "" : undefined} data-rising={rising ? "" : undefined}>
       <div className={css.hang}>
-        <div className={css.panel} data-turned={turned ? "" : undefined}>
-          <section className={css.face} inert={turned || !shown}>
-            {/* A secret: nothing gives it away, neither the pointer nor the Tab key. */}
-            <button type="button" tabIndex={-1} className={css.stud} data-corner="tl" aria-label="Bronze grapes" onClick={() => turn(true)}><Bunch /></button>
-            {["tr", "bl", "br"].map((corner) => <span key={corner} className={css.stud} data-corner={corner} aria-hidden><Bunch /></span>)}
-            <i className={css.rule} aria-hidden />
-            <h1>UNDER <span>CONSTRUCTION</span></h1>
-            <i className={css.rule} aria-hidden />
-            <p>THE MUSES ARE STILL AT WORK</p>
-          </section>
-          <section className={`${css.face} ${css.behind}`} inert={!turned || rising} onKeyDown={(event) => { if (event.key === "Escape") turn(false); }}>
-            {["tl", "tr", "bl", "br"].map((corner) => <span key={corner} className={css.stud} data-corner={corner} aria-hidden><Bunch /></span>)}
-            {turned && (
-              <form onSubmit={(event) => void submit(event)}>
-                <h2>FOR THE KEEPER</h2>
-                <label><span>USERNAME</span><input ref={name} name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required /></label>
-                <label><span>PASSWORD</span><input name="password" type="password" autoComplete="current-password" required /></label>
-                <p role="alert">{problem}</p>
-                <div>
-                  <button type="button" onClick={() => turn(false)}>BACK</button>
-                  <button type="submit" data-main="" disabled={busy}>{busy ? "ONE MOMENT…" : "OPEN THE DOORS"}</button>
-                </div>
-              </form>
-            )}
-          </section>
-        </div>
+        <section className={css.panel} inert={!shown || rising}>
+          {["tl", "tr", "bl", "br"].map((corner) => <span key={corner} className={css.stud} data-corner={corner} aria-hidden><Bunch /></span>)}
+          <h1>A LIBRARY <span>OF YOUR OWN</span></h1>
+          <i className={css.rule} aria-hidden />
+          <p>Keep the songs you want to bring to Olympus. Only you can open these doors.</p>
+          <div>
+            <button type="button" data-main="" onClick={() => setAsking("sign-in")}>SIGN IN</button>
+            <button type="button" onClick={() => setAsking("register")}>CREATE AN ACCOUNT</button>
+          </div>
+        </section>
       </div>
-      <Link ref={back} href="/" className={css.back}><span aria-hidden>←</span> BACK TO MAIN MENU</Link>
+      <Link href="/" className={css.back}><span aria-hidden>←</span> BACK TO MAIN MENU</Link>
+      {asking && !rising && <AccountPanel to={path} first={asking} onSignedIn={() => setAsking(null)} onClose={() => setAsking(null)} />}
     </main>
   );
 }

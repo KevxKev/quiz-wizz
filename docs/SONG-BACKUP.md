@@ -7,8 +7,7 @@ songs were added. It takes about a minute and changes nothing.
 
 1. Open a terminal in this project (in VS Code: **Terminal → New Terminal**).
 2. Type `npm run backup:songs` and press Enter.
-3. Type the host's username and password: the ones the current live site asks for. The password shows
-   as stars, is used once, and is not stored.
+3. No password is asked: it reads through the Supabase tool that is signed in on this computer.
 4. Wait for **BACKUP COMPLETE**, and compare **Songs in the database** with
    **Songs in the backup**. The script has already read the file back and compared every field.
 5. Copy the new folder to a second place, for example a USB stick.
@@ -21,15 +20,14 @@ The folder is `Olympus Night backups` in your Windows user folder, with one date
 | `songs.csv` | The same to read in Excel, with one column per answer |
 | `restore-songs.sql` | Puts missing songs back |
 
-**These files contain all the answers.** Do not put them in this project, on GitHub, or in a shared
+**These files contain all the answers, and the private songs of everybody with an account.** Do not put them in this project, on GitHub, or in a shared
 folder. The script refuses to save inside a Git project.
 
 ### If it stops
 
-- **"Username and password were not accepted"**: use the login of the live site's song page.
+- **"The songs could not be read"**: sign the tool in once with `npx supabase login`.
 - **"No connection"**: Supabase pauses free projects after about a week without use. Open the project
   in the Supabase dashboard, press **Restore**, wait a few minutes and try again.
-- **"This account sees no songs"**: that account is not the host's account.
 
 ### Without the script
 

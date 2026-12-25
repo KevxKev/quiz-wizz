@@ -20,8 +20,6 @@ export const DEFAULT_LEADERBOARD_DURATION_SECONDS = 7;
 export const DEFAULT_WORTHY_PLAYING_MAX_SECONDS = 360;
 const MIN_CLIP_PLAY_DURATION_SECONDS = 5;
 
-const QUIZ_ENTRY_STORAGE_KEY = "quiz-wizz-quiz-entries-v1";
-
 function normalizeQuizEntry(entry: QuizEntry): QuizEntry {
   return {
     ...entry,
@@ -30,13 +28,14 @@ function normalizeQuizEntry(entry: QuizEntry): QuizEntry {
   };
 }
 
-export function readStoredQuizEntries(): QuizEntry[] {
+/** The browser's own copies of songs. `key`: whose they are (lib/account.ts). */
+export function readStoredQuizEntries(key: string): QuizEntry[] {
   if (typeof window === "undefined") {
     return [];
   }
 
   try {
-    const raw = window.localStorage.getItem(QUIZ_ENTRY_STORAGE_KEY);
+    const raw = window.localStorage.getItem(key);
     if (!raw) {
       return [];
     }
@@ -48,27 +47,27 @@ export function readStoredQuizEntries(): QuizEntry[] {
   }
 }
 
-export function upsertStoredQuizEntry(entry: QuizEntry) {
+export function upsertStoredQuizEntry(key: string, entry: QuizEntry) {
   if (typeof window === "undefined") {
     return [] as QuizEntry[];
   }
 
   const normalizedEntry = normalizeQuizEntry(entry);
-  const existing = readStoredQuizEntries();
+  const existing = readStoredQuizEntries(key);
   const nextEntries = [normalizedEntry, ...existing.filter((item) => item.id !== normalizedEntry.id)]
     .sort((left, right) => (right.created_at ?? "").localeCompare(left.created_at ?? ""));
 
-  window.localStorage.setItem(QUIZ_ENTRY_STORAGE_KEY, JSON.stringify(nextEntries));
+  window.localStorage.setItem(key, JSON.stringify(nextEntries));
   return nextEntries;
 }
 
-export function removeStoredQuizEntry(entryId: string) {
+export function removeStoredQuizEntry(key: string, entryId: string) {
   if (typeof window === "undefined") {
     return [] as QuizEntry[];
   }
 
-  const nextEntries = readStoredQuizEntries().filter((entry) => entry.id !== entryId);
-  window.localStorage.setItem(QUIZ_ENTRY_STORAGE_KEY, JSON.stringify(nextEntries));
+  const nextEntries = readStoredQuizEntries(key).filter((entry) => entry.id !== entryId);
+  window.localStorage.setItem(key, JSON.stringify(nextEntries));
   return nextEntries;
 }
 

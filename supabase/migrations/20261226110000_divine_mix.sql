@@ -345,7 +345,8 @@ begin
 end $$;
 
 -- A guest who signs in while waiting becomes a registered player. Not in the middle of a game: who
--- knows which question was settled when it began.
+-- knows which question was settled when it began. Without an answer about their songs, the one from
+-- before counts, and that was no.
 create function public.player_sign_in(p_room_player_id uuid, p_secret uuid, p_contribute boolean default false)
 returns boolean language plpgsql security definer set search_path = public, pg_temp as $$
 declare
@@ -354,7 +355,7 @@ declare
 begin
   if v_account is null or v_room.status not in ('lobby', 'finished') then return false; end if;
   if exists (select 1 from public.room_players where room_id = v_room.id and account_id = v_account and id <> p_room_player_id) then return false; end if;
-  update public.room_players set account_id = v_account, contributes = coalesce(p_contribute, false)
+  update public.room_players set account_id = v_account, contributes = coalesce(p_contribute, account_id is not null and contributes)
     where id = p_room_player_id and (account_id is null or account_id = v_account);
   return found;
 end $$;

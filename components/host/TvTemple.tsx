@@ -26,6 +26,8 @@ export type TempleReveal = {
   correct: number | null;
   title: string | null;
   artist: string | null;
+  /** Whose library the song came from; null or missing for the Grand Library. */
+  library?: string | null;
   standings: Standing[];
   /** One per player, in joining order. */
   votes: Vote[];
@@ -206,6 +208,9 @@ export function TvTemple({ phase, startedAt, endsAt = null, secondsLeft, totalSe
         <p className={`${css.corner} ${css.roomPlate}`}>ROOM <strong>{roomCode}</strong></p>
 
         <h1 className={css.question} data-long={(revealing ? song || question : question).length > 52 ? "" : undefined}>{asking ? question : revealing ? song || question : worthy ? "THE GODS HAVE SPOKEN" : leaves ? kept.title : ""}</h1>
+
+        {/* On the ledge under the picture, never in front of it. */}
+        {(revealing || leaves) && past?.library && <p className={css.library} data-shown={judged && !leaves ? "" : undefined}>From the library of <strong>{past.library}</strong></p>}
 
         <ol className={css.answers}>
           {[0, 1, 2, 3].map((i) => {

@@ -1,5 +1,7 @@
 "use client";
 
+import { AccountPanel } from "@/components/account/AccountPanel";
+import { getAccountClient, useAccount } from "@/lib/account";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 
@@ -19,7 +21,7 @@ const CROSSING_MS = 1000;
 const ASK_EVERY_MS = 2000;
 
 type Step = { at: "form" } | { at: "taken"; code: string; nickname: string } | { at: "already"; session: PlayerSession } | { at: "waiting"; request: PendingReturn };
-type Entered = Parameters<typeof sessionFrom>[0] & { error?: string; can_return?: boolean };
+type Entered = Parameters<typeof sessionFrom>[0] & { error?: string; can_return?: boolean; nickname?: string };
 
 const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
@@ -31,7 +33,9 @@ function JoinPageInner({ small }: { small: boolean }) {
 
   const [roomCode, setRoomCode] = useState(() => searchParams.get("room")?.toUpperCase() ?? "");
   // Whoever scans the code of the room they are in only has to press the button.
-  const [nickname, setNickname] = useState(() => { const session = readSession(); return session && session.roomCode === roomCode ? session.nickname : ""; });
+  const [typed, setNickname] = useState(() => { const session = readSession(); return session && session.roomCode === roomCode ? session.nickname : null; });
+  const account = useAccount(), [profile, setProfile] = useState(false);
+  const nickname = typed ?? account?.playerName ?? "";
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const [crossing, setCrossing] = useState(false);
@@ -64,7 +68,16 @@ function JoinPageInner({ small }: { small: boolean }) {
     }
   };
 
-  const handleJoin = () => {
+  /** Signing in changes nothing about the room: its code stays, also through a reload and an email. */
+  const joinPath = roomCode.trim() ? `/join?room=${encodeURIComponent(roomCode.trim())}` : "/join";
+  const handleAccount = () => {
+    if (typed) setNickname(typed);
+    window.history.replaceState(null, "", joinPath);
+    setProfile(true);
+  };
+
+  // `bring`: the answer about their own songs, which only somebody with an account is asked.
+  const handleJoin = (bring = false) => {
     const code = roomCode.trim().toUpperCase();
     const name = nickname.trim().replace(/\s+/g, " ");
     if (!supabase) return setProblem(getSupabaseSetupMessage());
@@ -77,7 +90,11 @@ function JoinPageInner({ small }: { small: boolean }) {
       if (session?.secret && session.roomCode === code) {
         const reading = await readAsPlayer(supabase, session.roomPlayerId, session.secret)(null, AbortSignal.timeout(8000));
         if (!("gone" in reading)) {
-          if (sameName(session.nickname, name)) cross(); else setStep({ at: "already", session });
+          if (sameName(session.nickname, name)) {
+            // A guest who has signed in since, or another answer than before. Only until the game starts.
+            if (account) await getAccountClient()?.rpc("player_sign_in", { p_room_player_id: session.roomPlayerId, p_secret: session.secret, p_contribute: bring });
+            cross();
+          } else setStep({ at: "already", session });
           return;
         }
         forgetSession(session);
@@ -85,10 +102,10 @@ function JoinPageInner({ small }: { small: boolean }) {
 
       // The database checks the code and name, and returns a secret that proves
       // this phone is this player for every later action.
-      const { data, error } = await supabase.rpc("enter_room", { p_code: code, p_nickname: name });
+      const { data, error } = await (account ? getAccountClient() ?? supabase : supabase).rpc("enter_room", { p_code: code, p_nickname: name, p_contribute: bring });
       if (error) throw error;
       const entered = data as Entered;
-      if (entered.error === "nickname_taken" && entered.can_return) return setStep({ at: "taken", code, nickname: name });
+      if (entered.error === "nickname_taken" && entered.can_return) return setStep({ at: "taken", code, nickname: entered.nickname ?? name });
       if (entered.error === "room_not_found") return setProblem(`Room ${code} not found. Check the code on the TV.`);
       if (entered.error) throw new Error(entered.error);
       saveSession(sessionFrom(entered));
@@ -167,6 +184,8 @@ function JoinPageInner({ small }: { small: boolean }) {
         <PhoneJoin
           roomCode={roomCode}
           nickname={nickname}
+          account={account && { playerName: account.playerName, songs: account.playable ?? 0 }}
+          onAccount={account === undefined ? undefined : handleAccount}
           onRoomCode={setRoomCode}
           onNickname={setNickname}
           onJoin={handleJoin}
@@ -176,7 +195,12 @@ function JoinPageInner({ small }: { small: boolean }) {
         />
       );
   } };
-  return small ? <PhoneStage>{screen()}</PhoneStage> : <TvHarbour crossing={crossing}>{screen()}</TvHarbour>;
+  return (
+    <>
+      {small ? <PhoneStage>{screen()}</PhoneStage> : <TvHarbour crossing={crossing}>{screen()}</TvHarbour>}
+      {profile && <AccountPanel to={joinPath} onSignedIn={() => setProfile(false)} onClose={() => setProfile(false)} />}
+    </>
+  );
 }
 
 export default function JoinPage() {

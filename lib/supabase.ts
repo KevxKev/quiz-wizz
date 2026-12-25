@@ -66,7 +66,9 @@ const GAME_ERROR_MESSAGES: Record<string, string> = {
   vote_closed: "Voting is closed for this round.",
   answer_invalid: "That answer isn't valid.",
   rounds_invalid: "Pick 5, 25 or 50 rounds.",
-  no_songs: "The Library of the Muses has no songs yet. Add some first.",
+  no_songs: "Olympus has no songs yet.",
+  game_running: "The game has begun: its songs are settled.",
+  no_account: "Please sign in first.",
 };
 
 export function getGameErrorCode(error: unknown): string | null {

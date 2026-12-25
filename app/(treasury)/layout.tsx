@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "The Library of the Muses · Olympus 
 export const viewport: Viewport = { themeColor: "#070b2a", viewportFit: "cover" };
 
 /** The song list and its editor share one hall, so that going from one to the other does not build
-    the place anew. Only their keeper gets past its doors. */
+    the place anew. Its doors open for whoever has an account, to their own songs. */
 export default function Layout({ children }: { children: React.ReactNode }) {
   return <VaultDoor><TreasuryRooms>{children}</TreasuryRooms></VaultDoor>;
 }

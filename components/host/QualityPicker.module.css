@@ -12,6 +12,7 @@
   transition: opacity 0.25s;
 }
 .picker .toggle:hover, .picker .toggle:focus-visible, .picker[data-open] .toggle { opacity: 1; }
+.toggle small { display: block; margin-top: calc(2 * var(--u)); font-size: calc(13 * var(--u)); font-weight: 600; letter-spacing: 0.02em; color: #ffe3a3; }
 .list { position: absolute; right: 0; bottom: calc(100% + 8 * var(--u)); width: calc(270 * var(--u)); padding: calc(8 * var(--u)); background: rgba(9, 13, 40, 0.95); border: 1px solid var(--gold-soft); }
 .list button { display: block; width: 100%; padding: calc(9 * var(--u)) calc(14 * var(--u)); border: 0; border-left: calc(3 * var(--u)) solid transparent; background: none; color: var(--star); text-align: left; }
 .list button:hover, .list button:focus-visible { background: rgba(185, 196, 234, 0.12); }

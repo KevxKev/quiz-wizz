@@ -169,7 +169,7 @@ async function roomRules() {
   check("asking without the token reveals nothing", (await rpc("return_status", { p_request_id: asked.request_id, p_token: crypto.randomUUID() })).data.status === "expired");
   await rpc("answer_return", { p_room_id: id, p_request_id: asked.request_id, p_allow: false }, pass);
   check("after REFUSE the player simply plays on", (await rpc("return_status", { p_request_id: asked.request_id, p_token: asked.token })).data.status === "refused" && !(await picture(ann)).gone && !(await picture(ann)).claimed);
-  const tables = ["rooms", "room_players", "players", "rounds", "answers", "round_secrets", "player_secrets", "return_requests", "wrong_codes", "quiz_entries", "next_songs"];
+  const tables = ["rooms", "room_players", "players", "rounds", "answers", "round_secrets", "player_secrets", "return_requests", "wrong_codes", "quiz_entries", "game_songs", "songs", "authored_questions", "profiles"];
   const seen = await Promise.all([undefined, other].flatMap((who) => tables.map(async (table) => { const r = await fetch(`${API}/rest/v1/${table}?select=*&limit=5`, { headers: { apikey: ANON, ...(who && { Authorization: `Bearer ${who}` }) } }); return r.ok && (await r.json()).length > 0 ? `${who ? "guest" : "nobody"}: ${table}` : null; })));
   check("no table can be read from outside: no codes, no answers, no secrets", seen.every((t) => t === null), seen.filter(Boolean).join());
 

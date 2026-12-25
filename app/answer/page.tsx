@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { getAccountClient, useAccount } from "@/lib/account";
+
 import { PhoneHall, PhoneLobby, PhoneNotice, PhoneOpening, PhoneQuestion, PhoneReveal, PhoneStandings, PhoneWorthy } from "@/components/phone/PhoneScreens";
 import { PhoneStage } from "@/components/phone/PhoneShell";
 import { phoneMarksFor } from "@/lib/ceremony";
@@ -53,7 +55,7 @@ function Game({ session }: { session: PlayerSession }) {
   // What went wrong with the last thing pressed.
   const [notice, setNotice] = useState("");
   // Shown at once when pressed; the database confirms it a moment later.
-  const [pressed, setPressed] = useState<{ phase: string; ready?: boolean; vote?: boolean } | null>(null);
+  const [pressed, setPressed] = useState<{ phase: string; ready?: boolean; vote?: boolean; bring?: boolean } | null>(null);
   const [chosenRounds, setChosenRounds] = useState<5 | 25 | 50 | null>(null);
   const [tapped, setTapped] = useState<{ roundId: string; letter: string } | null>(null);
   const [answerError, setAnswerError] = useState<{ roundId: string; message: string } | null>(null);
@@ -154,6 +156,25 @@ function Game({ session }: { session: PlayerSession }) {
     }
   };
 
+  const handleBring = async (bring: boolean) => {
+    if (!supabase) return;
+    setPressed((now) => ({ ...(now?.phase === phase ? now : {}), phase, bring }));
+    const { error } = await supabase.rpc("player_set_contribution", { ...playerAuth, p_contribute: bring });
+    await refresh();
+    setPressed((now) => now && { ...now, bring: undefined });
+    if (error) setNotice(explain(error, "That did not arrive. Please try again."));
+  };
+
+  // Signed in on this phone, but playing as a guest: from now on the account counts. It brings no
+  // songs before its owner says so, and nothing changes in the middle of a game.
+  const accountId = useAccount()?.id, between = room?.status === "lobby" || room?.status === "finished", unknown = Boolean(accountId) && between && game?.mine === null;
+  const linked = useRef("");
+  useEffect(() => {
+    if (!unknown || linked.current === `${accountId}:${phase}`) return;
+    linked.current = `${accountId}:${phase}`;
+    void getAccountClient()?.rpc("player_sign_in", { p_room_player_id: session.roomPlayerId, p_secret: session.secret, p_contribute: null }).then(() => feedRef.current?.refresh());
+  }, [unknown, accountId, phase, session]);
+
   const handleStartGame = async () => {
     if (!supabase || !room) return;
     // Same start function as the TV: it picks the songs and clears any previous game.
@@ -175,6 +196,7 @@ function Game({ session }: { session: PlayerSession }) {
   const isReady = myRoomPlayer?.is_ready === true || justPressed?.ready === true;
   const readyCount = players.filter((p) => p.is_ready).length + (justPressed?.ready && myRoomPlayer?.is_ready !== true ? 1 : 0);
   const myVote = justPressed?.vote ?? myRoomPlayer?.worthy_vote ?? null;
+  const music = game?.mine ? { songs: game.mine.songs, contributes: justPressed?.bring ?? game.mine.contributes, onChange: (bring: boolean) => void handleBring(bring) } : null;
   const totalRounds = (chosenRounds ?? room?.total_rounds ?? 5) as 5 | 25 | 50;
 
   // The answer in the database wins; one just tapped may still be on its way there.
@@ -236,7 +258,7 @@ function Game({ session }: { session: PlayerSession }) {
       return (
         <PhoneLobby
           {...common} code={session.roomCode} nickname={session.nickname}
-          ready={isReady} readyCount={readyCount} players={players.length} totalRounds={totalRounds}
+          ready={isReady} readyCount={readyCount} players={players.length} totalRounds={totalRounds} music={music}
           onReady={() => void handleReady()} onSelectRounds={(n) => void handleSelectTotalRounds(n)} onStart={() => void handleStartGame()}
         />
       );
@@ -262,6 +284,7 @@ function Game({ session }: { session: PlayerSession }) {
         <PhoneReveal
           key={phase} {...common} round={room.current_round_number} totalRounds={totalRounds} options={options}
           mine={myAnswer?.answer_text ?? null} correct={round?.correct_answer ?? null} gain={me?.roundGain ?? 0}
+          rule={myAnswer?.rule ?? null} library={round?.library ?? null}
           title={round?.entry_title ?? null} artist={round?.entry_artist ?? null}
           vote={myVote} onVote={(worthy) => void voteWorthy(worthy)}
         />
@@ -274,7 +297,7 @@ function Game({ session }: { session: PlayerSession }) {
         <PhoneHall
           {...common} told={told} players={leaderboard.length} voters={players.length} nickname={session.nickname} place={myPlace} score={me?.score ?? 0} champion={champion ?? null}
           bySpeed={rival !== undefined && rival.score === champion.score && champion.avgAnswerMs != null && rival.avgAnswerMs != null && champion.avgAnswerMs < rival.avgAnswerMs}
-          again={isReady} votes={readyCount} onAgain={() => void handleReady()}
+          music={music} again={isReady} votes={readyCount} onAgain={() => void handleReady()}
         />
       );
     }
