@@ -39,7 +39,7 @@ function Panel({ rising, onOpen }: { rising: boolean; onOpen: () => void }) {
   const silent = useSilentScreen(), at = useCameraPlace();
   const [late, setLate] = useState(false), [turned, setTurned] = useState(false);
   const [busy, setBusy] = useState(false), [problem, setProblem] = useState("");
-  const name = useRef<HTMLInputElement>(null), grapes = useRef<HTMLButtonElement>(null);
+  const name = useRef<HTMLInputElement>(null), back = useRef<HTMLAnchorElement>(null);
   useEffect(() => { if (!silent) prepareSounds(ARRIVAL); }, [silent]);
   useEffect(() => {
     const timer = window.setTimeout(() => setLate(true), PATIENCE_MS);
@@ -48,7 +48,7 @@ function Panel({ rising, onOpen }: { rising: boolean; onOpen: () => void }) {
   const shown = scene === "flat" || (scene === "ready" && (calm || at === "vault")) || late;
 
   useEffect(() => { if (turned) name.current?.focus({ preventScroll: true }); }, [turned]);
-  const turn = (to: boolean) => { playSound("enter"); setProblem(""); setTurned(to); if (!to) grapes.current?.focus({ preventScroll: true }); };
+  const turn = (to: boolean) => { playSound("enter"); setProblem(""); setTurned(to); if (!to) back.current?.focus({ preventScroll: true }); };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -65,11 +65,11 @@ function Panel({ rising, onOpen }: { rising: boolean; onOpen: () => void }) {
 
   return (
     <main className={css.stage} data-shown={shown ? "" : undefined} data-rising={rising ? "" : undefined}>
-      <Link href="/" className={css.back}>MAIN MENU</Link>
       <div className={css.hang}>
         <div className={css.panel} data-turned={turned ? "" : undefined}>
           <section className={css.face} inert={turned || !shown}>
-            <button ref={grapes} type="button" className={css.stud} data-corner="tl" aria-label="Bronze grapes" onClick={() => turn(true)}><Bunch /></button>
+            {/* A secret: nothing gives it away, neither the pointer nor the Tab key. */}
+            <button type="button" tabIndex={-1} className={css.stud} data-corner="tl" aria-label="Bronze grapes" onClick={() => turn(true)}><Bunch /></button>
             {["tr", "bl", "br"].map((corner) => <span key={corner} className={css.stud} data-corner={corner} aria-hidden><Bunch /></span>)}
             <i className={css.rule} aria-hidden />
             <h1>UNDER <span>CONSTRUCTION</span></h1>
@@ -93,6 +93,7 @@ function Panel({ rising, onOpen }: { rising: boolean; onOpen: () => void }) {
           </section>
         </div>
       </div>
+      <Link ref={back} href="/" className={css.back}><span aria-hidden>←</span> BACK TO MAIN MENU</Link>
     </main>
   );
 }

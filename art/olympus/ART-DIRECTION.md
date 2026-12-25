@@ -54,7 +54,7 @@ The signs are ordinary links: mouse, touch, Tab, arrow keys and Enter all work.
 **The Divine Gate** opens by itself.
 
 - **Hosting** never asks for a password. The gate opens by itself as soon as the TV has its invisible pass. It stays closed, with the reason and TRY AGAIN, only when the game server cannot be reached.
-- **The library** belongs to its keeper. Everybody else stops at its closed doors, before a bronze panel: UNDER CONSTRUCTION (`VaultDoor.tsx`). All four corners carry the same bronze grapes; those in the **upper left** turn the panel round to a username and password. Then the panel rises, the doors open and the camera goes in. It stays open until LOCK or until the tab is closed (`lib/vault.ts`). The database checks the same account, so the panel is not the only lock.
+- **The library** belongs to its keeper. Everybody else stops at its closed doors, before a bronze panel: UNDER CONSTRUCTION (`VaultDoor.tsx`). All four corners carry the same bronze grapes; those in the **upper left** turn the panel round to a username and password. Then the panel rises, the doors open and the camera goes in. It stays open until LOCK or until the tab is closed (`lib/vault.ts`). The database checks the same account, so the panel is not the only lock. Nothing hints at the grapes: no pointer, no outline, no Tab stop. The way out is the large gold BACK TO MAIN MENU below the panel.
 
 **The Summoning.** Golden rings turn around a light on the altar. CREATE ROOM speeds them up; when the room exists, the light leaps to the sanctuary and the camera follows it into the lobby. If creating fails, the altar calms down and the message appears. A TV that still has a room goes straight to its lobby.
 

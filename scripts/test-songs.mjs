@@ -65,6 +65,8 @@ try {
   const page = await open({ width: 1440, height: 900 });
   await page.goto(`${BASE}/submit`);
   check("strangers find a bronze panel, no songs and no login", await seen(page.getByRole("heading", { name: "UNDER CONSTRUCTION" }), 15000) && (await page.locator("input[type=password], .submit-main").count()) === 0);
+  await page.getByRole("button", { name: "Bronze grapes" }).hover();
+  check("nothing gives the grapes away: no hand, no Tab stop", await page.getByRole("button", { name: "Bronze grapes" }).evaluate((el) => el.tabIndex === -1 && [el, ...el.querySelectorAll("*")].every((part) => getComputedStyle(part).cursor === "default")) && await seen(page.getByRole("link", { name: "BACK TO MAIN MENU" })));
   await unlock(page, "not the password");
   check("a wrong password opens nothing", await seen(page.getByText("Wrong username or password.")) && (await page.locator(".submit-main").count()) === 0);
   await page.keyboard.press("Escape");
