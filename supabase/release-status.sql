@@ -11,5 +11,7 @@ select step, case when done then 'yes' else 'NOT YET' end as done from (values
   (9, '20261225200000_close_library (only the keeper sees the songs)', not exists (select 1 from pg_policies where schemaname = 'public' and policyname = 'quiz_entries_open')),
   (10, '20261226100000_accounts_and_libraries', to_regclass('public.profiles') is not null and to_regclass('public.authored_questions') is not null),
   (11, '20261226110000_divine_mix', to_regclass('public.game_songs') is not null and to_regprocedure('public.host_set_catalogue(uuid,text)') is not null),
-  (12, 'Songs in the collection: ' || (select count(*) from public.quiz_entries), true)
+  (12, '20261227100000_two_tongues', to_regprocedure('public.keep_translations()') is not null),
+  (13, '20261228100000_dead_songs', to_regprocedure('public.host_replace_song(uuid,text,text[])') is not null),
+  (14, 'Songs in the collection: ' || (select count(*) from public.quiz_entries), true)
 ) as steps (number, step, done) order by number;

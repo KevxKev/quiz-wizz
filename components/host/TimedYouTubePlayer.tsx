@@ -140,6 +140,8 @@ type TimedYouTubePlayerProps = {
   onStatusChange?: (message: string) => void;
   onDebugChange?: (debugState: PlayerDebugState) => void;
   onVideoEnded?: () => void;
+  /** YouTube will not play this video here: removed, private or blocked by its owner. */
+  onRefused?: (videoId: string) => void;
 };
 
 function mapPlaybackState(code: number | null): PlaybackStateLabel {
@@ -247,6 +249,7 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
       onStatusChange,
       onDebugChange,
       onVideoEnded,
+      onRefused,
     },
     ref,
   ) {
@@ -259,6 +262,8 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
     /** This player has already had its second chance. */
     const retriedRef = useRef(false);
     const pendingAutoPlayRef = useRef(false);
+    const onRefusedRef = useRef(onRefused);
+    useEffect(() => { onRefusedRef.current = onRefused; }, [onRefused]);
     // Tracks the startSeconds for the active clip so onStateChange can verify the seek.
     const activeStartSecondsRef = useRef<number>(0);
     // Set to true while a loadVideoById sequence is in flight — blocks cueVideoById from interfering.
@@ -742,6 +747,7 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
               playbackStateCode: errorCode,
             }));
             pushStatus(errorMessage);
+            onRefusedRef.current?.(videoId);
           },
           onStateChange: (event) => {
             const nextState = mapPlaybackState(event.data as YouTubePlayerStateCode);

@@ -237,12 +237,35 @@ async function plain(browser) {
   }
 }
 
+/** Videos that YouTube refuses for good are replaced before anybody sees them. */
+async function refused(browser) {
+  const page = await screen(browser, "/host"), room = await makeRoom(page);
+  const refuse = (n) => page.evaluate((n) => { const old = window.__refuses ?? { bad: [], good: [] }; window.__refuses = { ...old, left: n, includes(id) { if (this.bad.includes(id)) return true; if (this.good.includes(id)) return false; if (this.left > 0) { this.left -= 1; this.bad.push(id); return true; } this.good.push(id); return false; } }; }, n);
+  const bad = () => page.evaluate(() => window.__refuses.bad), songs = () => db(`game_songs?room_id=eq.${room.id}&select=round_number,youtube_video_id&order=round_number`), complaint = page.getByText(/YouTube is not sending/);
+  const player = await rpc("enter_room", { p_code: room.code, p_nickname: "Orpheus" });
+  await rpc("player_set_ready", { p_room_player_id: player.room_player_id, p_secret: player.secret, p_ready: true });
+  await refuse(1);
+  await page.getByRole("button", { name: "START GAME" }).click();
+  await within(25000, async () => (await room.read()).status === "clip_playing");
+  check("a refused first song is replaced during the opening", await within(4000, () => page.evaluate(() => window.__video.state === 1)) && (await bad()).length === 1 && !(await bad()).includes((await songs())[0].youtube_video_id) && (await complaint.count()) === 0);
+  await refuse(2);
+  await page.getByRole("button", { name: "SKIP TO ANSWER" }).click();
+  await within(20000, async () => { const r = await room.read(); return r.current_round_number === 2 && r.status === "clip_playing"; });
+  check("two refused songs on standby are replaced behind the answer, and the third plays", await within(4000, () => page.evaluate(() => window.__video.state === 1)) && (await bad()).length === 3 && !(await bad()).includes((await songs())[1].youtube_video_id) && (await complaint.count()) === 0);
+  await refuse(99);
+  await page.getByRole("button", { name: "SKIP TO ANSWER" }).click();
+  await within(20000, async () => (await room.read()).current_round_number === 3);
+  check("when YouTube refuses everything the game says so and goes on", await seen(complaint, 45000) && (await bad()).length <= 8 && page.problems.length === 0, `${(await bad()).length} refused`);
+  await page.context().close();
+}
+
 const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL ?? "chrome", args: ["--enable-gpu", "--ignore-gpu-blocklist"] });
 try {
   // Two at a time: each draws a whole world.
   const run = async (list) => { for (const part of await Promise.allSettled(list)) if (part.status === "rejected") check(part.reason.message.split("\n").slice(0, 3).join(" "), false); };
-  await run([library(browser), game(browser)]);
-  await run([harbour(browser), plain(browser)]);
+  if (!process.argv.includes("--refused")) await run([library(browser), game(browser)]);
+  if (!process.argv.includes("--refused")) await run([harbour(browser), plain(browser)]);
+  await run([refused(browser)]);
 } finally {
   await browser.close();
   for (const id of roomIds) {

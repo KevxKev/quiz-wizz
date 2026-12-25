@@ -160,6 +160,7 @@ async function roomRules() {
     "close the room by replacing it": await rpc("open_room", { p_code: newCode(), p_replaces: id }, other),
     "close the room": await rpc("close_room", { p_room_id: id }, other),
     "ask for the next song": await rpc("host_next_song", { p_room_id: id }, other),
+    "replace a song": await rpc("host_replace_song", { p_room_id: id, p_video: "x" }, other),
     "answer with a guessed secret": await rpc("player_set_ready", { p_room_player_id: ann.room_player_id, p_secret: crypto.randomUUID(), p_ready: true }),
     "use one player's secret for another": await rpc("player_set_ready", { p_room_player_id: ann.room_player_id, p_secret: dan.secret, p_ready: true }),
     "call inner functions": await rpc("_find_room", { p_code: code }),
@@ -186,6 +187,25 @@ async function roomRules() {
     await goTo(own.id, pass, "playing");
     const now = (await tvPicture(own.id, pass)), song = now.rounds.find((r) => r.id === now.room.current_round_id);
     check("the next round plays exactly that song", song.round_number === 2 && song.youtube_video_id === one.youtube_video_id && song.clip_start_seconds === one.clip_start_seconds);
+    // A video that YouTube refuses.
+    const list = () => db(`game_songs?room_id=eq.${own.id}&select=round_number,quiz_entry_id,youtube_video_id,translations&order=round_number`), replace = async (video) => (await rpc("host_replace_song", { p_room_id: own.id, p_video: video }, pass)).data;
+    const fit = (before, after, n) => after.length === 5 && new Set(after.map((g) => g.quiz_entry_id)).size === 5 && after.every((g, i) => (g.round_number === i + 1) && (g.quiz_entry_id === before[i].quiz_entry_id) === (i !== n - 1));
+    await goTo(own.id, pass, "clip_playing");
+    let was = await list(), room = await roomNow(own.id);
+    await rpc("submit_answer", { p_room_player_id: guest.room_player_id, p_secret: guest.secret, p_round_id: room.current_round_id, p_answer: "A" });
+    check("a song is only replaced when it is the one that failed", (await replace("another")) === null && same(was, await list()));
+    check("a refused video on the screen: the round begins again with another song, the others stay", Boolean((await replace(was[1].youtube_video_id))?.round_id) && fit(was, await list(), 2));
+    const fresh = await roomNow(own.id), rows = await db(`rounds?room_id=eq.${own.id}&select=id,round_number&order=round_number`);
+    check("same number, new question, nobody has answered it", fresh.status === "playing" && fresh.current_round_number === 2 && fresh.current_round_id !== room.current_round_id && rows.length === 2 && (await db(`answers?round_id=eq.${fresh.current_round_id}`)).length === 0);
+    check("the second report of the same video changes nothing", (await replace(was[1].youtube_video_id)) === null && (await roomNow(own.id)).current_round_id === fresh.current_round_id);
+    await goTo(own.id, pass, "revealed");
+    was = await list();
+    const other3 = await replace(was[2].youtube_video_id);
+    check("a refused video on standby: the next round has another song and this one goes on", other3?.after_round === fresh.current_round_id && fit(was, await list(), 3) && other3.youtube_video_id === (await list())[2].youtube_video_id && (await roomNow(own.id)).status === "revealed");
+    // What this TV was refused tonight is not drawn again: only one song is left to choose.
+    const free = (await db("quiz_entries?owner_id=is.null&is_active=eq.true&select=youtube_video_id")).map((q) => q.youtube_video_id), now3 = await list(), rest = free.filter((v) => !now3.some((g) => g.youtube_video_id === v));
+    const left = (await rpc("host_replace_song", { p_room_id: own.id, p_video: now3[2].youtube_video_id, p_refused: rest.slice(1) }, pass)).data;
+    check("a video refused earlier tonight is not drawn again", left?.youtube_video_id === rest[0], `${rest.length} to choose from`);
     check("closing twice is harmless", !(await rpc("close_room", { p_room_id: own.id }, pass)).error && !(await rpc("close_room", { p_room_id: own.id }, pass)).error);
     check("a closed room tells its phones", (await picture(guest)).gone === "room_closed" && (await rpc("enter_room", { p_code: own.code, p_nickname: "Late" })).data?.error === "room_not_found");
   }

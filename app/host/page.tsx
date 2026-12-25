@@ -271,6 +271,22 @@ function HostScreen() {
     }, Math.max(0, roundOver - serverNow() - 8500));
     return () => window.clearTimeout(timer);
   }, [supabase, roomId, roundId, phaseNow, roundOver, followed]);
+  // YouTube refuses a video: another song takes its place. For the next question nobody notices;
+  // the question on the screen begins again. After a few in a row it is the connection, not the song.
+  const refusedRef = useRef({ round: "", times: 0, reports: new Set<string>(), videos: new Set<string>() });
+  const handleRefused = useCallback(async (videoId: string) => {
+    if (!supabase || !roomId || !room || !roundId || phaseNow === "worthy_playing" && next?.videoId !== videoId) return;
+    const refused = refusedRef.current, round = `${roomId}:${room.current_round_number}`, report = `${roundId}:${videoId}`;
+    refused.videos.add(videoId);
+    if (refused.round !== round) { refused.round = round; refused.times = 0; }
+    if (refused.reports.has(report) || refused.times >= 4) return; // YouTube says it several times
+    refused.reports.add(report);
+    refused.times += 1;
+    const { data, error } = await supabase.rpc("host_replace_song", { p_room_id: roomId, p_video: videoId, p_refused: [...refused.videos].slice(-100) });
+    if (error) logProblem("The song could not be replaced.", error);
+    else if (data?.after_round && data.youtube_video_id) setNext({ after: data.after_round, status: phaseNow ?? "", videoId: data.youtube_video_id, startSeconds: data.clip_start_seconds ?? 0, endSeconds: data.clip_end_seconds ?? 15, playbackMode: data.playback_mode ?? "audio-video" });
+    else if (data?.round_id) await refresh();
+  }, [supabase, roomId, room, roundId, phaseNow, next, refresh]);
   const standby = next !== null && next.after === roundId && next.status === phaseNow ? next : null;
 
   // New round → allow the early worthy trigger again.
@@ -627,13 +643,14 @@ function HostScreen() {
             leadTo={phase === "opening" || phase === "intro" ? nextQuestionAt : null}
             onDebugChange={handlePlayerState}
             onVideoEnded={phase === "worthy" ? handleSongEnded : undefined}
+            onRefused={handleRefused}
             seamless={phase !== "worthy"}
             naked
           />
         </div>
         {standby && (
           <div key={`${(room?.current_round_number ?? 0) + 1}:${standby.videoId}`} data-standby aria-hidden>
-            <TimedYouTubePlayer videoId={standby.videoId} startSeconds={standby.startSeconds} endSeconds={standby.endSeconds} playbackMode={standby.playbackMode} leadTo={nextQuestionAt} seamless naked />
+            <TimedYouTubePlayer videoId={standby.videoId} startSeconds={standby.startSeconds} endSeconds={standby.endSeconds} playbackMode={standby.playbackMode} leadTo={nextQuestionAt} onRefused={handleRefused} seamless naked />
           </div>
         )}
       </TvTemple>
