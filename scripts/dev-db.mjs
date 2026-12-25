@@ -1,4 +1,4 @@
-// Starts (or resets) the local Supabase database, creates an admin account (the keeper of the song library)
+// Starts (or resets) the local Supabase database, creates an ordinary account to try things with
 // and points .env.local at it. Only ever talks to this computer.
 //   npm run db:start   start, keeping existing local data
 //   npm run db:reset   start over with fresh sample data
@@ -48,22 +48,16 @@ async function api(path, options = {}) {
 }
 
 const env = readEnvFile();
-const password = env.DEV_HOST_PASSWORD || randomBytes(9).toString("base64url");
+const password = env.DEV_ACCOUNT_PASSWORD || env.DEV_HOST_PASSWORD || randomBytes(9).toString("base64url");
 const email = `${HOST_USERNAME}@olympus-night.invalid`;
 
 const { users } = await api("/auth/v1/admin/users?per_page=1000");
 const existing = users.find((user) => user.email === email);
-const host = existing
-  ? await api(`/auth/v1/admin/users/${existing.id}`, { method: "PUT", body: JSON.stringify({ password }) })
-  : await api("/auth/v1/admin/users", {
+if (existing) await api(`/auth/v1/admin/users/${existing.id}`, { method: "PUT", body: JSON.stringify({ password }) });
+else await api("/auth/v1/admin/users", {
       method: "POST",
-      body: JSON.stringify({ email, password, email_confirm: true }),
+      body: JSON.stringify({ email, password, email_confirm: true, user_metadata: { player_name: "Dev" } }),
     });
-await api("/rest/v1/app_admins?on_conflict=user_id", {
-  method: "POST",
-  headers: { Prefer: "resolution=ignore-duplicates" },
-  body: JSON.stringify({ user_id: host.id }),
-});
 
 if (env.NEXT_PUBLIC_SUPABASE_URL && !isLocal(env.NEXT_PUBLIC_SUPABASE_URL) && !existsSync(BACKUP_FILE)) {
   copyFileSync(ENV_FILE, BACKUP_FILE);
@@ -76,9 +70,9 @@ writeFileSync(
     "NEXT_PUBLIC_SITE_URL=http://localhost:4100",
     `NEXT_PUBLIC_SUPABASE_URL=${apiUrl}`,
     `NEXT_PUBLIC_SUPABASE_ANON_KEY=${publicKey}`,
-    "# The keeper of the local song library; playing never asks for a login",
-    `DEV_HOST_USERNAME=${HOST_USERNAME}`,
-    `DEV_HOST_PASSWORD=${password}`,
+    "# An ordinary local account with a library of its own; playing never asks for a login",
+    `DEV_ACCOUNT_EMAIL=${email}`,
+    `DEV_ACCOUNT_PASSWORD=${password}`,
     "",
   ].join("\n"),
 );

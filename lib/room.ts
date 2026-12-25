@@ -317,7 +317,8 @@ export function buildLeaderboard(
     if (round.correct_answer && answer.answer_text === round.correct_answer) {
       const clipDurationMs = getClipPlayDurationSeconds(round) * 1000;
       const totalWindowMs = clipDurationMs + DEFAULT_ANSWERING_DURATION_SECONDS * 1000;
-      const pts = Math.round(computeAnswerScore(answer.answered_after_ms ?? null, totalWindowMs));
+      // The database has settled the points, with the Muse's Rule. Only games from before it did are calculated here.
+      const pts = answer.points ?? Math.round(computeAnswerScore(answer.answered_after_ms ?? null, totalWindowMs));
       entry.score = entry.score + pts;
       entry.correctCount += 1;
       if (currentRoundId && round.id === currentRoundId) {

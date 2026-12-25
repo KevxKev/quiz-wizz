@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import type { Room, RoomPlayer, Round, RoundAnswer } from "@/types/game";
+import type { MusesRule, Room, RoomPlayer, Round, RoundAnswer } from "@/types/game";
 
 /** Somebody who lost their phone session and asks the host to be let back in. */
 export type ReturnRequest = { id: string; nickname: string; number: number; room_player_id: string; removed: boolean };
@@ -19,21 +19,26 @@ export type GameState = {
   requests: ReturnRequest[];
   /** Phones only: somebody else asks to come back as this player. */
   claimed: boolean;
+  /** Phones of a registered player only, while a game can be started. */
+  mine: OwnMusic | null;
 };
+/** Does this player bring their songs, and how many could be played? */
+export type OwnMusic = { contributes: boolean; songs: number };
 
 /** Why a screen no longer belongs to its room. */
 export type Farewell = "removed" | "replaced" | "room_closed";
 
-type RawState = Omit<GameState, "players" | "answers" | "requests" | "claimed"> & {
+type RawState = Omit<GameState, "players" | "answers" | "requests" | "claimed" | "mine"> & {
   gone?: Farewell;
   /** Finished rounds up to this number are not repeated here: the screen has them. */
   from: number;
   /** Fingerprint of the player list; the list itself is left out when the screen has the same. */
   people: string;
   players?: RoomPlayer[];
-  answers: [round: number, playerId: string, letter: string, ms: number | null][];
+  answers: [round: number, playerId: string, letter: string, ms: number | null, points?: number | null, rule?: MusesRule][];
   requests?: ReturnRequest[];
   claimed?: boolean;
+  mine?: OwnMusic;
 };
 export type Reading = { gone: Farewell } | { revision: number; state: GameState | null };
 
@@ -65,9 +70,9 @@ export function unpack(raw: RawState, held: Held = null): Reading {
       revision: raw.revision, room: raw.room, rounds, players,
       answers: [
         ...(held && raw.from > 0 ? held.state.answers.filter((answer) => keptIds.has(answer.round_id)) : []),
-        ...raw.answers.map(([round, playerId, letter, ms]) => ({ id: `${round}:${playerId}`, room_id: raw.room.id, round_id: idOf.get(round) ?? "", player_id: playerId, answer_text: letter, answered_after_ms: ms })),
+        ...raw.answers.map(([round, playerId, letter, ms, points, rule]) => ({ id: `${round}:${playerId}`, room_id: raw.room.id, round_id: idOf.get(round) ?? "", player_id: playerId, answer_text: letter, answered_after_ms: ms, points: points ?? null, rule: rule ?? null })),
       ],
-      requests: raw.requests ?? [], claimed: raw.claimed ?? false,
+      requests: raw.requests ?? [], claimed: raw.claimed ?? false, mine: raw.mine ?? null,
     },
   };
 }

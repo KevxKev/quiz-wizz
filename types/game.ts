@@ -33,7 +33,18 @@ export interface Room {
   rounds_since_worthy?: number | null;
   previous_entry_ids?: string[] | null;
   last_active_at?: string | null;
+  /** Where the songs of the next game come from; known while one can be started. */
+  catalogue?: Catalogue;
+  /** How many players bring their own songs. */
+  libraries?: number;
 }
+
+/** divine: a balance of the Grand Library and the players' own songs. grand: none of theirs.
+    friends: mostly theirs. */
+export type Catalogue = "divine" | "grand" | "friends";
+
+/** Why a right answer earned half: this player brought the song tonight, or wrote the same question before. */
+export type MusesRule = "contributed" | "authored";
 
 export interface Player {
   id: string;
@@ -86,6 +97,8 @@ export interface Round {
   entry_title?: string | null;
   entry_artist?: string | null;
   entry_category?: string | null;
+  /** Whose library the song came from. Known from the reveal on, and only for personal songs. */
+  library?: string | null;
   state: RoundState;
   created_at?: string;
 }
@@ -97,6 +110,9 @@ export interface RoundAnswer {
   player_id: string;
   answer_text: string;
   answered_after_ms?: number | null;
+  /** Settled by the database; known from the reveal on. */
+  points?: number | null;
+  rule?: MusesRule | null;
   created_at?: string;
 }
 

@@ -10,6 +10,7 @@
     "db:start": "node scripts/dev-db.mjs start",
     "db:stop": "supabase stop",
     "db:reset": "node scripts/dev-db.mjs reset",
+    "test:catalogue": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-catalogue.mjs",
     "test:game": "node scripts/test-game.mjs",
     "test:graphics": "node scripts/test-graphics.mjs",
     "test:rooms": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-rooms.mjs",
