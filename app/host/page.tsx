@@ -42,6 +42,7 @@ import { serverNow, useServerClockSync } from "@/lib/server-clock";
 import { followRoom, readAsHost, type GameState } from "@/lib/game-state";
 import { formatSupabaseErrorMessage, getSupabaseBrowserClient, getSupabaseSetupMessage, isConnectionError, logProblem } from "@/lib/supabase";
 import { useWakeLock } from "@/lib/wake-lock";
+import { inLanguage, useT } from "@/lib/language";
 import type { Catalogue, PlaybackMode, Room, RoomPlayer, Round, RoundAnswer } from "@/types/game";
 
 // Rooms idle longer than this are not resumed; the TV offers a fresh room instead.
@@ -60,6 +61,7 @@ export default function HostPage() {
 }
 
 function HostScreen() {
+  const t = useT();
   const supabase = useMemo(() => getSupabaseBrowserClient(), []);
   useServerClockSync(supabase);
   const clipPlayerRef = useRef<TimedYouTubePlayerHandle>(null);
@@ -592,6 +594,7 @@ function HostScreen() {
     const problem = !thisClip?.problem && !late ? null
       : phase === "question" ? "YouTube is not sending this clip. You can still answer, or skip to the next one."
       : phase === "reveal" ? "YouTube is not sending this video." : "YouTube is not sending this video. Press CONTINUE to go on.";
+    const asked = inLanguage(t.language, round?.prompt_text || "Which song is currently playing?", (round?.answer_options ?? []).slice(0, 4), round?.translations);
     return (
       <TvTemple
         phase={phase}
@@ -602,8 +605,8 @@ function HostScreen() {
         roundNumber={room?.current_round_number ?? 0}
         totalRounds={room?.total_rounds ?? 5}
         roomCode={room?.code ?? "----"}
-        question={round?.prompt_text ?? "Which song is currently playing?"}
-        options={(round?.answer_options ?? []).slice(0, 4)}
+        question={asked.prompt}
+        options={asked.options}
         mode={preparedClip.playbackMode}
         players={players.map((p) => ({ id: p.id, nickname: p.nickname, answered: answersByPlayer.has(p.player_id) }))}
         reveal={reveal}
@@ -641,7 +644,7 @@ function HostScreen() {
     <>
       <div style={{ display: "flex", flexDirection: "column", height: "100%", width: "100%", position: "relative", zIndex: 2, padding: "24px 60px 20px" }}>
         <Laurel size={48}>
-          <h1 style={{ fontFamily: "Cinzel,serif", fontSize: 52, fontWeight: 900, color: TX, letterSpacing: ".1em", margin: 0 }}>STANDINGS</h1>
+          <h1 style={{ fontFamily: "Cinzel,serif", fontSize: 52, fontWeight: 900, color: TX, letterSpacing: ".1em", margin: 0 }}>{t("STANDINGS")}</h1>
         </Laurel>
 
         <div style={{ display: "flex", gap: 24, flex: 1, marginTop: 20 }}>
@@ -661,14 +664,14 @@ function HostScreen() {
 
           <div style={{ width: 270, display: "flex", flexDirection: "column", gap: 12 }}>
             <Panel style={{ padding: "18px 20px", textAlign: "center" }}>
-              <p style={{ color: `${TX}44`, fontSize: 11, letterSpacing: ".2em", marginBottom: 8 }}>NEXT ROUND IN</p>
+              <p style={{ color: `${TX}44`, fontSize: 11, letterSpacing: ".2em", marginBottom: 8 }}>{t("NEXT ROUND IN")}</p>
               <Ring value={phaseSecondsLeft} max={8} size={100} fontSize={40} />
             </Panel>
           </div>
         </div>
 
         <div style={{ display: "flex", justifyContent: "center", marginTop: 14, gap: 12 }}>
-          <Btn onClick={handleAdvance} size="sm">NEXT PHASE</Btn>
+          <Btn onClick={handleAdvance} size="sm">{t("NEXT PHASE")}</Btn>
         </div>
       </div>
     </>

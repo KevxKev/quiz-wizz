@@ -4,6 +4,7 @@ import { useContext, useState } from "react";
 
 import { chooseQuality, useQuality, type QualityChoice } from "@/lib/quality";
 import { useCloses } from "@/lib/use-closes";
+import { useT } from "@/lib/language";
 
 import css from "./QualityPicker.module.css";
 import { StageContext } from "./WorldStage";
@@ -17,6 +18,7 @@ const CHOICES: { value: QualityChoice; name: string; about: string }[] = [
 
 /** A quiet corner for whoever runs the TV: how richly the world is drawn. */
 export function QualityPicker() {
+  const t = useT();
   const { choice, level } = useQuality();
   const { scene } = useContext(StageContext);
   const [open, setOpen] = useState(false);
@@ -34,7 +36,7 @@ export function QualityPicker() {
     <div ref={box} className={css.picker} data-open={open ? "" : undefined}>
       {/* The arrow keys belong to this list while it is open, not to the menu behind it. */}
       {open && (
-        <div className={css.list} role="radiogroup" aria-label="Graphics quality" onKeyDown={(event) => {
+        <div className={css.list} role="radiogroup" aria-label={t("Graphics quality")} onKeyDown={(event) => {
           const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
           if (!step) return;
           event.preventDefault();
@@ -44,13 +46,13 @@ export function QualityPicker() {
         }}>
           {CHOICES.map(({ value, name, about }) => (
             <button key={value} type="button" role="radio" aria-checked={choice === value} autoFocus={choice === value} onClick={() => choose(value)}>
-              <strong>{name}{value === "auto" && !flat ? ` (${level})` : ""}</strong>
-              <span>{about}</span>
+              <strong>{t.any(name)}{value === "auto" && !flat ? ` (${t.any(level).toLowerCase()})` : ""}</strong>
+              <span>{t.any(about)}</span>
             </button>
           ))}
         </div>
       )}
-      <button type="button" className={css.toggle} aria-expanded={open} onClick={() => setOpen(!open)}>GRAPHICS: {now.toUpperCase()}</button>
+      <button type="button" className={css.toggle} aria-expanded={open} onClick={() => setOpen(!open)}>{t("GRAPHICS: {level}", { level: t.any(now).toUpperCase() })}</button>
     </div>
   );
 }

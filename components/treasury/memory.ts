@@ -1,3 +1,4 @@
+import type { Language } from "@/lib/language";
 import type { Letter } from "@/lib/song-entry";
 import type { PlaybackMode, QuizEntry } from "@/types/game";
 
@@ -6,6 +7,8 @@ export type Form = {
   video: string; start: string; mode: PlaybackMode;
   title: string; artist: string; category: string; creator: string;
   prompt: string; options: string[]; correct: Letter | null;
+  /** The language of the question above, and the question in the other one: "" is "the same". */
+  from: Language; prompt2: string; options2: string[];
 };
 export const EVERYTHING: View = { search: "", mode: "all", category: "", sort: "newest" };
 

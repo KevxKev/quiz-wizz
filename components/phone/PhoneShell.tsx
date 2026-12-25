@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react";
 
+import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { useHaptics } from "@/lib/haptics";
+import { useT } from "@/lib/language";
 
 import css from "./Phone.module.css";
 
@@ -72,6 +74,7 @@ export type PhoneShellProps = Backdrop & {
 
 /** The frame of every phone screen: which place is behind it, the top line, the content. */
 export function PhoneShell({ place, look = "place", mood = "night", journey = "none", since = 0, next, header, notice, good = false, children }: PhoneShellProps) {
+  const t = useT();
   const show = useContext(StageContext);
   const [from] = useState(since);
   useLayoutEffect(() => show({ place, look, mood, journey, since: from, next }), [show, place, look, mood, journey, from, next]);
@@ -79,22 +82,24 @@ export function PhoneShell({ place, look = "place", mood = "night", journey = "n
     <>
       <div className={css.column}>
         <header className={css.header}>
-          {header ?? <span />}
-          <Vibration />
+          {/* Without a line of its own on the left, the two switches keep clear of a title in the middle. */}
+          {header ?? <LanguageSwitch className={css.language} />}
+          <div className={css.switches}>{header && <LanguageSwitch />}<Vibration /></div>
         </header>
         {children}
       </div>
-      <p className={css.notice} role="status" data-shown={notice ? "" : undefined} data-good={good ? "" : undefined}>{notice}</p>
+      <p className={css.notice} role="status" data-shown={notice ? "" : undefined} data-good={good ? "" : undefined}>{notice && t.any(notice)}</p>
     </>
   );
 }
 
 /** Switch for vibration; only there on devices that have it. */
 function Vibration() {
+  const t = useT();
   const { on, toggle } = useHaptics();
   if (on === null) return null;
   return (
-    <button type="button" className={css.vibration} aria-pressed={on} aria-label="Vibration" onClick={toggle}>
+    <button type="button" className={css.vibration} aria-pressed={on} aria-label={t("Vibration")} onClick={toggle}>
       <svg viewBox="0 0 32 32" aria-hidden>
         <rect x="11" y="6" width="10" height="20" rx="2.5" />
         {on ? <path d="M7 11v10M3.5 13.5v5M25 11v10M28.5 13.5v5" /> : <path d="M5 27 27 5" />}

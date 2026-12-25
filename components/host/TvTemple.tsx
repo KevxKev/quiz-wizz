@@ -6,6 +6,7 @@ import { OPTION_COLORS } from "@/components/olympus";
 import { FRAMINGS, OPENING, WORTHY, type Framing } from "@/components/olympus3d/layout";
 import { serverNow } from "@/lib/server-clock";
 import { usePassed } from "@/lib/use-passed";
+import { useT } from "@/lib/language";
 import type { PlaybackMode } from "@/types/game";
 
 import { useFarewell } from "./farewell";
@@ -138,6 +139,7 @@ function useStageSounds(phase: TemplePhase, startedAt: number | null, countdown:
 }
 
 export function TvTemple({ phase, startedAt, endsAt = null, secondsLeft, totalSeconds, roundNumber, totalRounds, roomCode, question, options, mode, players, reveal = null, playing, pictureOn, problem, children, onSkip }: TvTempleProps) {
+  const t = useT();
   const { scene, calm, board, tablet } = useContext(TvWorldContext);
   const asking = phase === "question", revealing = phase === "reveal" && reveal !== null, worthy = phase === "worthy";
   const screen = useRef<HTMLDivElement>(null);
@@ -182,7 +184,7 @@ export function TvTemple({ phase, startedAt, endsAt = null, secondsLeft, totalSe
                   <circle cx="200" cy="200" r="186" /><circle cx="200" cy="200" r="158" />
                   {Array.from({ length: 24 }, (_, i) => <path key={i} d="M191 30v-13h18v13h-12v-7h6" transform={`rotate(${i * 15} 200 200)`} />)}
                 </svg>
-                <span>ROUND</span><strong>{roundNumber}</strong>
+                <span>{t("ROUND")}</span><strong>{roundNumber}</strong>
               </div>
             </div>
           )}
@@ -194,23 +196,23 @@ export function TvTemple({ phase, startedAt, endsAt = null, secondsLeft, totalSe
                 <div className={css.song}>
                   <strong>{reveal?.title ?? question}</strong>
                   {reveal?.artist && <span>{reveal.artist}</span>}
-                  {problem && <em>{problem}</em>}
+                  {problem && <em>{t.any(problem)}</em>}
                 </div>
               )}
-              {asking && problem && <p className={css.problem}>{problem}</p>}
-              {asking && !problem && mode === "audio-only" && <p className={css.listen}>LISTEN</p>}
+              {asking && problem && <p className={css.problem}>{t.any(problem)}</p>}
+              {asking && !problem && mode === "audio-only" && <p className={css.listen}>{t("LISTEN")}</p>}
             </div>
           )}
         </div>
 
         {/* ── Inscriptions ── */}
-        <p className={`${css.corner} ${css.roundPlate}`}>ROUND <strong>{roundNumber}</strong> OF {totalRounds}</p>
-        <p className={`${css.corner} ${css.roomPlate}`}>ROOM <strong>{roomCode}</strong></p>
+        <p className={`${css.corner} ${css.roundPlate}`}>{t.rich("ROUND {n} OF {all}", { n: <strong>{roundNumber}</strong>, all: totalRounds })}</p>
+        <p className={`${css.corner} ${css.roomPlate}`}>{t("ROOM")}{" "}<strong>{roomCode}</strong></p>
 
-        <h1 className={css.question} data-long={(revealing ? song || question : question).length > 52 ? "" : undefined}>{asking ? question : revealing ? song || question : worthy ? "THE GODS HAVE SPOKEN" : leaves ? kept.title : ""}</h1>
+        <h1 className={css.question} data-long={(revealing ? song || question : question).length > 52 ? "" : undefined}>{asking ? question : revealing ? song || question : worthy ? t("THE GODS HAVE SPOKEN") : leaves ? kept.title : ""}</h1>
 
         {/* On the ledge under the picture, never in front of it. */}
-        {(revealing || leaves) && past?.library && <p className={css.library} data-shown={judged && !leaves ? "" : undefined}>From the library of <strong>{past.library}</strong></p>}
+        {(revealing || leaves) && past?.library && <p className={css.library} data-shown={judged && !leaves ? "" : undefined}>{t("From the library of")}{" "}<strong>{past.library}</strong></p>}
 
         <ol className={css.answers}>
           {[0, 1, 2, 3].map((i) => {
@@ -222,7 +224,7 @@ export function TvTemple({ phase, startedAt, endsAt = null, secondsLeft, totalSe
                   <>
                     <b>{String.fromCharCode(65 + i)}</b>
                     <span>{text}</span>
-                    {verdict === "right" && <svg viewBox="0 0 24 24" className={css.laurelled} role="img" aria-label="right answer"><path d="M4 12.500 9.500 18 20 6" /></svg>}
+                    {verdict === "right" && <svg viewBox="0 0 24 24" className={css.laurelled} role="img" aria-label={t("right answer")}><path d="M4 12.500 9.500 18 20 6" /></svg>}
                   </>
                 )}
               </li>
@@ -232,12 +234,12 @@ export function TvTemple({ phase, startedAt, endsAt = null, secondsLeft, totalSe
 
         {/* ── Left stele: who has answered, then the Worthy vote ── */}
         {(revealing || leaves) && past && (
-          <section key="votes" className={`${css.stele} ${css.left}`} data-gone={leaves ? "" : undefined} aria-label="Worthy votes">
-            <Chalice votes={past.votes} secondsLeft={leaves ? 0 : secondsLeft} totalSeconds={totalSeconds} next={roundNumber >= totalRounds ? "RESULTS IN" : "NEXT IN"} />
+          <section key="votes" className={`${css.stele} ${css.left}`} data-gone={leaves ? "" : undefined} aria-label={t("Worthy votes")}>
+            <Chalice votes={past.votes} secondsLeft={leaves ? 0 : secondsLeft} totalSeconds={totalSeconds} next={roundNumber >= totalRounds ? t("RESULTS IN") : t("NEXT IN")} />
           </section>
         )}
-        {phase !== "worthy" && <section key="answered" className={`${css.stele} ${css.left}`} data-gone={revealing || leaves ? "" : undefined} aria-hidden={revealing} aria-label="Answers received">
-          <h2>ANSWERED</h2>
+        {phase !== "worthy" && <section key="answered" className={`${css.stele} ${css.left}`} data-gone={revealing || leaves ? "" : undefined} aria-hidden={revealing} aria-label={t("Answers received")}>
+          <h2>{t("ANSWERED")}</h2>
           <p className={css.tally}><strong key={answered}>{answered}</strong> / {players.length}</p>
           <ul data-many={players.length > NAMES_THAT_FIT ? "" : undefined} data-tight={players.length > LARGE_NAMES_THAT_FIT ? "" : undefined}>
             {players.slice(0, 30).map((p) => (
@@ -250,8 +252,8 @@ export function TvTemple({ phase, startedAt, endsAt = null, secondsLeft, totalSe
         </section>}
 
         {/* ── Right stele: time ── */}
-        <section className={`${css.stele} ${css.right}`} data-last={last ? "" : undefined} data-gone={revealing || leaves ? "" : undefined} aria-label="Time left">
-          <h2>TIME</h2>
+        <section className={`${css.stele} ${css.right}`} data-last={last ? "" : undefined} data-gone={revealing || leaves ? "" : undefined} aria-label={t("Time left")}>
+          <h2>{t("TIME")}</h2>
           <div className={css.dial}>
             <svg viewBox="0 0 200 200" aria-hidden>
               {Array.from({ length: 12 }, (_, i) => <path key={i} d="M100 25v7" transform={`rotate(${i * 30} 100 100)`} className={css.tick} />)}
@@ -262,8 +264,8 @@ export function TvTemple({ phase, startedAt, endsAt = null, secondsLeft, totalSe
           </div>
           <div className={css.mode} data-shown={asking ? "" : undefined}>
             <ModeMark mode={mode} />
-            <strong>{MODES[mode].title}</strong>
-            <span>{MODES[mode].note}</span>
+            <strong>{t.any(MODES[mode].title)}</strong>
+            <span>{t.any(MODES[mode].note)}</span>
           </div>
         </section>
 
@@ -271,20 +273,20 @@ export function TvTemple({ phase, startedAt, endsAt = null, secondsLeft, totalSe
       </div>
 
       {worthy && <GodsHaveSpoken leaving={film} />}
-      {worthy && <p className={css.playing} data-shown={passed >= 2 ? "" : undefined}><span>NOW PLAYING</span>{song || question}</p>}
+      {worthy && <p className={css.playing} data-shown={passed >= 2 ? "" : undefined}><span>{t("NOW PLAYING")}</span>{song || question}</p>}
 
       {/* There from the start, practically invisible: a browser needs a moment to draw this
           kind of text for the first time, and that must not interrupt the camera. */}
       {phase === "opening" && !counting && (
         <div className={css.title} data-shown={titled ? "" : undefined} aria-hidden={!titled}>
-          <span>WELCOME TO</span>
-          <h1>THE TEMPLE OF DIONYSUS</h1>
-          <span>{totalRounds} ROUNDS</span>
+          <span>{t("WELCOME TO")}</span>
+          <h1>{t("THE TEMPLE OF DIONYSUS")}</h1>
+          <span>{t("{n} ROUNDS", { n: totalRounds })}</span>
         </div>
       )}
 
       {phase !== "intro" && (
-        <button type="button" className={css.skip} data-strong={worthy ? "" : undefined} onClick={onSkip}>{{ opening: "SKIP INTRO", question: "SKIP TO ANSWER", reveal: "SKIP", worthy: "CONTINUE" }[phase]}</button>
+        <button type="button" className={css.skip} data-strong={worthy ? "" : undefined} onClick={onSkip}>{{ opening: t("SKIP INTRO"), question: t("SKIP TO ANSWER"), reveal: t("SKIP"), worthy: t("CONTINUE") }[phase]}</button>
       )}
     </div>
   );

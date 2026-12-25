@@ -21,3 +21,5 @@
   .harbour .berth { animation: none; }
   .still, .harbour::after { transition: none; }
 }
+
+.language { position: absolute; z-index: 6; right: max(14px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); }

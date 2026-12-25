@@ -6,6 +6,7 @@ import { setClipAudible } from "@/components/host/stage-sounds";
 import { DEFAULT_PLAYER_DEBUG_STATE, TimedYouTubePlayer, type TimedYouTubePlayerHandle } from "@/components/host/TimedYouTubePlayer";
 import { LyreMark } from "@/components/LyreMark";
 import { formatTime } from "@/lib/song-entry";
+import { useT } from "@/lib/language";
 import type { PlaybackMode } from "@/types/game";
 
 import css from "./Treasury.module.css";
@@ -40,6 +41,7 @@ export type ClipProps = {
 
 /** The clip as the players will get it: the same part, with the same sound and picture. */
 export function Clip({ videoId, start, end, mode, request, onPlay, children }: ClipProps) {
+  const t = useT();
   const player = useRef<TimedYouTubePlayerHandle>(null);
   const [state, setState] = useState(DEFAULT_PLAYER_DEBUG_STATE);
   const [heard, setHeard] = useState<number | null>(null);
@@ -70,14 +72,14 @@ export function Clip({ videoId, start, end, mode, request, onPlay, children }: C
             <div className={css.listening}>
               <Still videoId={videoId} large />
               <div className={css.strings} aria-hidden>{[...Array(13)].map((_, i) => <i key={i} style={{ animationDelay: `${(i * 7) % 13 * -0.13}s` }} />)}</div>
-              <p>Audio only: players hear it, the picture stays hidden</p>
+              <p>{t("Audio only: players hear it, the picture stays hidden")}</p>
             </div>
-          ) : mode === "video-only" && <p className={css.muted}>Video only: no sound</p>
+          ) : mode === "video-only" && <p className={css.muted}>{t("Video only: no sound")}</p>
         ) : (
           <button type="button" className={css.cover} onClick={onPlay} disabled={!videoId} data-loading={loading ? "" : undefined}>
             <Still videoId={videoId} large />
-            {problem ? <span className={css.trouble} role="alert">{problem}</span> : videoId ? <span className={css.playMark}><Icon name="play" /></span> : null}
-            <span className={css.coverText}>{problem ? "TRY AGAIN" : loading ? "LOADING…" : !videoId ? "NO VIDEO YET" : heard !== null && request !== null ? "PLAY AGAIN" : "PLAY CLIP"}</span>
+            {problem ? <span className={css.trouble} role="alert">{t.any(problem)}</span> : videoId ? <span className={css.playMark}><Icon name="play" /></span> : null}
+            <span className={css.coverText}>{problem ? t("TRY AGAIN") : loading ? t("LOADING…") : !videoId ? t("NO VIDEO YET") : heard !== null && request !== null ? t("PLAY AGAIN") : t("PLAY CLIP")}</span>
           </button>
         )}
       </div>

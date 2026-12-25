@@ -15,8 +15,10 @@ import { enterOlympus, leaveOpening, useOpening } from "@/lib/opening";
 import { useInBrowser } from "@/lib/player-session";
 import { useHurry } from "@/lib/use-hurry";
 import { useAccount } from "@/lib/account";
+import { useT } from "@/lib/language";
 import { Medallion } from "@/components/account/Medallion";
 import { LyreMark } from "@/components/LyreMark";
+import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { HostSettings } from "./HostSettings";
 import css from "./TvMenu.module.css";
 import { TvWorld, TvWorldContext } from "./TvWorld";
@@ -84,6 +86,7 @@ export function TvMenu({ onChoose }: { onChoose?: (destination: Destination) => 
 /** The one thing to do before Olympus opens. It may be pressed before everything is there: the
     gates then open by themselves as soon as they can. */
 function Enter() {
+  const t = useT();
   const { scene } = useContext(TvWorldContext);
   const opening = useOpening(), awake = useInBrowser();
   const waiting = opening === "waiting";
@@ -103,13 +106,14 @@ function Enter() {
   if (!awake || scene === "flat" || (!waiting && (opening === "known" || scene === "ready"))) return null;
   return (
     <div className={css.enter} data-ready={scene === "ready" ? "" : undefined}>
-      <button type="button" onClick={enter} disabled={!waiting}>{waiting ? "ENTER OLYMPUS" : "OLYMPUS AWAKENS"}</button>
+      <button type="button" onClick={enter} disabled={!waiting}>{waiting ? t("ENTER OLYMPUS") : t("OLYMPUS AWAKENS")}</button>
       <i aria-hidden />
     </div>
   );
 }
 
 function Destinations({ focus, leaving, onFocus, onLeave, replaced }: { focus: Destination | null; leaving: Destination | null; onFocus: (d: Destination | null) => void; onLeave: (d: Destination) => void; replaced?: (d: Destination) => void }) {
+  const t = useT();
   const { scene, calm, signs } = useContext(TvWorldContext);
   const list = useRef<HTMLElement>(null);
   const setSkip = (el: HTMLElement | null) => { signs?.current.splice(DESTINATIONS.length, 1, el); };
@@ -140,10 +144,10 @@ function Destinations({ focus, leaving, onFocus, onLeave, replaced }: { focus: D
       <header className={css.title}>
         <LyreMark className={css.mark} />
         <h1><span>OLYMPUS</span> <span>NIGHT</span></h1>
-        <p>MUSIC QUIZ · PARTY EDITION</p>
+        <p>{t("MUSIC QUIZ · PARTY EDITION")}</p>
       </header>
       <Enter />
-      <nav ref={list} className={css.places} aria-label="Main menu" inert={waiting} onKeyDown={moveFocus}>
+      <nav ref={list} className={css.places} aria-label={t("Main menu")} inert={waiting} onKeyDown={moveFocus}>
         {DESTINATIONS.map((name, i) => (
           <div key={name} ref={(el) => { if (signs) signs.current[i] = el; }} className={css.place} data-place={name} data-on={focus === name ? "" : undefined}>
             <Link
@@ -158,14 +162,15 @@ function Destinations({ focus, leaving, onFocus, onLeave, replaced }: { focus: D
                 else if (replaced) { e.preventDefault(); replaced(name); }
               }}
             >
-              <strong>{PLACES[name].name}</strong>
-              <span>{PLACES[name].about}</span>
+              <strong>{t.any(PLACES[name].name)}</strong>
+              <span>{t.any(PLACES[name].about)}</span>
             </Link>
           </div>
         ))}
       </nav>
-      {scene === "ready" && !calm && <button type="button" ref={setSkip} className={css.skip}>SKIP INTRO</button>}
+      {scene === "ready" && !calm && <button type="button" ref={setSkip} className={css.skip}>{t("SKIP INTRO")}</button>}
       {scene !== "loading" && !waiting && <HostSettings className={css.graphics} />}
+      {scene !== "loading" && !waiting && <LanguageSwitch className={css.language} />}
       {scene !== "loading" && !waiting && <Medallion />}
     </main>
   );

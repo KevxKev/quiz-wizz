@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useContext, useEffect, type ReactNode } from "react";
 
 import { ARRIVAL, prepareSounds } from "./stage-sounds";
+
+import { useT } from "@/lib/language";
 import css from "./TvGate.module.css";
 import { TvWorldContext } from "./TvWorld";
 import { useSilentScreen } from "./WorldStage";
@@ -11,6 +13,7 @@ import { useSilentScreen } from "./WorldStage";
 /** What stands beside the Divine Gate when it has something to say. The gate itself is part of the
     3D world (`view: "gate"`). */
 export function TvGate({ title, lead, children }: { title?: string; lead?: string; children?: ReactNode }) {
+  const t = useT();
   const { scene } = useContext(TvWorldContext);
   const silent = useSilentScreen();
   useEffect(() => { if (!silent) prepareSounds(ARRIVAL); }, [silent]);
@@ -29,7 +32,7 @@ export function TvGate({ title, lead, children }: { title?: string; lead?: strin
           </section>
         </>
       )}
-      <Link href="/" className={css.back}>MAIN MENU</Link>
+      <Link href="/" className={css.back}>{t("MAIN MENU")}</Link>
     </main>
   );
 }

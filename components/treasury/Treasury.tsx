@@ -9,9 +9,11 @@ import { QUIET } from "@/components/olympus3d/mood";
 import { Slot } from "@/components/host/TvWorld";
 import { StageContext, useSilentScreen } from "@/components/host/WorldStage";
 import { useCameraPlace } from "@/lib/camera-place";
+import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { LyreMark } from "@/components/LyreMark";
 import { AccountPanel } from "@/components/account/AccountPanel";
 import { useAccount } from "@/lib/account";
+import { useT } from "@/lib/language";
 
 import css from "./Treasury.module.css";
 
@@ -36,6 +38,7 @@ const PATIENCE_MS = 5200;
     the camera comes in through the golden doors, and between the shelves and the desk it turns.
     Phones, the 2D version and the first moments show two pictures of the same place instead. */
 export function Treasury({ room, corner, children }: { room: Room; corner?: ReactNode; children: ReactNode }) {
+  const t = useT();
   const silent = useSilentScreen();
   const { scene, calm } = useContext(StageContext);
   const world = !silent && scene === "ready";
@@ -73,13 +76,13 @@ export function Treasury({ room, corner, children }: { room: Room; corner?: Reac
         <div className={css.veil} />
         <div className={css.dust}>{[...Array(14)].map((_, i) => <i key={i} style={{ left: `${(i * 37 + 9) % 100}%`, animationDuration: `${17 + (i * 5) % 13}s`, animationDelay: `${i * -2.3}s` }} />)}</div>
       </div>
-      <nav className={css.bar} aria-label="Song archive">
-        <Way href="/" className={css.home}><LyreMark /><span>MAIN MENU</span></Way>
+      <nav className={css.bar} aria-label={t("Song archive")}>
+        <Way href="/" className={css.home}><LyreMark /><span>{t("MAIN MENU")}</span></Way>
         <div className={css.rooms}>
-          <Way href="/entries" aria-current={room === "library" ? "page" : undefined}>LIBRARY</Way>
-          <Way href="/submit" aria-current={room === "scriptorium" ? "page" : undefined}>SCRIPTORIUM</Way>
+          <Way href="/entries" aria-current={room === "library" ? "page" : undefined}>{t("LIBRARY")}</Way>
+          <Way href="/submit" aria-current={room === "scriptorium" ? "page" : undefined}>{t("SCRIPTORIUM")}</Way>
         </div>
-        {corner}
+        <div className={css.corner}><LanguageSwitch className={css.language} />{corner}</div>
       </nav>
       {children}
     </div>
@@ -88,10 +91,11 @@ export function Treasury({ room, corner, children }: { room: Room; corner?: Reac
 
 /** Whose library this is, and the way to the profile and out. */
 function Keeper() {
+  const t = useT();
   const account = useAccount(), [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className={css.keeper} aria-label="Your account" onClick={() => setOpen(true)}>{account?.playerName || "ACCOUNT"}</button>
+      <button type="button" className={css.keeper} aria-label={t("Your account")} onClick={() => setOpen(true)}>{account?.playerName || t("ACCOUNT")}</button>
       {open && <AccountPanel to="/entries" onClose={() => setOpen(false)} />}
     </>
   );

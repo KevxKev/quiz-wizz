@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 
 import { createClient, type AuthError, type SupabaseClient } from "@supabase/supabase-js";
 
+import { language, onLanguage } from "@/lib/language";
 import { getSupabaseSetupMessage, hasSupabaseEnv, isConnectionError, logProblem } from "@/lib/supabase";
 
 // A player's account: their name and their own songs. Playing and hosting never need one.
@@ -44,8 +45,15 @@ export function getAccountClient() {
     if (!same || same.email !== user.email) set({ playerName: "", createdAt: "", songs: null, playable: null, ...same, id: user.id, email: user.email ?? "" });
     // Outside the callback: calling Supabase inside it can deadlock.
     if (event !== "TOKEN_REFRESHED") window.setTimeout(() => void refreshAccount(), 0);
+    if (language() !== "en" && !user.user_metadata.language) window.setTimeout(tellLanguage, 0);
   });
+  onLanguage(tellLanguage);
   return client;
+}
+
+/** The emails are written in the language that was last chosen while signed in. */
+function tellLanguage() {
+  if (now) void client?.auth.updateUser({ data: { language: language() } }).then(({ error }) => { if (error && !isConnectionError(error)) logProblem("The language of the emails could not be kept.", error); });
 }
 
 /** The name and the number of songs, as the database has them now. */
@@ -148,7 +156,7 @@ export async function signIn(email: string, password: string): Promise<{ problem
 }
 /** Says the same whether the address is new or not: who has an account is nobody else's business. */
 export const register = (playerName: string, email: string, password: string, to: string) => attempt(async (supabase) => {
-  const { error } = await supabase.auth.signUp({ email: email.trim(), password, options: { data: { player_name: tidyName(playerName) }, emailRedirectTo: linkTo(to) } });
+  const { error } = await supabase.auth.signUp({ email: email.trim(), password, options: { data: { player_name: tidyName(playerName), language: language() }, emailRedirectTo: linkTo(to) } });
   return { error: error?.code === "user_already_exists" ? null : error };
 });
 export const askNewPassword = (email: string, to: string) => attempt((supabase) => supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: linkTo(to) }));

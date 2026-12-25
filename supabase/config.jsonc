@@ -284,9 +284,9 @@
 
       // The same texts have to be entered in the dashboard of the live project (docs/GATHERING-RELEASE.md).
       "template": {
-        "confirmation": { "subject": "Your Olympus Night code: {{ .Token }}", "content_path": "./supabase/templates/confirmation.html" },
-        "recovery": { "subject": "Choose a new password for Olympus Night", "content_path": "./supabase/templates/recovery.html" },
-        "email_change": { "subject": "Confirm the new email of your Olympus Night account", "content_path": "./supabase/templates/email_change.html" }
+        "confirmation": { "subject": "{{ if eq (printf \"%v\" .Data.language) \"fr\" }}Ton code Olympus Night : {{ .Token }}{{ else }}Your Olympus Night code: {{ .Token }}{{ end }}", "content_path": "./supabase/templates/confirmation.html" },
+        "recovery": { "subject": "{{ if eq (printf \"%v\" .Data.language) \"fr\" }}Choisis un nouveau mot de passe pour Olympus Night{{ else }}Choose a new password for Olympus Night{{ end }}", "content_path": "./supabase/templates/recovery.html" },
+        "email_change": { "subject": "{{ if eq (printf \"%v\" .Data.language) \"fr\" }}Confirme le nouveau courriel de ton compte Olympus Night{{ else }}Confirm the new email of your Olympus Night account{{ end }}", "content_path": "./supabase/templates/email_change.html" }
       },
 
       // Uncomment to customize notification email template

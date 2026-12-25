@@ -16,6 +16,7 @@ import { usePassed } from "@/lib/use-passed";
 import { useSecondsLeft } from "@/lib/use-seconds-left";
 import { useWakeLock } from "@/lib/wake-lock";
 import { formatPlayerErrorMessage, getGameErrorCode, getSupabaseBrowserClient, getSupabaseSetupMessage, logProblem } from "@/lib/supabase";
+import { inLanguage, useT } from "@/lib/language";
 import type { LeaderboardEntry, PlayerSession, Room, RoomPlayer, Round, RoundAnswer } from "@/types/game";
 
 const NO_PLAYERS: RoomPlayer[] = [], NO_ROUNDS: Round[] = [], NO_ANSWERS: RoundAnswer[] = [];
@@ -31,22 +32,25 @@ const FAREWELLS: Record<Farewell, { title: string; message: string; label: strin
 const phaseOf = (room: Room | null) => `${room?.status}:${room?.current_round_id ?? ""}`;
 
 export default function AnswerPage() {
+  const t = useT();
   const ready = useInBrowser();
   return (
     <PhoneStage>
-      {ready ? <PlayerScreen /> : <PhoneNotice title="One moment" message="Finding your place on Olympus" busy />}
+      {ready ? <PlayerScreen /> : <PhoneNotice title={t("One moment")} message="Finding your place on Olympus" busy />}
     </PhoneStage>
   );
 }
 
 function PlayerScreen() {
+  const t = useT();
   const [session] = useState(readSession);
-  if (!getSupabaseBrowserClient()) return <PhoneNotice title="Olympus is asleep" message={getSupabaseSetupMessage()} />;
-  if (!session) return <PhoneNotice title="Not in a game yet" message="Join a room first, with the code on the TV." action={{ label: "JOIN A ROOM", href: "/join" }} />;
+  if (!getSupabaseBrowserClient()) return <PhoneNotice title={t("Olympus is asleep")} message={getSupabaseSetupMessage()} />;
+  if (!session) return <PhoneNotice title={t("Not in a game yet")} message="Join a room first, with the code on the TV." action={{ label: "JOIN A ROOM", href: "/join" }} />;
   return <Game session={session} />;
 }
 
 function Game({ session }: { session: PlayerSession }) {
+  const t = useT();
   const supabase = useMemo(() => getSupabaseBrowserClient(), []);
 
   const [game, setGame] = useState<GameState | null>(null);
@@ -242,8 +246,8 @@ function Game({ session }: { session: PlayerSession }) {
   }
   if (!room) {
     return line === "lost"
-      ? <PhoneNotice title="Olympus is out of reach" message="No connection to the game. Check your Wi-Fi; this phone keeps trying." action={{ label: "TRY AGAIN", onClick: () => void refresh() }} />
-      : <PhoneNotice title="One moment" message="Finding your place on Olympus" busy />;
+      ? <PhoneNotice title={t("Olympus is out of reach")} message="No connection to the game. Check your Wi-Fi; this phone keeps trying." action={{ label: "TRY AGAIN", onClick: () => void refresh() }} />
+      : <PhoneNotice title={t("One moment")} message="Finding your place on Olympus" busy />;
   }
 
   const common = {
@@ -251,7 +255,7 @@ function Game({ session }: { session: PlayerSession }) {
       : notice || (game?.claimed ? "Someone asks the host to play as you. Is it not you? Tell the host!" : line === "back" ? "Connected again" : ""),
     good: line === "back" && !notice && !game?.claimed,
   };
-  const options = (round?.answer_options ?? []).slice(0, 4);
+  const asked = inLanguage(t.language, round?.prompt_text || "Which song is currently playing?", (round?.answer_options ?? []).slice(0, 4), round?.translations), options = asked.options;
 
   switch (room.status) {
     case "lobby":
@@ -274,7 +278,7 @@ function Game({ session }: { session: PlayerSession }) {
       return (
         <PhoneQuestion
           {...common} round={room.current_round_number} totalRounds={totalRounds}
-          question={round?.prompt_text || "Which song is currently playing?"} options={options}
+          question={asked.prompt} options={options}
           selected={selected} secondsLeft={timer} startsAt={startedAt} endsAt={endsAt} clockKnown={clockKnown}
           problem={answerError?.roundId === round?.id ? answerError?.message ?? null : null} onAnswer={(letter) => void submitAnswer(letter)}
         />

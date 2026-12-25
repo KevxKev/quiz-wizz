@@ -1,3 +1,5 @@
+import type { Translations } from "@/lib/language";
+
 export type PlaybackMode = "audio-only" | "video-only" | "audio-video";
 
 export type RoomStatus =
@@ -77,6 +79,8 @@ export interface QuizEntry {
   playback_mode: PlaybackMode;
   prompt_text: string;
   answer_options: string[];
+  /** The question in other languages, see lib/language. */
+  translations?: Translations | null;
   correct_answer: string;
   is_active?: boolean;
   created_at?: string;
@@ -89,6 +93,8 @@ export interface Round {
   quiz_entry_id?: string | null;
   prompt_text: string;
   answer_options: string[];
+  /** The question in other languages, see lib/language. */
+  translations?: Translations | null;
   correct_answer?: string | null;
   youtube_video_id?: string | null;
   clip_start_seconds?: number | null;

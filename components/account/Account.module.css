@@ -98,3 +98,5 @@
   .medallion i { width: 46px; height: 46px; font-size: 22px; }
 }
 @media (prefers-reduced-motion: reduce) { .window, .window::backdrop, .view { animation: none; } }
+
+.plate .language { position: absolute; z-index: 1; left: 12px; top: 10px; }

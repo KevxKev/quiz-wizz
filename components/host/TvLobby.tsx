@@ -8,6 +8,7 @@ import { PLACES } from "@/components/olympus3d/layout";
 
 import { useCameraPlace } from "@/lib/camera-place";
 import { MAX_PLAYERS } from "@/lib/room";
+import { useT } from "@/lib/language";
 import type { Catalogue } from "@/types/game";
 
 import { MusicPicker } from "./MusicPicker";
@@ -90,6 +91,7 @@ function useLanded(aerial: boolean) {
 }
 
 export function TvLobby({ roomCode, joinUrl, qrText, players, totalRounds, creatingRoom, catalogue = "divine", libraries = 0, onCatalogue, leaving = false, arriving = false, onCreateRoom, onMenu, onSelectRounds, onStart }: TvLobbyProps) {
+  const t = useT();
   const { scene, plates } = useContext(TvWorldContext);
   useLobbySounds(roomCode, players, leaving);
   const landed = useLanded(arriving === "aerial");
@@ -101,7 +103,7 @@ export function TvLobby({ roomCode, joinUrl, qrText, players, totalRounds, creat
   return (
     <>
     {/* Any click or key takes the camera to the lobby; the button says so. */}
-    {arriving === "aerial" && <button type="button" className={css.skip} data-gone={landed ? "" : undefined} inert={landed}>SKIP</button>}
+    {arriving === "aerial" && <button type="button" className={css.skip} data-gone={landed ? "" : undefined} inert={landed}>{t("SKIP")}</button>}
     <div className={css.stage} data-scene={scene} data-leaving={leaving ? "" : undefined} data-away={landed ? undefined : ""} data-arriving={arriving && arriving !== "aerial" ? (arriving === "far" ? "far" : "") : undefined} inert={leaving || !landed}>
       <div className={css.scrim} aria-hidden />
 
@@ -112,37 +114,37 @@ export function TvLobby({ roomCode, joinUrl, qrText, players, totalRounds, creat
           <h1>
             <span>OLYMPUS</span> <span>NIGHT</span>
           </h1>
-          <p>THE MUSIC QUIZ OF THE GODS</p>
+          <p>{t("THE MUSIC QUIZ OF THE GODS")}</p>
         </header>
 
         <Frame className={css.codeFrame}>
-          <p className={css.label}>ROOM CODE</p>
+          <p className={css.label}>{t("ROOM CODE")}</p>
           <div key={roomCode} className={css.code} style={{ "--wide": roomCode.match(/[MWQ]/g)?.length ?? 0 } as CSSProperties}>{roomCode}</div>
         </Frame>
         <div className={css.scan}>
           <div className={css.qr}>
-            <QrCode text={qrText} label={`QR code for room ${roomCode}`} />
+            <QrCode text={qrText} label={t("QR code for room {code}", { code: roomCode })} />
           </div>
           <div className={css.how}>
-            <strong>Scan to join</strong>
-            <span>or type this address</span>
+            <strong>{t("Scan to join")}</strong>
+            <span>{t("or type this address")}</span>
             <em>{shortUrl.split(/(?=[./])/).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>)}</em>
           </div>
         </div>
         <div className={css.ways}>
           <button type="button" className={css.quiet} onClick={onCreateRoom} disabled={creatingRoom}>
-            {creatingRoom ? "SUMMONING" : "NEW ROOM"}
+            {creatingRoom ? t("SUMMONING") : t("NEW ROOM")}
           </button>
-          {onMenu && <button type="button" className={css.quiet} onClick={onMenu}>MAIN MENU</button>}
+          {onMenu && <button type="button" className={css.quiet} onClick={onMenu}>{t("MAIN MENU")}</button>}
         </div>
       </section>
 
       {/* ── In the world: one nameplate per lit brazier ── */}
-      <ul className={css.plates} aria-label="Players">
+      <ul className={css.plates} aria-label={t("Players")}>
         {seated.map((p, i) => (
           <li key={p.id} ref={(el) => { if (plates) plates.current[i] = el; }} className={css.plate} data-ready={p.is_ready ? "" : undefined}>
             <span className={css.name}>{p.nickname}</span>
-            <span className={css.state}>{p.is_ready ? "READY ✓" : "NOT READY"}</span>
+            <span className={css.state}>{p.is_ready ? t("READY ✓") : t("NOT READY")}</span>
           </li>
         ))}
       </ul>
@@ -152,15 +154,15 @@ export function TvLobby({ roomCode, joinUrl, qrText, players, totalRounds, creat
         <Frame className={css.dockFrame}>
           <div className={css.count}>
             <strong>{players.length} / {MAX_PLAYERS}</strong>
-            <span>{players.length === 0 ? "Scan the code to light a flame" : `${readyCount} of ${players.length} ready`}</span>
+            <span>{players.length === 0 ? t("Scan the code to light a flame") : t("{n} of {all} ready", { n: readyCount, all: players.length })}</span>
           </div>
-          <div className={css.rounds} role="group" aria-label="Rounds">
-            <span className={css.label}>ROUNDS</span>
+          <div className={css.rounds} role="group" aria-label={t("Rounds")}>
+            <span className={css.label}>{t("ROUNDS")}</span>
             {ROUND_CHOICES.map((n) => (
               <button key={n} type="button" aria-pressed={totalRounds === n} onClick={() => onSelectRounds(n)}>{n}</button>
             ))}
           </div>
-          <button type="button" className={ui.primary} data-calling={everyoneReady ? "" : undefined} onClick={onStart}>START GAME</button>
+          <button type="button" className={ui.primary} data-calling={everyoneReady ? "" : undefined} onClick={onStart}>{t("START GAME")}</button>
         </Frame>
       </section>
       {onCatalogue && <MusicPicker className={css.music} catalogue={catalogue} libraries={libraries} onChoose={onCatalogue} />}

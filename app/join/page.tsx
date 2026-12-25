@@ -12,6 +12,7 @@ import { PhoneReturn } from "@/components/phone/PhoneReturn";
 import { PhoneStage } from "@/components/phone/PhoneShell";
 import { readAsPlayer } from "@/lib/game-state";
 import { feel } from "@/lib/haptics";
+import { say } from "@/lib/language";
 import { forgetSession, readReturn, readSession, saveReturn, saveSession, sessionFrom, useInBrowser, type PendingReturn } from "@/lib/player-session";
 import { formatPlayerErrorMessage, getGameErrorCode, getSupabaseBrowserClient, getSupabaseSetupMessage, logProblem } from "@/lib/supabase";
 import type { PlayerSession } from "@/types/game";
@@ -106,7 +107,7 @@ function JoinPageInner({ small }: { small: boolean }) {
       if (error) throw error;
       const entered = data as Entered;
       if (entered.error === "nickname_taken" && entered.can_return) return setStep({ at: "taken", code, nickname: entered.nickname ?? name });
-      if (entered.error === "room_not_found") return setProblem(`Room ${code} not found. Check the code on the TV.`);
+      if (entered.error === "room_not_found") return setProblem(say("Room {code} not found. Check the code on the TV.", { code }));
       if (entered.error) throw new Error(entered.error);
       saveSession(sessionFrom(entered));
       cross();
@@ -153,7 +154,7 @@ function JoinPageInner({ small }: { small: boolean }) {
           setCrossing(true);
           return;
         }
-        if (status === "refused") return back(`The host did not let you in as ${waiting.nickname}. Choose another name, or ask again.`);
+        if (status === "refused") return back(say("The host did not let you in as {name}. Choose another name, or ask again.", { name: waiting.nickname }));
         if (status !== "pending") return back("No answer came in time, or the room has closed. Please try again.");
       }
       timer = window.setTimeout(() => void ask(), ASK_EVERY_MS);

@@ -1,0 +1,8 @@
+/* Two letters each, as quiet as the vibration switch. Takes the colours of its surroundings. */
+.switch { display: flex; flex: none; }
+.switch button { position: relative; min-width: 36px; min-height: 44px; padding: 0; border: 0; background: none; color: #bcc7ec; font: 700 13px var(--font-plus-jakarta), sans-serif; letter-spacing: 0.08em; cursor: pointer; text-shadow: 0 1px 8px #050820; touch-action: manipulation; }
+.switch button + button::before { content: ""; position: absolute; left: 0; top: 15px; bottom: 15px; border-left: 1px solid rgba(188, 199, 236, 0.4); }
+.switch button:hover { color: #f4f3ff; }
+.switch button[aria-pressed="true"] { color: #ffe2a0; }
+.switch button[aria-pressed="true"]::after { content: ""; position: absolute; left: 9px; right: 9px; bottom: 10px; border-bottom: 1.5px solid #e9bd62; }
+.switch button:focus-visible { outline: 2px solid #a9ccff; outline-offset: -2px; }

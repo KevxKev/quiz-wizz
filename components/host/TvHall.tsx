@@ -5,6 +5,7 @@ import { useContext, useEffect, useRef, useState, type CSSProperties } from "rea
 import { ceremonyFor, HALL, hallRanking } from "@/components/olympus3d/layout";
 import { serverNow } from "@/lib/server-clock";
 import { usePassed } from "@/lib/use-passed";
+import { useT } from "@/lib/language";
 
 import { useFarewell } from "./farewell";
 import { LOBBY, playSound, prepareSounds, setClipAudible } from "./stage-sounds";
@@ -73,6 +74,7 @@ function usePage(pages: number) {
 
 /** The final results: the champion, the podium, everyone's place, and what comes next. */
 export function TvHall({ ranking, startedAt, onSkip, onPlayAgain, onLobby }: TvHallProps) {
+  const t = useT();
   const { scene, calm, board } = useContext(TvWorldContext);
   const screen = useRef<HTMLDivElement>(null);
   useFarewell(screen);
@@ -85,7 +87,7 @@ export function TvHall({ ranking, startedAt, onSkip, onPlayAgain, onLobby }: TvH
   const crowned = players ? done >= 6 : done >= 1;
   // Each block stands there without a name first.
   const risen = [done >= 5, done >= 3, done >= 1], told = [done >= 6, done >= 4, done >= 2];
-  const waiting = done === 1 && players > 2 ? "THIRD PLACE" : done === 3 && players > 1 ? "SECOND PLACE" : done === 5 ? "AND THE CHAMPION IS" : null;
+  const waiting = done === 1 && players > 2 ? t("THIRD PLACE") : done === 3 && players > 1 ? t("SECOND PLACE") : done === 5 ? t("AND THE CHAMPION IS") : null;
   const voters = ranking.filter((p) => !p.gone);
   const votes = voters.filter((p) => p.again).length;
   const everyone = voters.length > 0 && votes === voters.length;
@@ -102,8 +104,8 @@ export function TvHall({ ranking, startedAt, onSkip, onPlayAgain, onLobby }: TvH
     <div ref={screen} className={css.hall} data-scene={scene}>
       <div ref={board} className={css.board}>
         <header className={css.title} data-shown={crowned ? "" : undefined} data-nobody={players ? undefined : ""}>
-          <p>CHAMPION OF OLYMPUS</p>
-          <h1 style={{ "--fit": Math.min(100, 1180 / Math.max(1, champion?.nickname.length ?? 9)) } as CSSProperties}>{champion?.nickname ?? "NO WINNER"}</h1>
+          <p>{t("CHAMPION OF OLYMPUS")}</p>
+          <h1 style={{ "--fit": Math.min(100, 1180 / Math.max(1, champion?.nickname.length ?? 9)) } as CSSProperties}>{champion?.nickname ?? t("NO WINNER")}</h1>
         </header>
 
         {scene === "flat" && champion && (
@@ -116,35 +118,35 @@ export function TvHall({ ranking, startedAt, onSkip, onPlayAgain, onLobby }: TvH
           </svg>
         )}
 
-        <ol className={css.podium} aria-label="Podium">
+        <ol className={css.podium} aria-label={t("Podium")}>
           {ranking.slice(0, 3).map((p, i) => (
             <li key={p.id} className={css[PLACES[i].name]} data-risen={risen[i] ? "" : undefined} data-shown={told[i] ? "" : undefined}>
-              <span className={css.numeral} aria-label={`place ${i + 1}`}>{PLACES[i].numeral}</span>
+              <span className={css.numeral} aria-label={t("Place {n}", { n: i + 1 })}>{PLACES[i].numeral}</span>
               <span className={css.name} style={{ "--letters": Math.max(8, p.nickname.length) } as CSSProperties}>{p.nickname}</span>
-              <span className={css.points}><Points from={0} to={p.score} counting={told[i]} still={calm} className={css.number} /> pts</span>
-              {i === 0 && byTime && <em>equal score, faster answers</em>}
+              <span className={css.points}><Points from={0} to={p.score} counting={told[i]} still={calm} className={css.number} />{" "}{t("pts")}</span>
+              {i === 0 && byTime && <em>{t("equal score, faster answers")}</em>}
             </li>
           ))}
         </ol>
 
         {players > 0 && (
           <>
-            <section className={`${css.stele} ${css.votes}`} data-shown={done >= 7 ? "" : undefined} style={stele} aria-label="Play-again votes">
-              <h2>ANOTHER GAME?</h2>
+            <section className={`${css.stele} ${css.votes}`} data-shown={done >= 7 ? "" : undefined} style={stele} aria-label={t("Play-again votes")}>
+              <h2>{t("ANOTHER GAME?")}</h2>
               <p className={css.count} data-all={everyone ? "" : undefined}><strong key={votes}>{votes}</strong> / {voters.length}</p>
-              <p className={css.hint}>{everyone ? "The gods are pleased" : "Vote on your phone"}</p>
+              <p className={css.hint}>{everyone ? t("The gods are pleased") : t("Vote on your phone")}</p>
               <ul style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, "--row": voterRow, "--text": Math.min(22, voterRow * 0.6) } as CSSProperties}>
                 {voters.slice(0, 40).map((p) => (
                   <li key={p.id} data-in={p.again ? "" : undefined}>
-                    <svg viewBox="0 0 24 24" aria-label={p.again ? "voted" : "not yet"}><path d="M12 2c1 5 6 7 6 13a6 6 0 0 1-12 0c0-3 2-4 2.500-7 1.500 1 2.300 2 2.500 3.500C12 9 12.500 6 12 2Z" /></svg>
+                    <svg viewBox="0 0 24 24" aria-label={p.again ? t("voted") : t("not yet")}><path d="M12 2c1 5 6 7 6 13a6 6 0 0 1-12 0c0-3 2-4 2.500-7 1.500 1 2.300 2 2.500 3.500C12 9 12.500 6 12 2Z" /></svg>
                     <span>{p.nickname}</span>
                   </li>
                 ))}
               </ul>
             </section>
 
-            <section className={`${css.stele} ${css.ranking}`} data-shown={done >= 7 ? "" : undefined} style={stele} aria-label="Final ranking">
-              <h2>FINAL RANKING{pages > 1 && <small>{page + 1} / {pages}</small>}</h2>
+            <section className={`${css.stele} ${css.ranking}`} data-shown={done >= 7 ? "" : undefined} style={stele} aria-label={t("Final ranking")}>
+              <h2>{t("FINAL RANKING")}{pages > 1 && <small>{page + 1} / {pages}</small>}</h2>
               <ol key={page}>
                 {listed.map((p, i) => {
                   const place = from + page * rows + i;
@@ -152,7 +154,7 @@ export function TvHall({ ranking, startedAt, onSkip, onPlayAgain, onLobby }: TvH
                     <li key={p.id} data-place={place + 1} style={{ "--i": i } as CSSProperties}>
                       <span className={css.rank}>{place === 0 ? <Crown /> : place + 1}</span>
                       <span className={css.name}>{p.nickname}</span>
-                      <strong>{p.score.toLocaleString("en-US")}</strong>
+                      <strong>{t.number(p.score)}</strong>
                     </li>
                   );
                 })}
@@ -166,10 +168,10 @@ export function TvHall({ ranking, startedAt, onSkip, onPlayAgain, onLobby }: TvH
 
       {/* There from the first moment, whatever the ceremony is doing. */}
       <nav className={css.dock}>
-        <button type="button" className={ui.primary} data-calling={everyone ? "" : undefined} onClick={onPlayAgain}>PLAY AGAIN</button>
-        <button type="button" className={css.menu} onClick={onLobby}>BACK TO THE LOBBY</button>
+        <button type="button" className={ui.primary} data-calling={everyone ? "" : undefined} onClick={onPlayAgain}>{t("PLAY AGAIN")}</button>
+        <button type="button" className={css.menu} onClick={onLobby}>{t("BACK TO THE LOBBY")}</button>
       </nav>
-      {onSkip && !calm && players > 0 && done < 7 && <button type="button" className={css.skip} onClick={onSkip}>SKIP CEREMONY</button>}
+      {onSkip && !calm && players > 0 && done < 7 && <button type="button" className={css.skip} onClick={onSkip}>{t("SKIP CEREMONY")}</button>}
     </div>
   );
 }

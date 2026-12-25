@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { LyreMark } from "@/components/LyreMark";
 import { confirmLink, safePlace, savePending, type LinkKind } from "@/lib/account";
+import { useT } from "@/lib/language";
 
 import css from "./Account.module.css";
 import { NewPassword, Pane } from "./AccountPanel";
@@ -19,6 +20,7 @@ const NAMES: Record<string, string> = { "/join": "BACK TO THE GAME", "/entries":
 /** Where the links in the emails lead. Mail programs open links to look at them, so nothing
     happens before somebody presses the button. */
 export function ConfirmPage() {
+  const t = useT();
   const [{ kind, token, to }] = useState(() => {
     const asked = new URLSearchParams(window.location.search), type = asked.get("type");
     return { kind: type && Object.hasOwn(KINDS, type) ? type as LinkKind : null, token: asked.get("token_hash") ?? "", to: safePlace(asked.get("to")) };
@@ -47,11 +49,11 @@ export function ConfirmPage() {
             <>
               <header>
                 <LyreMark />
-                <h2>{!usable ? "This link does not lead anywhere" : step === "done" ? KINDS[kind].done : step === "half" ? "Thank you. One more" : KINDS[kind].title}</h2>
-                <p>{!usable ? "Open it again from the message, or enter the code from it instead." : step === "done" ? "You are signed in on this device." : step === "half" ? "Now open the message at your other address and agree there too." : KINDS[kind].about}</p>
+                <h2>{!usable ? t("This link does not lead anywhere") : step === "done" ? t.any(KINDS[kind].done) : step === "half" ? t("Thank you. One more") : t.any(KINDS[kind].title)}</h2>
+                <p>{!usable ? t("Open it again from the message, or enter the code from it instead.") : step === "done" ? t("You are signed in on this device.") : step === "half" ? t("Now open the message at your other address and agree there too.") : t.any(KINDS[kind].about)}</p>
               </header>
-              {step === "ask" && usable && <><p className={css.problem} role="alert">{problem}</p><button type="button" className={css.main} disabled={busy} onClick={() => void confirm()}>{busy ? "ONE MOMENT…" : KINDS[kind].label}</button></>}
-              {(step === "done" || !usable) && <Link href={to} className={css.main}>{NAMES[place] ?? "TO THE MAIN MENU"}</Link>}
+              {step === "ask" && usable && <><p className={css.problem} role="alert">{t.any(problem)}</p><button type="button" className={css.main} disabled={busy} onClick={() => void confirm()}>{busy ? t("ONE MOMENT…") : t.any(KINDS[kind].label)}</button></>}
+              {(step === "done" || !usable) && <Link href={to} className={css.main}>{t.any(NAMES[place] ?? "TO THE MAIN MENU")}</Link>}
             </>
           )}
         </div>

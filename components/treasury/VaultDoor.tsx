@@ -4,12 +4,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useContext, useEffect, useState, type ReactNode } from "react";
 
+import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { AccountPanel } from "@/components/account/AccountPanel";
 import { ARRIVAL, playSound, prepareSounds } from "@/components/host/stage-sounds";
 import { TvWorld, TvWorldContext } from "@/components/host/TvWorld";
 import { useSilentScreen } from "@/components/host/WorldStage";
 import { useAccount } from "@/lib/account";
 import { useCameraPlace } from "@/lib/camera-place";
+import { useT } from "@/lib/language";
 
 import { rememberFor } from "./memory";
 import css from "./VaultDoor.module.css";
@@ -53,6 +55,7 @@ function Inside({ owner, children }: { owner: string; children: ReactNode }) {
 }
 
 function Panel({ rising }: { rising: boolean }) {
+  const t = useT();
   const { scene, calm } = useContext(TvWorldContext);
   const silent = useSilentScreen(), at = useCameraPlace(), path = usePathname();
   const [late, setLate] = useState(false), [asking, setAsking] = useState<"sign-in" | "register" | null>(null);
@@ -68,16 +71,17 @@ function Panel({ rising }: { rising: boolean }) {
       <div className={css.hang}>
         <section className={css.panel} inert={!shown || rising}>
           {["tl", "tr", "bl", "br"].map((corner) => <span key={corner} className={css.stud} data-corner={corner} aria-hidden><Bunch /></span>)}
-          <h1>A LIBRARY <span>OF YOUR OWN</span></h1>
+          <h1>{t("A LIBRARY")}{" "}<span>{t("OF YOUR OWN")}</span></h1>
           <i className={css.rule} aria-hidden />
-          <p>Keep the songs you want to bring to Olympus. Only you can open these doors.</p>
+          <p>{t("Keep the songs you want to bring to Olympus. Only you can open these doors.")}</p>
           <div>
-            <button type="button" data-main="" onClick={() => setAsking("sign-in")}>SIGN IN</button>
-            <button type="button" onClick={() => setAsking("register")}>CREATE AN ACCOUNT</button>
+            <button type="button" data-main="" onClick={() => setAsking("sign-in")}>{t("SIGN IN")}</button>
+            <button type="button" onClick={() => setAsking("register")}>{t("CREATE AN ACCOUNT")}</button>
           </div>
         </section>
       </div>
-      <Link href="/" className={css.back}><span aria-hidden>←</span> BACK TO MAIN MENU</Link>
+      <Link href="/" className={css.back}><span aria-hidden>←</span>{" "}{t("BACK TO MAIN MENU")}</Link>
+      <LanguageSwitch className={css.language} />
       {asking && !rising && <AccountPanel to={path} first={asking} onSignedIn={() => setAsking(null)} onClose={() => setAsking(null)} />}
     </main>
   );

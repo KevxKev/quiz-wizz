@@ -1,5 +1,5 @@
 /* Discreet: small, dim, in a corner. Sizes in --u, see TvWorld.module.css. */
-.settings { position: absolute; z-index: 6; display: flex; gap: calc(10 * var(--u)); }
+.settings { position: absolute; z-index: 6; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: calc(10 * var(--u)); max-width: calc(300 * var(--u)); }
 .picker { position: relative; text-align: right; }
 .picker .toggle {
   padding: calc(8 * var(--u)) calc(14 * var(--u));
@@ -19,6 +19,7 @@
 .list button[aria-checked="true"] { border-left-color: var(--gold); }
 .list strong { display: block; font-size: calc(17 * var(--u)); }
 .list span { font-size: calc(14 * var(--u)); font-weight: 500; color: var(--mist); }
+.list p { margin: 0; padding: calc(9 * var(--u)) calc(14 * var(--u)) calc(4 * var(--u)) calc(17 * var(--u)); font-size: calc(13.5 * var(--u)); font-weight: 500; text-align: left; color: var(--mist); }
 @media (max-width: 820px), (max-height: 520px) and (pointer: coarse) { .settings { display: none; } }
 
 /* Music and effects: a name, a mute button and a golden string to slide along. */

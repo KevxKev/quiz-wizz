@@ -20,6 +20,10 @@
   98%        { opacity: 1;    }
 }
 
+/* French pages wait a moment for their words (components/LanguageSwitch), but never for long. */
+html[data-words="coming"] body { visibility: hidden; animation: words 0s 4s forwards; }
+@keyframes words { to { visibility: visible; } }
+
 /* Exact classes used in on-tv.jsx prototype */
 .gold-shimmer {
   background: linear-gradient(90deg, #7b5000, #e8c55a, #c9973a, #ffe07a, #c9973a, #8b6100);

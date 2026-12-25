@@ -12,6 +12,9 @@
   background: rgba(8, 10, 38, 0.62);
   will-change: transform;
 }
+/* In the 3D world it moves out of the picture; without it, it simply goes. */
+[data-scene="flat"] .tablet { transition: opacity 0.4s; }
+[data-scene="flat"] .tablet:not([data-shown]) { opacity: 0; }
 .tablet h2 { margin: 0; height: calc(46 * var(--u)); display: flex; align-items: center; justify-content: center; gap: 0.6em; font-family: var(--display); font-size: calc(25 * var(--u)); font-weight: 700; letter-spacing: 0.18em; color: #ffe3a3; }
 .tablet small { font-family: var(--font-plus-jakarta), sans-serif; font-size: calc(18 * var(--u)); letter-spacing: 0.06em; color: var(--mist); }
 .tablet ol { position: relative; list-style: none; margin: 0; padding: 0; height: calc(424 * var(--u)); }

@@ -7,16 +7,18 @@ import { Frame, TvWorld } from "@/components/host/TvWorld";
 import ui from "@/components/host/TvWorld.module.css";
 import { ensureGuestPass } from "@/lib/guest-pass";
 import { getSupabaseBrowserClient, getSupabaseSetupMessage } from "@/lib/supabase";
+import { useT } from "@/lib/language";
 
 const GATE = { place: "realm", view: "gate" } as const;
 
 /** What stands beside the gate when the game server cannot be reached. */
 export function ClosedGate({ problem, onRetry }: { problem: string; onRetry: () => void }) {
+  const t = useT();
   return (
-    <TvGate title="THE DIVINE GATE" lead="The gate stays closed for now.">
+    <TvGate title={t("THE DIVINE GATE")} lead={t("The gate stays closed for now.")}>
       <Frame className={css.notice}>
-        <p role="alert">{problem}</p>
-        <button type="button" className={ui.primary} onClick={onRetry}>TRY AGAIN</button>
+        <p role="alert">{t.any(problem)}</p>
+        <button type="button" className={ui.primary} onClick={onRetry}>{t("TRY AGAIN")}</button>
       </Frame>
     </TvGate>
   );

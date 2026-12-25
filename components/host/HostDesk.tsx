@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import type { ReturnRequest } from "@/lib/game-state";
+import { useT } from "@/lib/language";
 import type { RoomPlayer } from "@/types/game";
 
 import css from "./HostDesk.module.css";
@@ -69,6 +70,7 @@ function useConnection(offline: boolean) {
 /** The host's own controls, out of the way of the show: who is in the room, who wants to come
     back, and anything that has to be confirmed. */
 export function HostDesk({ place, players, requests, roomCode, offline, message, asking, onAsk, onRemove, onReturn, onNewRoom, onMenu }: HostDeskProps) {
+  const t = useT();
   const connection = useConnection(offline);
   const removing = asking?.kind === "remove" ? players.find((p) => p.id === asking.id) : undefined;
   const open = asking?.kind === "players";
@@ -85,20 +87,20 @@ export function HostDesk({ place, players, requests, roomCode, offline, message,
   return (
     <div className={css.desk} data-place={place}>
       {players.length > 0 && !open && (
-        <button type="button" className={css.open} onClick={() => onAsk({ kind: "players" })}>PLAYERS</button>
+        <button type="button" className={css.open} onClick={() => onAsk({ kind: "players" })}>{t("PLAYERS")}</button>
       )}
 
       {open && (
-        <aside className={css.drawer} aria-label="Players in this room">
+        <aside className={css.drawer} aria-label={t("Players in this room")}>
           <header>
-            <h2>PLAYERS <small>{players.length}</small></h2>
-            <button type="button" autoFocus onClick={() => onAsk(null)}>CLOSE</button>
+            <h2>{t("PLAYERS")}{" "}<small>{players.length}</small></h2>
+            <button type="button" autoFocus onClick={() => onAsk(null)}>{t("CLOSE")}</button>
           </header>
           <ul>
             {players.map((p) => (
               <li key={p.id}>
                 <span>{p.nickname}</span>
-                <button type="button" aria-label={`Remove ${p.nickname}`} onClick={() => onAsk({ kind: "remove", id: p.id })}>REMOVE</button>
+                <button type="button" aria-label={t("Remove {name}", { name: p.nickname })} onClick={() => onAsk({ kind: "remove", id: p.id })}>{t("REMOVE")}</button>
               </li>
             ))}
           </ul>
@@ -107,40 +109,40 @@ export function HostDesk({ place, players, requests, roomCode, offline, message,
       )}
 
       {request && !asking && (
-        <section className={css.request} role="alertdialog" aria-label={`${request.nickname} asks to return`} key={request.id}>
+        <section className={css.request} role="alertdialog" aria-label={t("{name} asks to return", { name: request.nickname })} key={request.id}>
           <Frame className={css.card}>
-            <p><strong>{request.nickname}</strong> asks to return</p>
-            <p className={css.proof}>Their phone must show <b>{request.number}</b></p>
+            <p><strong>{request.nickname}</strong>{" "}{t("asks to return")}</p>
+            <p className={css.proof}>{t("Their phone must show")}{" "}<b>{request.number}</b></p>
             <div>
-              <button type="button" className={css.allow} onClick={() => onReturn(request.id, true)}>LET IN</button>
-              <button type="button" className={css.refuse} onClick={() => onReturn(request.id, false)}>REFUSE</button>
+              <button type="button" className={css.allow} onClick={() => onReturn(request.id, true)}>{t("LET IN")}</button>
+              <button type="button" className={css.refuse} onClick={() => onReturn(request.id, false)}>{t("REFUSE")}</button>
             </div>
-            {requests.length > 1 && <small>{requests.length - 1} more waiting</small>}
+            {requests.length > 1 && <small>{t("{n} more waiting", { n: requests.length - 1 })}</small>}
           </Frame>
         </section>
       )}
 
       {removing && (
-        <Question title={`Remove ${removing.nickname}?`} no="KEEP" yes="REMOVE" onNo={() => onAsk({ kind: "players" })} onYes={() => { onRemove(removing.id); onAsk(null); }}>
-          <p>Nobody waits for them any more, and their place becomes free.</p>
-          <p>{place === "hall" ? "The final ranking stays as it is." : "Their score is kept in case you let them return."}</p>
+        <Question title={t("Remove {name}?", { name: removing.nickname })} no={t("KEEP")} yes={t("REMOVE")} onNo={() => onAsk({ kind: "players" })} onYes={() => { onRemove(removing.id); onAsk(null); }}>
+          <p>{t("Nobody waits for them any more, and their place becomes free.")}</p>
+          <p>{place === "hall" ? t("The final ranking stays as it is.") : t("Their score is kept in case you let them return.")}</p>
         </Question>
       )}
       {asking?.kind === "new-room" && (
-        <Question title="Open a new room?" no="KEEP THIS ROOM" yes="OPEN NEW ROOM" onNo={() => onAsk(null)} onYes={onNewRoom}>
-          <p>Room {roomCode} will close for {players.length === 1 ? "the player who is" : `all ${players.length} players who are`} in it.</p>
-          <p>Everyone has to join again with the new code.</p>
+        <Question title={t("Open a new room?")} no={t("KEEP THIS ROOM")} yes={t("OPEN NEW ROOM")} onNo={() => onAsk(null)} onYes={onNewRoom}>
+          <p>{players.length === 1 ? t("Room {code} will close for the player who is in it.", { code: roomCode }) : t("Room {code} will close for all {n} players who are in it.", { code: roomCode, n: players.length })}</p>
+          <p>{t("Everyone has to join again with the new code.")}</p>
         </Question>
       )}
 
       {asking?.kind === "menu" && (
-        <Question title={place === "temple" ? "Leave the game?" : "Go to the main menu?"} no={place === "temple" ? "KEEP PLAYING" : "STAY HERE"} yes="CLOSE ROOM" onNo={() => onAsk(null)} onYes={onMenu}>
-          <p>Going back will close the room and game.</p>
-          <p>{players.length ? "To play again, open a new room; everyone joins with its new code." : "To play, open a new room; it gets a new code."}</p>
+        <Question title={place === "temple" ? t("Leave the game?") : t("Go to the main menu?")} no={place === "temple" ? t("KEEP PLAYING") : t("STAY HERE")} yes={t("CLOSE ROOM")} onNo={() => onAsk(null)} onYes={onMenu}>
+          <p>{t("Going back will close the room and game.")}</p>
+          <p>{players.length ? t("To play again, open a new room; everyone joins with its new code.") : t("To play, open a new room; it gets a new code.")}</p>
         </Question>
       )}
 
-      <p className={css.note} role="status" data-shown={note ? "" : undefined}>{note}</p>
+      <p className={css.note} role="status" data-shown={note ? "" : undefined}>{t.any(note)}</p>
     </div>
   );
 }

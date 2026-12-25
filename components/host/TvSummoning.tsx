@@ -5,6 +5,8 @@ import { useContext, useEffect, useRef } from "react";
 
 import { ARRIVAL, playSound, prepareSounds } from "./stage-sounds";
 import gate from "./TvGate.module.css";
+
+import { useT } from "@/lib/language";
 import css from "./TvSummoning.module.css";
 import { TvWorldContext } from "./TvWorld";
 import ui from "./TvWorld.module.css";
@@ -12,6 +14,7 @@ import ui from "./TvWorld.module.css";
 /** The Summoning: the altar between the Divine Gate and the temple, where a room is created. The
     altar's light and the flight to the lobby belong to the 3D world. */
 export function TvSummoning({ creating, message, onCreateRoom }: { creating: boolean; message?: string; onCreateRoom: () => void }) {
+  const t = useT();
   const { scene, calm } = useContext(TvWorldContext);
   useEffect(() => prepareSounds(ARRIVAL), []);
 
@@ -27,13 +30,13 @@ export function TvSummoning({ creating, message, onCreateRoom }: { creating: boo
     <main className={css.stage} data-scene={scene}>
       <div className={css.scrim} aria-hidden />
       <section className={css.call} data-creating={creating ? "" : undefined}>
-        <h1>THE SUMMONING</h1>
-        <p role="status">{message || (creating ? "The sanctuary awakens" : "Open a room, then light the sanctuary with your friends.")}</p>
+        <h1>{t("THE SUMMONING")}</h1>
+        <p role="status">{(message && t.any(message)) || (creating ? t("The sanctuary awakens") : t("Open a room, then light the sanctuary with your friends."))}</p>
         <button type="button" className={ui.primary} data-calling={creating ? undefined : ""} onClick={onCreateRoom} disabled={creating}>
-          {creating ? "SUMMONING" : "CREATE ROOM"}
+          {creating ? t("SUMMONING") : t("CREATE ROOM")}
         </button>
       </section>
-      <Link href="/" className={gate.back}>MAIN MENU</Link>
+      <Link href="/" className={gate.back}>{t("MAIN MENU")}</Link>
     </main>
   );
 }

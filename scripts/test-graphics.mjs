@@ -156,19 +156,19 @@ async function volumes(browser) {
   const toggle = page.getByRole("button", { name: /^SOUND/ });
   const loud = await becomes((v) => v > 0.1);
   await toggle.click();
-  await page.getByRole("button", { name: "Mute music" }).click();
+  await page.getByRole("button", { name: "Mute: Music" }).click();
   const muted = await becomes((v) => v === 0);
-  await page.getByRole("button", { name: "Mute music" }).click();
+  await page.getByRole("button", { name: "Mute: Music" }).click();
   check("MUTE silences the menu music at once, and gives it back", loud && muted && await becomes((v) => v > 0.1));
-  await page.getByRole("slider", { name: "Effects volume" }).fill("40");
-  await page.getByRole("button", { name: "Mute music" }).click();
+  await page.getByRole("slider", { name: "Volume: Effects" }).fill("40");
+  await page.getByRole("button", { name: "Mute: Music" }).click();
   await page.reload();
   await toggle.waitFor({ timeout: 20000 });
   await namesWithin(page, 8000);
   await toggle.click();
-  const saved = [await page.getByRole("slider", { name: "Effects volume" }).inputValue(), await page.getByRole("button", { name: "Mute music" }).getAttribute("aria-pressed")];
+  const saved = [await page.getByRole("slider", { name: "Volume: Effects" }).inputValue(), await page.getByRole("button", { name: "Mute: Music" }).getAttribute("aria-pressed")];
   check("the volumes are kept on this computer", saved[0] === "40" && saved[1] === "true", saved.join(", "));
-  await page.getByRole("button", { name: "Mute effects" }).click();
+  await page.getByRole("button", { name: "Mute: Effects" }).click();
   check("the button says when everything is off", await page.getByRole("button", { name: "SOUND: OFF" }).isVisible());
   await page.context().close();
 }

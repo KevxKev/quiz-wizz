@@ -65,6 +65,8 @@
 .chip span { font-weight: 600; letter-spacing: 0.16em; color: var(--mist); font-size: calc(12.5 * var(--s)); }
 .chip strong { font-family: var(--display); font-size: calc(21 * var(--s)); letter-spacing: 0.08em; color: #ffe2a0; }
 .chip em { font-style: normal; color: var(--mist); }
+.switches { display: flex; margin-left: auto; }
+.language { margin-left: -10px; }
 .vibration { width: 44px; height: 44px; padding: 10px; margin-right: -10px; background: none; border: 0; color: var(--mist); cursor: pointer; }
 .vibration svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
 .vibration[aria-pressed="true"] { color: var(--gold); }

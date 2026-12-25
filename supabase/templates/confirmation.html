@@ -1,15 +1,15 @@
 <!doctype html>
-<html lang="en">
+<html {{ if eq (printf "%v" .Data.language) "fr" }}lang="fr"{{ else }}lang="en"{{ end }}>
   <body style="margin:0;padding:32px 12px;background:#0b1030;font-family:Georgia,'Times New Roman',serif;color:#f3ead2">
     <table role="presentation" align="center" width="100%" style="max-width:480px;margin:0 auto;background:#141b46;border:1px solid #b08a45;border-radius:10px">
       <tr><td style="padding:32px 28px;text-align:center">
         <p style="margin:0 0 20px;letter-spacing:4px;font-size:13px;color:#d9b76a">OLYMPUS NIGHT</p>
-        <h1 style="margin:0 0 14px;font-size:24px;font-weight:normal;color:#fff6dd">Confirm your email</h1>
-        <p style="margin:0 0 22px;font-size:16px;line-height:1.5">Enter this code where you created your account:</p>
+        <h1 style="margin:0 0 14px;font-size:24px;font-weight:normal;color:#fff6dd">{{ if eq (printf "%v" .Data.language) "fr" }}Confirme ton courriel{{ else }}Confirm your email{{ end }}</h1>
+        <p style="margin:0 0 22px;font-size:16px;line-height:1.5">{{ if eq (printf "%v" .Data.language) "fr" }}Entre ce code là où tu as créé ton compte&nbsp;:{{ else }}Enter this code where you created your account:{{ end }}</p>
         <p style="margin:0 0 22px;font-family:Consolas,Menlo,monospace;font-size:34px;letter-spacing:8px;color:#ffe6a6">{{ .Token }}</p>
-        <p style="margin:0 0 22px;font-size:15px;line-height:1.5">Or open this page:</p>
-        <p style="margin:0 0 26px"><a href="{{ .SiteURL }}/account/confirm?token_hash={{ .TokenHash }}&type=signup&to={{ .RedirectTo }}" style="display:inline-block;padding:13px 26px;background:#d9b76a;color:#1a1433;text-decoration:none;font-size:16px;border-radius:6px">CONFIRM MY EMAIL</a></p>
-        <p style="margin:0;font-size:13px;line-height:1.5;color:#b9b6cf">Valid for one hour. If you did not ask for an account, ignore this message.</p>
+        <p style="margin:0 0 22px;font-size:15px;line-height:1.5">{{ if eq (printf "%v" .Data.language) "fr" }}Ou ouvre cette page&nbsp;:{{ else }}Or open this page:{{ end }}</p>
+        <p style="margin:0 0 26px"><a href="{{ .SiteURL }}/account/confirm?token_hash={{ .TokenHash }}&type=signup&to={{ .RedirectTo }}" style="display:inline-block;padding:13px 26px;background:#d9b76a;color:#1a1433;text-decoration:none;font-size:16px;border-radius:6px">{{ if eq (printf "%v" .Data.language) "fr" }}CONFIRMER MON COURRIEL{{ else }}CONFIRM MY EMAIL{{ end }}</a></p>
+        <p style="margin:0;font-size:13px;line-height:1.5;color:#b9b6cf">{{ if eq (printf "%v" .Data.language) "fr" }}Valable une heure. Si tu n’as pas demandé de compte, ignore ce message.{{ else }}Valid for one hour. If you did not ask for an account, ignore this message.{{ end }}</p>
       </td></tr>
     </table>
   </body>
