@@ -11,7 +11,8 @@
 //     --email     the account that will own them; without it, assign.sql says where to write it
 //     --local     the local database; --forge <file> another forge.db; --to <folder>
 // Nothing is guessed: a song that neither the Forge nor --mine explains is listed as UNCERTAIN and stays in the
-// Grand Library. Run it again right before the release: the Forge keeps adding songs.
+// Grand Library. A song without an owner that is switched off is SET ASIDE: it is kept for somebody who has no
+// account yet and plays in no game; assign.sql switches it on again for its owner. Run it again right before the release: the Forge keeps adding songs.
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -45,6 +46,7 @@ const verdict = (s) => {
   const old = oldest.has(s.id) ? "; it was there before the Forge's first song" : "";
   if (mineIds.has(s.id)) return ["mine", `you confirmed this song${old}`];
   if (mine.has(fold(nameOf(s)))) return ["mine", `added by "${nameOf(s)}"${old}`];
+  if (!s.is_active) return ["aside", `added by "${nameOf(s)}"; kept for them, in no game`];
   return ["uncertain", `added by "${nameOf(s)}"${old}`];
 };
 const judged = songs.map((song) => { const [kind, why] = verdict(song); return { song, kind, why }; });
@@ -74,11 +76,12 @@ ${LOCAL ? "LOCAL TEST DATABASE" : "Live game"}, read on ${now.toISOString()}. No
 | Confirmed: published by the Forge | ${of("forge").length} | Grand Library |
 | Confirmed: yours | ${certain.length} | your library, with assign.sql |
 | **Uncertain: needs your word** | **${uncertain.length}** | Grand Library until you decide |
+| Set aside for somebody without an account | ${of("aside").length} | in no game until they have one |
 | Already in somebody's library | ${of("owned").length} | stays |
 | **All songs** | **${songs.length}** | every one is kept |
 
 ## By the name in "Added by"
-${["mine", "uncertain", "forge"].map((kind) => `\n${{ mine: "Yours", uncertain: "Uncertain", forge: "Forge" }[kind]}: ${count(of(kind), (j) => nameOf(j.song)).map(([n, c]) => `${n} ${c}`).join(", ") || "none"}`).join("\n")}
+${["mine", "uncertain", "aside", "forge"].map((kind) => `\n${{ mine: "Yours", uncertain: "Uncertain", aside: "Set aside", forge: "Forge" }[kind]}: ${count(of(kind), (j) => nameOf(j.song)).map(([n, c]) => `${n} ${c}`).join(", ") || "none"}`).join("\n")}
 
 ## Uncertain songs
 
@@ -102,9 +105,9 @@ write("report.md", report);
 const cell = (value) => { const text = String(value ?? ""); return `"${(/^[=+\-@\t]/.test(text) ? `'${text}` : text).replace(/"/g, '""')}"`; };
 write("songs.csv", `\uFEFF${[["verdict", "why", "artist", "title", "question", "added by", "added on", "video", "id"], ...judged.toSorted((a, b) => b.kind.localeCompare(a.kind)).map(({ song: s, kind, why }) => [kind, why, s.artist, s.title, s.prompt_text, nameOf(s), s.created_at.slice(0, 10), `https://youtu.be/${s.youtube_video_id}`, s.id])].map((row) => row.map(cell).join(",")).join("\r\n")}\r\n`);
 
-const ids = certain.map((j) => j.song.id);
+const ids = certain.map((j) => j.song.id), asleep = certain.filter((j) => !j.song.is_active).map((j) => j.song.id);
 if (ids.length) {
-  const list = `array[\n${ids.map((id) => `    '${id}'`).join(",\n")}\n  ]::uuid[]`, email = EMAIL ?? "WRITE YOUR EMAIL HERE";
+  const array = (some) => `array[\n${some.map((id) => `    '${id}'`).join(",\n")}\n  ]::uuid[]`, list = array(ids), email = EMAIL ?? "WRITE YOUR EMAIL HERE";
   const owner = `  select id into v_owner from auth.users where lower(email) = lower('${email}') and email_confirmed_at is not null and not is_anonymous;
   if v_owner is null then raise exception 'There is no confirmed account with this email. Nothing was changed.'; end if;`;
   write("assign.sql", `-- Gives ${ids.length} songs to one account. Report of ${now.toISOString()}.
@@ -121,7 +124,9 @@ ${owner}
   end if;
   lock table public.quiz_entries in share row exclusive mode;
   select count(*) into v_before from public.quiz_entries;
-  update public.quiz_entries set owner_id = v_owner where id = any (v_ids) and owner_id is null;
+${asleep.length ? `  -- These were set aside; in their owner's library they are played again.
+  update public.quiz_entries set is_active = true where owner_id is null and id = any (${array(asleep)});
+` : ""}  update public.quiz_entries set owner_id = v_owner where id = any (v_ids) and owner_id is null;
   select count(*) into v_there from public.quiz_entries where id = any (v_ids);
   select count(*) into v_now from public.quiz_entries where id = any (v_ids) and owner_id = v_owner;
   if v_now <> v_there or (select count(*) from public.quiz_entries) <> v_before then raise exception 'The numbers do not agree. Nothing was changed.'; end if;
@@ -138,7 +143,9 @@ declare
   v_owner uuid;
 begin
 ${owner}
-  update public.quiz_entries set owner_id = null where id = any (v_ids) and owner_id = v_owner;
+${asleep.length ? `  -- Set aside before, set aside again.
+  update public.quiz_entries set is_active = false where owner_id = v_owner and id = any (${array(asleep)});
+` : ""}  update public.quiz_entries set owner_id = null where id = any (v_ids) and owner_id = v_owner;
 end $$;
 commit;
 select case when owner_id is null then 'Grand Library' else 'in an account''s library' end as place, count(*) as songs from public.quiz_entries group by 1 order by 1;
@@ -150,6 +157,7 @@ OWNERSHIP REPORT (${LOCAL ? "local" : "live"}; nothing was changed)
   Forge, confirmed:     ${of("forge").length}
   Yours, confirmed:     ${certain.length}
   Uncertain:            ${uncertain.length}   ${count(uncertain, (j) => nameOf(j.song)).map(([n, c]) => `${n} ${c}`).join(", ")}
+  Set aside:            ${of("aside").length}   ${count(of("aside"), (j) => nameOf(j.song)).map(([n, c]) => `${n} ${c}`).join(", ")}
   In accounts already:  ${of("owned").length}
   Same song twice:      ${twins.size}
   Folder:               ${folder}
