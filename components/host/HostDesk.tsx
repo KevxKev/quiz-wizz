@@ -133,17 +133,12 @@ export function HostDesk({ place, players, requests, roomCode, offline, message,
         </Question>
       )}
 
-      {asking?.kind === "menu" && (place === "temple" ? (
-        <Question title="Leave the game?" no="KEEP PLAYING" yes="MAIN MENU" onNo={() => onAsk(null)} onYes={onMenu}>
-          <p>The game is still on, and without this screen nobody sees or hears it.</p>
-          <p>Room {roomCode} stays open: HOST A GAME brings you back to it.</p>
+      {asking?.kind === "menu" && (
+        <Question title={place === "temple" ? "Leave the game?" : "Go to the main menu?"} no={place === "temple" ? "KEEP PLAYING" : "STAY HERE"} yes="CLOSE ROOM" onNo={() => onAsk(null)} onYes={onMenu}>
+          <p>Going back will close the room and game.</p>
+          <p>{players.length ? "To play again, open a new room; everyone joins with its new code." : "To play, open a new room; it gets a new code."}</p>
         </Question>
-      ) : (
-        <Question title="Go to the main menu?" no="STAY HERE" yes="MAIN MENU" onNo={() => onAsk(null)} onYes={onMenu}>
-          <p>Room {roomCode} stays open, and {players.length === 1 ? "the player in it keeps their place" : `all ${players.length} players keep their places`}.</p>
-          <p>HOST A GAME brings you back here.</p>
-        </Question>
-      ))}
+      )}
 
       <p className={css.note} role="status" data-shown={note ? "" : undefined}>{note}</p>
     </div>

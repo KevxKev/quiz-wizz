@@ -192,6 +192,7 @@ function WorldWithMockPlayers({ start, at }: { start: PreviewPhase; at: number }
               standings: mockStandings(names, kind),
               votes: names.map((_, i) => (i < votes ? true : i === joined - 1 ? false : null)),
             } : null}
+            playing={params.get("video") !== "off"}
             pictureOn={params.get("video") !== "off"}
             problem={params.get("video") === "off" && phase !== "opening" ? "YouTube is not sending this video." : null}
             onSkip={() => go(phase === "reveal" || phase === "worthy" ? "intro" : phase === "question" ? "reveal" : "question")}

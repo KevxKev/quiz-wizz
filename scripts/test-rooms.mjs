@@ -158,6 +158,8 @@ async function roomRules() {
     "change the rounds": await rpc("host_set_rounds", { p_room_id: id, p_total_rounds: 50 }, other),
     "send everyone to the lobby": await rpc("host_to_lobby", { p_room_id: id }, other),
     "close the room by replacing it": await rpc("open_room", { p_code: newCode(), p_replaces: id }, other),
+    "close the room": await rpc("close_room", { p_room_id: id }, other),
+    "ask for the next song": await rpc("host_next_song", { p_room_id: id }, other),
     "answer with a guessed secret": await rpc("player_set_ready", { p_room_player_id: ann.room_player_id, p_secret: crypto.randomUUID(), p_ready: true }),
     "use one player's secret for another": await rpc("player_set_ready", { p_room_player_id: ann.room_player_id, p_secret: dan.secret, p_ready: true }),
     "call inner functions": await rpc("_find_room", { p_code: code }),
@@ -167,10 +169,27 @@ async function roomRules() {
   check("asking without the token reveals nothing", (await rpc("return_status", { p_request_id: asked.request_id, p_token: crypto.randomUUID() })).data.status === "expired");
   await rpc("answer_return", { p_room_id: id, p_request_id: asked.request_id, p_allow: false }, pass);
   check("after REFUSE the player simply plays on", (await rpc("return_status", { p_request_id: asked.request_id, p_token: asked.token })).data.status === "refused" && !(await picture(ann)).gone && !(await picture(ann)).claimed);
-  const tables = ["rooms", "room_players", "players", "rounds", "answers", "round_secrets", "player_secrets", "return_requests", "wrong_codes", "quiz_entries"];
+  const tables = ["rooms", "room_players", "players", "rounds", "answers", "round_secrets", "player_secrets", "return_requests", "wrong_codes", "quiz_entries", "next_songs"];
   const seen = await Promise.all([undefined, other].flatMap((who) => tables.map(async (table) => { const r = await fetch(`${API}/rest/v1/${table}?select=*&limit=5`, { headers: { apikey: ANON, ...(who && { Authorization: `Bearer ${who}` }) } }); return r.ok && (await r.json()).length > 0 ? `${who ? "guest" : "nobody"}: ${table}` : null; })));
   // Only the library is open to every browser with a guest pass; phones have none.
   check("no table can be read from outside: no codes, no answers, no secrets", seen.every((t) => t === null || t === "guest: quiz_entries"), seen.filter(Boolean).join());
+
+  console.log("\nThe next song and closing the room");
+  {
+    const own = (await rpc("open_room", { p_code: newCode() }, pass)).data, guest = (await rpc("enter_room", { p_code: own.code, p_nickname: "Guest" })).data;
+    const nextSong = async () => (await rpc("host_next_song", { p_room_id: own.id }, pass)).data;
+    await rpc("start_game", { p_room_id: own.id, p_total_rounds: 5 }, pass);
+    const early = await nextSong();
+    await goTo(own.id, pass, "revealed");
+    const [one, two] = [await nextSong(), await nextSong()];
+    check("the TV learns the next song only during the reveal, and always the same one", early === null && Boolean(one?.youtube_video_id) && same(one, two));
+    check("phones see no trace of it", !JSON.stringify(await picture(guest)).includes(one.youtube_video_id));
+    await goTo(own.id, pass, "playing");
+    const now = (await tvPicture(own.id, pass)), song = now.rounds.find((r) => r.id === now.room.current_round_id);
+    check("the next round plays exactly that song", song.round_number === 2 && song.youtube_video_id === one.youtube_video_id && song.clip_start_seconds === one.clip_start_seconds);
+    check("closing twice is harmless", !(await rpc("close_room", { p_room_id: own.id }, pass)).error && !(await rpc("close_room", { p_room_id: own.id }, pass)).error);
+    check("a closed room tells its phones", (await picture(guest)).gone === "room_closed" && (await rpc("enter_room", { p_code: own.code, p_nickname: "Late" })).data?.error === "room_not_found");
+  }
 
   console.log("\nRemoving and returning, in every part of the game");
   for (const p of inside.slice(5)) await rpc("remove_player", { p_room_id: id, p_room_player_id: p.room_player_id }, pass);

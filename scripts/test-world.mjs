@@ -142,13 +142,23 @@ const makeRoom = async (page) => {
 
 async function game(browser) {
   const page = await screen(browser, "/host");
-  const room = await makeRoom(page);
-  const menu = page.getByRole("button", { name: "MAIN MENU" });
+  const first = await makeRoom(page);
+  const menu = page.getByRole("button", { name: "MAIN MENU" }), close = page.getByRole("button", { name: "CLOSE ROOM" });
+  const warning = page.getByText("Going back will close the room and game.");
   await menu.click();
+  check("MAIN MENU says that it closes the room", await seen(warning, 3000) && at(page, "/host"));
+  await page.getByRole("button", { name: "STAY HERE" }).click();
+  await page.goBack();
+  check("so does the browser's Back, and STAY HERE changes nothing", await seen(warning, 3000) && at(page, "/host") && (await first.read()).closed_at === null);
+  await close.click();
   check("the lobby leads back to the main menu", await home(page));
-  check("and its room stays open", (await room.read())?.status === "lobby");
+  check("and its room is closed", await within(5000, async () => (await first.read()).closed_at !== null));
   await link(page, /HOST A GAME/).click();
-  check("HOST A GAME returns to the same room", await seen(page.getByText(room.code)));
+  const room = await makeRoom(page);
+  check("HOST A GAME leads to the altar and a new room", room.code !== first.code);
+  await page.reload();
+  check("a refresh still finds the room again", await seen(page.getByText(room.code)));
+  await sleep(2500);
   const players = [];
   for (const name of ["Achilles", "Circe"]) players.push(await rpc("enter_room", { p_code: room.code, p_nickname: name }));
   for (const p of players) await rpc("player_set_ready", { p_room_player_id: p.room_player_id, p_secret: p.secret, p_ready: true });
@@ -182,9 +192,11 @@ async function game(browser) {
   check("and lands in the lobby, with everybody still there", await within(14000, landed) && await page.getByText(/0 of 2 ready/).isVisible() && (await room.read()).status === "lobby");
   await sleep(1500);
   await menu.click();
-  check("with players in the room, MAIN MENU asks first", await seen(page.getByText("Go to the main menu?"), 3000) && at(page, "/host"));
-  await menu.last().click();
+  check("with players in the room, MAIN MENU asks first", await seen(warning, 3000) && at(page, "/host"));
+  await close.click();
   check("and on to the main menu, in one world", await home(page) && await oneWorld(page));
+  const told = await within(5000, async () => (await rpc("player_state", { p_room_player_id: players[0].room_player_id, p_secret: players[0].secret })).gone === "room_closed");
+  check("the players' phones are told that the room has closed", told);
   check("no errors on the way", page.problems.length === 0, page.problems[0]);
   await page.context().close();
 }
@@ -202,7 +214,8 @@ async function plain(browser) {
     await link(page, /MAIN MENU/).click(); ok.push(await home(page, 4000));
     await link(page, /HOST A GAME/).click();
     await makeRoom(page);
-    await page.getByRole("button", { name: "MAIN MENU" }).click(); ok.push(await home(page, 4000));
+    await page.getByRole("button", { name: "MAIN MENU" }).click();
+    await page.getByRole("button", { name: "CLOSE ROOM" }).click(); ok.push(await home(page, 4000));
     check(`${name}: every way there and back`, ok.every(Boolean) && page.problems.length === 0, page.problems[0] ?? ok.map(Number).join(""));
     await page.context().close();
   }

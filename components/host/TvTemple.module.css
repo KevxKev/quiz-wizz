@@ -29,7 +29,12 @@
   width: calc(860 * var(--u));
   height: calc(468 * var(--u));
   overflow: hidden;
+  cursor: none;
 }
+/* The video is only to be seen: no pointer reaches it, so YouTube never answers one. */
+.crop { pointer-events: none; }
+.crop > * { position: absolute; inset: 0; }
+.crop > [data-standby] { opacity: 0; }
 .video { position: absolute; inset: 0; background: #07051c; opacity: 0; transition: opacity 0.35s ease; }
 .video[data-on] { opacity: 1; }
 /* The end of a round: the picture sinks into the dark of the frame before the next one comes. */

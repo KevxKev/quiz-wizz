@@ -35,7 +35,7 @@ export type TvLobbyProps = {
       the camera first flies round Olympus, and the lobby waits until it has landed. */
   arriving?: boolean | "far" | "aerial";
   onCreateRoom: () => void;
-  /** Back to the main menu; the room stays open. */
+  /** Back to the main menu, which closes the room; asked first. */
   onMenu?: () => void;
   onSelectRounds: (rounds: 5 | 25 | 50) => void;
   onStart: () => void;

@@ -15,7 +15,7 @@ import { TvSummoning } from "@/components/host/TvSummoning";
 import { TvWorld } from "@/components/host/TvWorld";
 import { useLobbyMusic } from "@/components/host/useLobbyMusic";
 import { useBackGuard } from "@/lib/back-guard";
-import { rememberRoom, savedRoom } from "@/lib/host-room";
+import { closeRoom, rememberRoom, savedRoom } from "@/lib/host-room";
 import { useHurry } from "@/lib/use-hurry";
 import { useSecondsLeft } from "@/lib/use-seconds-left";
 
@@ -229,16 +229,47 @@ function HostScreen() {
   // Question and reveal share one player, so the song goes on without loading again. The full
   // song gets its own, as `clipKey` says.
   const clipKey = `${round?.id ?? null}:${room?.status === "worthy_playing" ? "worthy" : "round"}`;
-  const [clip, setClip] = useState<{ key: string | null; on: boolean; ran: boolean; problem: string | null }>({ key: null, on: false, ran: false, problem: null });
+  const [clip, setClip] = useState<{ key: string | null; on: boolean; clear: boolean; ran: boolean; problem: string | null }>({ key: null, on: false, clear: false, ran: false, problem: null });
   const handlePlayerState = useCallback((state: PlayerDebugState) => {
     setClip((before) => {
       const wasOn = before.key === clipKey && before.on;
       const on = state.playbackState === "playing" || (wasOn && (state.playbackState === "buffering" || state.playbackState === "paused"));
       const problem = state.errorFired ? state.errorMessage : null;
       const ran = on || (before.key === clipKey && before.ran);
-      return before.key === clipKey && before.on === on && before.problem === problem ? before : { key: clipKey, on, ran, problem };
+      const clear = on && state.clear;
+      return before.key === clipKey && before.on === on && before.clear === clear && before.problem === problem ? before : { key: clipKey, on, clear, ran, problem };
     });
   }, [clipKey]);
+
+  // The next song, known to this TV alone while the last answer is still on the screen. Its player
+  // runs ahead, silent and unseen, until YouTube's own buttons have left the picture.
+  const [next, setNext] = useState<{ after: string; status: string; videoId: string; startSeconds: number; endSeconds: number; playbackMode: PlaybackMode } | null>(null);
+  const [songOver, setSongOver] = useState<{ round: string; at: number } | null>(null);
+  const roundId = round?.id ?? null, phaseNow = room?.status, followed = (room?.current_round_number ?? 0) < (room?.total_rounds ?? 5);
+  useEffect(() => {
+    if (phaseNow !== "worthy_playing" || !roundId) return;
+    const timer = window.setInterval(() => {
+      const left = clipPlayerRef.current?.remaining() ?? null;
+      if (left === null || left > 20) return;
+      setSongOver({ round: roundId, at: serverNow() + left * 1000 });
+      window.clearInterval(timer);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [phaseNow, roundId]);
+  const roundOver = phaseNow === "revealed" ? phaseEndsAt : phaseNow === "worthy_playing" && songOver?.round === roundId ? songOver.at : null;
+  // The pause before the next question is one second, and the database takes a moment twice.
+  const nextQuestionAt = phaseNow === "playing" ? phaseEndsAt : roundOver === null || !followed ? null : roundOver + 1300;
+  useEffect(() => {
+    if (!supabase || !roomId || !roundId || !phaseNow || roundOver === null || !followed) return;
+    // Late enough not to disturb the standings while they move.
+    const timer = window.setTimeout(async () => {
+      const { data } = await supabase.rpc("host_next_song", { p_room_id: roomId });
+      if (data?.after_round !== roundId || !data.youtube_video_id) return; // then the clip simply starts later
+      setNext({ after: roundId, status: phaseNow, videoId: data.youtube_video_id, startSeconds: data.clip_start_seconds ?? 0, endSeconds: data.clip_end_seconds ?? 15, playbackMode: data.playback_mode ?? "audio-video" });
+    }, Math.max(0, roundOver - serverNow() - 8500));
+    return () => window.clearTimeout(timer);
+  }, [supabase, roomId, roundId, phaseNow, roundOver, followed]);
+  const standby = next !== null && next.after === roundId && next.status === phaseNow ? next : null;
 
   // New round → allow the early worthy trigger again.
   useEffect(() => {
@@ -487,18 +518,22 @@ function HostScreen() {
     void supabase.rpc("host_skip_ceremony", { p_room_id: room.id }).then(() => {});
   }, [phaseStartedAt, room, supabase]);
 
-  // Back to the main menu: the room stays open, and HOST A GAME leads back to it.
+  // Back to the main menu closes the room; HOST A GAME then leads to the altar and a new one.
   const router = useRouter();
   const [homeward, setHomeward] = useState(false);
   const goHome = () => {
     setAsking(null);
     setHomeward(true);
     void fadeOutClip();
-    window.setTimeout(() => router.push("/"), 380);
+    feedRef.current?.stop(); // this screen keeps its picture until it is gone
+    rememberRoom(null);
+    window.setTimeout(() => {
+      if (supabase && roomId) void closeRoom(supabase, roomId);
+      router.push("/");
+    }, 380);
   };
   const fadeOutClip = () => clipPlayerRef.current?.fadeOut(350);
-  const playingNow = room !== null && room.status !== "lobby" && room.status !== "finished";
-  useBackGuard(playingNow && !homeward, () => setAsking({ kind: "menu" }));
+  useBackGuard(room !== null && !homeward, () => setAsking({ kind: "menu" }));
 
   const configuredSiteUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? "").trim().replace(/\/$/, "");
   const [runtimeOrigin] = useState(() => (typeof window === "undefined" ? "" : window.location.origin)); // only ever drawn behind the host gate, in the browser
@@ -527,7 +562,7 @@ function HostScreen() {
       totalRounds={selectedTotalRounds}
       creatingRoom={isCreatingRoom}
       leaving={opening || homeward}
-      onMenu={() => { if (players.length) setAsking({ kind: "menu" }); else goHome(); }}
+      onMenu={() => setAsking({ kind: "menu" })}
       arriving={arriving}
       onCreateRoom={handleNewRoom}
       onSelectRounds={(n) => void handleSelectTotalRounds(n)}
@@ -560,23 +595,32 @@ function HostScreen() {
         mode={preparedClip.playbackMode}
         players={players.map((p) => ({ id: p.id, nickname: p.nickname, answered: answersByPlayer.has(p.player_id) }))}
         reveal={reveal}
-        pictureOn={thisClip?.on ?? false}
+        playing={thisClip?.on ?? false}
+        pictureOn={thisClip?.clear ?? false}
         problem={problem}
         onSkip={() => void handleSkip()}
       >
-        <TimedYouTubePlayer
-          key={phase === "worthy" ? `${clipKey}:${playRequestKey}` : clipKey}
-          ref={clipPlayerRef}
-          videoId={preparedClip.videoId}
-          startSeconds={preparedClip.startSeconds}
-          endSeconds={preparedClip.endSeconds}
-          playbackMode={preparedClip.playbackMode}
-          autoPlayRequestKey={playRequestKey}
-          onDebugChange={handlePlayerState}
-          onVideoEnded={phase === "worthy" ? handleSongEnded : undefined}
-          seamless={phase !== "worthy"}
-          naked
-        />
+        {/* The keys carry round and song, so the player on standby becomes the next round's. */}
+        <div key={phase === "worthy" ? `${clipKey}:${playRequestKey}` : `${room?.current_round_number}:${preparedClip.videoId}`}>
+          <TimedYouTubePlayer
+            ref={clipPlayerRef}
+            videoId={preparedClip.videoId}
+            startSeconds={preparedClip.startSeconds}
+            endSeconds={preparedClip.endSeconds}
+            playbackMode={preparedClip.playbackMode}
+            autoPlayRequestKey={playRequestKey}
+            leadTo={phase === "opening" || phase === "intro" ? nextQuestionAt : null}
+            onDebugChange={handlePlayerState}
+            onVideoEnded={phase === "worthy" ? handleSongEnded : undefined}
+            seamless={phase !== "worthy"}
+            naked
+          />
+        </div>
+        {standby && (
+          <div key={`${(room?.current_round_number ?? 0) + 1}:${standby.videoId}`} data-standby aria-hidden>
+            <TimedYouTubePlayer videoId={standby.videoId} startSeconds={standby.startSeconds} endSeconds={standby.endSeconds} playbackMode={standby.playbackMode} leadTo={nextQuestionAt} seamless naked />
+          </div>
+        )}
       </TvTemple>
     );
   };

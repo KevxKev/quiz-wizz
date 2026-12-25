@@ -127,7 +127,7 @@ try {
   await enter.click();
   await tv.page.keyboard.press("Shift"); // no patience for the flight
   const menu = tv.page.getByRole("navigation", { name: "Main menu" });
-  await menu.getByRole("link").first().waitFor({ timeout: 10000 });
+  await menu.getByRole("link").nth(2).waitFor({ timeout: 10000 }); // they appear one after another
   const wanted = { "JOIN A GAME": "/join", "HOST A GAME": "/host", "LIBRARY OF THE MUSES": "/entries" };
   const links = await menu.getByRole("link").evaluateAll((all) => all.map((a) => [a.querySelector("strong").textContent, a.getAttribute("href")]));
   check("the menu links to hosting, joining and the library", JSON.stringify(Object.fromEntries(links)) === JSON.stringify(wanted));
@@ -253,7 +253,7 @@ try {
     const picture = await pictureOn(ares), visible = picture.rounds.find((r) => r.id === roundId);
     check("question reaches all phones; answer still hidden from them", visible.answer_options.length === 4 && visible.correct_answer === null && !visible.youtube_video_id && !visible.entry_title && !picture.answers.some(([n]) => n === number));
     if (number === 1) {
-      const closed = await Promise.all(["quiz_entries", "rooms", "rounds", "answers", "room_players", "players", "round_secrets", "player_secrets", "return_requests"].map((table) => asPhone(`${table}?select=*`)));
+      const closed = await Promise.all(["quiz_entries", "rooms", "rounds", "answers", "room_players", "players", "round_secrets", "player_secrets", "return_requests", "next_songs"].map((table) => asPhone(`${table}?select=*`)));
       check("phones cannot read any table, the song list included", closed.every((response) => [401, 403].includes(response.status)), closed.map((r) => r.status).join());
       const video = await until("video plays", async () => {
         if (STAND_IN) return tv.page.evaluate(() => window.__video?.state === 1 && window.__video.time);
@@ -276,8 +276,11 @@ try {
     if (STAND_IN) {
       await until("clip runs", () => tv.page.evaluate(() => window.__video?.state === 1), 5000).catch(() => null);
       await tv.page.waitForTimeout(400);
-      const clip = await tv.page.evaluate(() => window.__video);
-      check("clip starts at its chosen second", clip.time >= timing.clip_start_seconds && clip.time < timing.clip_start_seconds + 4, `${clip.time.toFixed(1)}s of ${timing.clip_start_seconds}s`);
+      const clip = await tv.page.evaluate(() => ({ ...window.__video }));
+      if (number <= 2 && timing.playback_mode !== "audio-only") check("the clip ran ahead unseen, so its picture is there at once, free of YouTube's buttons", clip.plays === 1 && (await pictureShown()) === 1, `${clip.plays} start(s)`);
+      if (timing.playback_mode !== "audio-only") await until("picture", async () => (await pictureShown()) === 1, 5500).catch(() => null);
+      check("no pointer reaches the video", await tv.page.evaluate(() => { const box = document.querySelector("[data-video]").getBoundingClientRect(), hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2); return getComputedStyle(document.querySelector("[data-video] > div")).pointerEvents === "none" && getComputedStyle(hit).cursor === "none"; }));
+      check("clip starts at its chosen second", clip.time >= timing.clip_start_seconds - 1.5 && clip.time < timing.clip_start_seconds + 4, `${clip.time.toFixed(1)}s of ${timing.clip_start_seconds}s`);
       check("sound and picture follow the mode", clip.muted === (timing.playback_mode === "video-only") && (await pictureShown()) === (timing.playback_mode === "audio-only" ? 0 : 1), timing.playback_mode);
       await tv.page.screenshot({ path: `${SCREENSHOTS}/2-question-${timing.playback_mode}.png` });
     }
@@ -341,7 +344,8 @@ try {
       check("the TV announces it", await worthy.getByText("THE GODS HAVE SPOKEN").first().waitFor({ timeout: 4000 }).then(() => true, () => false));
       if (STAND_IN) {
         const song = await until("full song", () => tv.page.evaluate(() => window.__video?.state === 1 && window.__video), 6000).catch(() => null);
-        check("the full song plays from its beginning, with picture and sound", song !== null && song.time < 5 && !song.muted && (await worthy.locator("[data-on]").count()) === 1, song ? `at ${song.time.toFixed(1)}s` : "not playing");
+        const picture = await until("its picture", async () => (await worthy.locator("[data-on]").count()) === 1, 6000).catch(() => false); // once YouTube's buttons have left it
+        check("the full song plays from its beginning, with picture and sound", song !== null && song.time < 5 && !song.muted && picture, song ? `at ${song.time.toFixed(1)}s` : "not playing");
       }
       await tv.page.waitForTimeout(6000);
       await tv.page.screenshot({ path: `${SCREENSHOTS}/3b-worthy-tv.png` });

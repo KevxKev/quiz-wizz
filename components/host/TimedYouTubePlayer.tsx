@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 
+import { serverNow } from "@/lib/server-clock";
 import { getPlaybackModeLabel } from "@/lib/youtube";
 import type { PlaybackMode } from "@/types/game";
 
@@ -34,6 +35,8 @@ type YouTubePlayerInstance = {
   mute: () => void;
   unMute: () => void;
   getCurrentTime: () => number;
+  getDuration?: () => number;
+  unloadModule?: (name: string) => void;
   destroy: () => void;
 };
 
@@ -74,6 +77,9 @@ export type PlayerDebugState = {
   errorCode: number | null;
   errorMessage: string | null;
   playbackState: PlaybackStateLabel;
+  /** YouTube's own buttons have left the picture. It shows them for a few seconds after every
+      start and every jump, whatever it is asked; a clip that just runs on stays clear. */
+  clear: boolean;
   playbackStateCode: number | null;
   currentTime: number;
   attemptedSeekTo: boolean;
@@ -90,6 +96,7 @@ export const DEFAULT_PLAYER_DEBUG_STATE: PlayerDebugState = {
   errorCode: null,
   errorMessage: null,
   playbackState: "unstarted",
+  clear: false,
   playbackStateCode: -1,
   currentTime: 0,
   attemptedSeekTo: false,
@@ -97,7 +104,16 @@ export const DEFAULT_PLAYER_DEBUG_STATE: PlayerDebugState = {
   stopTimerStarted: false,
 };
 
+/** How long YouTube's buttons stay on the picture, with a little reserve (measured: 4 s). */
+const BUTTONS_MS = 4200;
+/** A clip with a `leadTo` starts this much earlier, silent and unseen. */
+const LEAD_SECONDS = 4.8;
+/** What YouTube needs to begin. */
+const LOAD_SECONDS = 0.8;
+
 export type TimedYouTubePlayerHandle = {
+  /** Seconds until the video itself is over; null if that is not known. */
+  remaining: () => number | null;
   playClip: () => void;
   stopPlayback: () => void;
   /** Lowers the sound to silence, for the end of the last song. */
@@ -117,6 +133,9 @@ type TimedYouTubePlayerProps = {
   /** The same video goes on when another part of it is asked for, without loading again. Its
       end is then kept by our own timer instead of by YouTube. */
   seamless?: boolean;
+  /** When the clip is to be heard and seen, on the database clock. It starts a few seconds
+      before that, silent, so that it is already running when `autoPlayRequestKey` comes. */
+  leadTo?: number | null;
   showDiagnostics?: boolean;
   onStatusChange?: (message: string) => void;
   onDebugChange?: (debugState: PlayerDebugState) => void;
@@ -223,6 +242,7 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
       highlighted = false,
       naked = false,
       seamless = false,
+      leadTo = null,
       showDiagnostics = false,
       onStatusChange,
       onDebugChange,
@@ -245,6 +265,10 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
     const loadingVideoRef = useRef(false);
     // The video that is running right now, if any.
     const runningVideoRef = useRef<string | null>(null);
+    /** Running ahead, silent: where that began in the song. Null once the clip is asked for. */
+    const leadRef = useRef<number | null>(null);
+    const stateRef = useRef<PlaybackStateLabel>("unstarted");
+    const clearRef = useRef({ is: false, timer: 0 });
     const [debugState, setDebugState] = useState<PlayerDebugState>(DEFAULT_PLAYER_DEBUG_STATE);
 
     // Development only: it names the video, which would give the answer away.
@@ -293,6 +317,21 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
       }
     }, []);
 
+    /** A start or a jump: YouTube's buttons are back on the picture. */
+    const unclear = useCallback(() => {
+      window.clearTimeout(clearRef.current.timer);
+      clearRef.current.is = false;
+      updateDebugState((current) => (current.clear ? { ...current, clear: false } : current));
+    }, [updateDebugState]);
+    const clearSoon = useCallback(() => {
+      if (clearRef.current.is) return;
+      window.clearTimeout(clearRef.current.timer);
+      clearRef.current.timer = window.setTimeout(() => {
+        clearRef.current.is = true;
+        updateDebugState((current) => ({ ...current, clear: true }));
+      }, BUTTONS_MS);
+    }, [updateDebugState]);
+
     const getSafeCurrentTime = useCallback(() => {
       const rawTime = playerRef.current?.getCurrentTime?.();
       return typeof rawTime === "number" && Number.isFinite(rawTime) ? Number(rawTime.toFixed(2)) : 0;
@@ -311,7 +350,7 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
         return;
       }
 
-      if (playbackMode === "video-only") {
+      if (playbackMode === "video-only" || leadRef.current !== null) {
         player.mute();
         logEvent("Applied video-only mode: video visible, audio muted.");
         return;
@@ -402,6 +441,16 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
 
         pendingAutoPlayRef.current = false;
 
+        if (leadRef.current !== null) {
+          // It runs already, or is about to: from now on it is heard.
+          const from = Math.max(leadRef.current, player.getCurrentTime?.() ?? 0);
+          leadRef.current = null;
+          applyPlaybackMode();
+          if (stateRef.current === "paused") player.playVideo();
+          startStopMonitor(from + endSeconds - startSeconds);
+          return;
+        }
+
         if (seamless && runningVideoRef.current === videoId) {
           // The song simply goes on from where it is, for as long as this part of the round asks.
           const at = player.getCurrentTime?.() ?? startSeconds;
@@ -409,7 +458,7 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
           activeStartSecondsRef.current = 0;
           clearPlaybackSequenceTimer();
           applyPlaybackMode();
-          player.playVideo();
+          if (stateRef.current !== "playing") player.playVideo();
           startStopMonitor(at + endSeconds - startSeconds);
           return;
         }
@@ -429,6 +478,7 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
           errorMessage: null,
         }));
 
+        unclear();
         player.stopVideo();
         // loadVideoById with startSeconds tells YouTube where to begin, but the API
         // silently ignores this hint when the video is cached. We correct the position
@@ -472,11 +522,27 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
         seamless,
         startSeconds,
         startStopMonitor,
+        unclear,
         updateDebugState,
         validationMessage,
         videoId,
       ],
     );
+
+    /** Starts the clip early and silent, so that it reaches its first second just in time. */
+    const runAhead = useCallback((at: number) => {
+      const player = playerRef.current;
+      if (!player || !playerReadyRef.current || !videoId) return;
+      const seconds = Math.max(0, Math.min(LEAD_SECONDS, startSeconds, (at - serverNow()) / 1000 - LOAD_SECONDS));
+      const from = startSeconds - seconds;
+      logEvent("Clip runs ahead, silent.", { from, startSeconds });
+      leadRef.current = from;
+      activeStartSecondsRef.current = from;
+      loadingVideoRef.current = true;
+      unclear();
+      applyPlaybackMode();
+      player.loadVideoById({ videoId, startSeconds: from });
+    }, [applyPlaybackMode, logEvent, startSeconds, unclear, videoId]);
 
     const playClip = useCallback(() => {
       runPlaybackSequence("manual-replay");
@@ -520,8 +586,12 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
         playClip,
         stopPlayback,
         fadeOut,
+        remaining: () => {
+          const length = playerRef.current?.getDuration?.() ?? 0;
+          return length > 0 && runningVideoRef.current !== null ? length - getSafeCurrentTime() : null;
+        },
       }),
-      [playClip, stopPlayback, fadeOut],
+      [getSafeCurrentTime, playClip, stopPlayback, fadeOut],
     );
 
     useEffect(() => {
@@ -564,7 +634,18 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
       };
     }, [logEvent, pushStatus, updateDebugState]);
 
+    // YouTube names its frame after the video, and browsers show that name beside the pointer:
+    // the answer. The frame gets a neutral name instead, again after every change.
+    const screenRef = useRef<HTMLDivElement | null>(null);
     useEffect(() => {
+      const rename = () => screenRef.current?.querySelectorAll("iframe").forEach((frame) => { if (frame.title !== "Music clip") frame.title = "Music clip"; });
+      const watcher = new MutationObserver(rename);
+      watcher.observe(screenRef.current!, { subtree: true, childList: true, attributes: true, attributeFilter: ["title"] });
+      return () => watcher.disconnect();
+    }, []);
+
+    useEffect(() => {
+      const clearing = clearRef.current;
       logEvent("Player mounted.", { videoId });
 
       return () => {
@@ -575,6 +656,8 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
         clearStopMonitor();
         clearTimePoller();
         clearPlaybackSequenceTimer();
+        window.clearTimeout(clearing.timer);
+        leadRef.current = null;
 
         if (playerRef.current) {
           playerRef.current.destroy();
@@ -645,7 +728,9 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
               retriedRef.current = true;
               runningVideoRef.current = null;
               clearPlaybackSequenceTimer();
-              playbackSequenceTimeoutRef.current = window.setTimeout(() => runPlaybackSequence("retry"), 600);
+              playbackSequenceTimeoutRef.current = window.setTimeout(() => {
+                if (leadRef.current !== null) runAhead(serverNow() + 1000 * (LOAD_SECONDS + startSeconds - leadRef.current)); else runPlaybackSequence("retry");
+              }, 600);
               return;
             }
             updateDebugState((current) => ({
@@ -660,6 +745,7 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
           },
           onStateChange: (event) => {
             const nextState = mapPlaybackState(event.data as YouTubePlayerStateCode);
+            stateRef.current = nextState;
 
             logEvent("State change.", { code: event.data, label: nextState });
             updateDebugState((current) => ({
@@ -683,6 +769,8 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
                 logEvent("Seek correction on play: video started too early.", { currentTime, target });
                 event.target.seekTo(target, true);
               }
+              event.target.unloadModule?.("captions"); // the words of a song would help too much
+              clearSoon();
               loadingVideoRef.current = false;
               runningVideoRef.current = videoId;
             }
@@ -704,11 +792,13 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
     }, [
       applyPlaybackMode,
       clearPlaybackSequenceTimer,
+      clearSoon,
       clearStopMonitor,
       debugState.apiStatus,
       endSeconds,
       logEvent,
       pushStatus,
+      runAhead,
       runPlaybackSequence,
       seamless,
       startSeconds,
@@ -716,11 +806,30 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
       videoId,
     ]);
 
+    // Once it runs ahead it is left alone, even if it is needed a little sooner: every
+    // correction would bring YouTube's buttons back.
+    const ready = debugState.isReady;
+    useEffect(() => {
+      if (!ready || autoPlayRequestKey) return;
+      if (leadTo === null) {
+        if (leadRef.current === null) return;
+        leadRef.current = null;
+        runningVideoRef.current = null;
+        loadingVideoRef.current = false;
+        playerRef.current?.stopVideo();
+        return;
+      }
+      if (leadRef.current !== null) return;
+      const lead = Math.min(LEAD_SECONDS, startSeconds) + LOAD_SECONDS;
+      const timer = window.setTimeout(() => runAhead(leadTo), Math.max(0, leadTo - serverNow() - lead * 1000));
+      return () => window.clearTimeout(timer);
+    }, [autoPlayRequestKey, leadTo, ready, runAhead, startSeconds]);
+
     useEffect(() => {
       // Bug 3 fix: skip cueVideoById while a loadVideoById sequence is in flight.
       // Calling cueVideoById mid-load resets the player's internal startSeconds and
       // causes it to snap to a different (often wrong) position.
-      if (!playerRef.current || !playerReadyRef.current || !videoId || validationMessage || loadingVideoRef.current || (seamless && autoPlayRequestKey)) {
+      if (!playerRef.current || !playerReadyRef.current || !videoId || validationMessage || loadingVideoRef.current || leadRef.current !== null || (seamless && autoPlayRequestKey)) {
         return;
       }
 
@@ -825,7 +934,7 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
           </div>
         ) : null}
 
-        <div className={naked ? "relative h-full w-full overflow-hidden" : "relative aspect-video overflow-hidden rounded-2xl bg-black"}>
+        <div ref={screenRef} className={naked ? "relative h-full w-full overflow-hidden" : "relative aspect-video overflow-hidden rounded-2xl bg-black"}>
           <div ref={playerMountRef} className="h-full w-full" />
 
           {fallbackMessage && !naked ? ( // where it stands alone, the page around it explains

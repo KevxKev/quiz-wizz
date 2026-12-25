@@ -49,7 +49,9 @@ export type TvTempleProps = {
   players: { id: string; nickname: string; answered: boolean }[];
   /** Needed from the reveal on; the page does not know the answer before. */
   reveal?: TempleReveal | null;
-  /** The clip is really running, so its picture may be shown. */
+  /** The clip is really running. */
+  playing: boolean;
+  /** And YouTube's own buttons are gone from it, so its picture may be shown. */
   pictureOn: boolean;
   /** Something went wrong with the video; shown in its place. */
   problem?: string | null;
@@ -133,7 +135,7 @@ function useStageSounds(phase: TemplePhase, startedAt: number | null, countdown:
   useEffect(() => { if (overtaking) playSound("rise"); }, [overtaking]);
 }
 
-export function TvTemple({ phase, startedAt, endsAt = null, secondsLeft, totalSeconds, roundNumber, totalRounds, roomCode, question, options, mode, players, reveal = null, pictureOn, problem, children, onSkip }: TvTempleProps) {
+export function TvTemple({ phase, startedAt, endsAt = null, secondsLeft, totalSeconds, roundNumber, totalRounds, roomCode, question, options, mode, players, reveal = null, playing, pictureOn, problem, children, onSkip }: TvTempleProps) {
   const { scene, calm, board, tablet } = useContext(TvWorldContext);
   const asking = phase === "question", revealing = phase === "reveal" && reveal !== null, worthy = phase === "worthy";
   const screen = useRef<HTMLDivElement>(null);
@@ -159,7 +161,7 @@ export function TvTemple({ phase, startedAt, endsAt = null, secondsLeft, totalSe
   // Appears once the doorway's light has faded, and leaves before the numbers.
   const titled = phase === "opening" && !counting && secondsLeft <= OPENING.countdown + 3;
   const showsPicture = pictureOn && (revealing || worthy || (asking && mode !== "audio-only"));
-  useStageSounds(phase, startedAt, counting && secondsLeft <= 3 ? secondsLeft : 0, votes, overtaking, pictureOn);
+  useStageSounds(phase, startedAt, counting && secondsLeft <= 3 ? secondsLeft : 0, votes, overtaking, playing);
   const flat = scene === "ready" ? undefined : place(FRAMINGS[revealing ? "reveal" : film ? "film" : "question"]);
 
   return (
@@ -173,7 +175,7 @@ export function TvTemple({ phase, startedAt, endsAt = null, secondsLeft, totalSe
           {/* The next round, in a golden ring; it opens for the picture. */}
           {(phase === "intro" || (asking && announced === roundNumber && !calm)) && (
             <div className={css.words}>
-              <div className={css.round} data-gone={asking ? "" : undefined} aria-hidden={asking}>
+              <div className={css.round} data-gone={asking && (showsPicture || problem || mode === "audio-only") ? "" : undefined} aria-hidden={asking}>
                 <svg viewBox="0 0 400 400" aria-hidden>
                   <circle cx="200" cy="200" r="186" /><circle cx="200" cy="200" r="158" />
                   {Array.from({ length: 24 }, (_, i) => <path key={i} d="M191 30v-13h18v13h-12v-7h6" transform={`rotate(${i * 15} 200 200)`} />)}
@@ -300,7 +302,7 @@ export function TempleRehearsal({ only }: { only?: "reveal" | "worthy" }) {
     <TvWorldContext value={EMPTY_STAGE}>
       {(["reveal", "worthy"] as const).filter((phase) => !only || phase === only).map((phase) => (
         <div key={phase} className={css.rehearsal} aria-hidden inert>
-          <TvTemple phase={phase} startedAt={null} secondsLeft={9} totalSeconds={15} roundNumber={2} totalRounds={5} roomCode="ABCDE" question="?" options={["A", "B", "C", "D"]} mode="audio-video" players={[]} reveal={{ correct: 1, title: "Song", artist: "Artist", standings: EXTRAS, votes: [true, false, null] }} pictureOn onSkip={nothing}>{null}</TvTemple>
+          <TvTemple phase={phase} startedAt={null} secondsLeft={9} totalSeconds={15} roundNumber={2} totalRounds={5} roomCode="ABCDE" question="?" options={["A", "B", "C", "D"]} mode="audio-video" players={[]} reveal={{ correct: 1, title: "Song", artist: "Artist", standings: EXTRAS, votes: [true, false, null] }} playing pictureOn onSkip={nothing}>{null}</TvTemple>
         </div>
       ))}
     </TvWorldContext>
