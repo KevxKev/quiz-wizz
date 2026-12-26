@@ -28,7 +28,13 @@ only the database sets it, from the signed login. One account holds one seat in 
 `quiz_entries.owner_id`: empty is the Grand Library, otherwise the account. The Forge writes without an account, so its
 songs are Grand Library songs without any change to it. A browser can read, add, change and delete songs of its own
 account only, and cannot write `owner_id`, `song_id`, `recording_mbid` or `isrcs` at all. The Grand Library cannot be
-read from a browser, not even by its former keeper.
+read from a browser that way.
+
+One account looks after it from inside the game: its library page has a second shelf, *Grand Library*. The way there is
+`grand_songs`, `grand_save` and `grand_remove`, which refuse everybody but the account in `grand_keeper`. That table
+holds one row at most, no browser can read or write it, and the row is set by hand in the database:
+`insert into public.grand_keeper (account_id) select id from auth.users where email = '…';` Hiding the shelf is only
+tidiness; the refusal is in the database. Songs that are set aside (no owner, not active) are not shown there.
 
 Deleting an account deletes its profile, its songs and its list of written questions. Games already played keep their
 players, questions and points; only the link to the account goes.

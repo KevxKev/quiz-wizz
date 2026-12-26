@@ -22,6 +22,8 @@ export type Account = {
   /** All songs in the library, and those a game could play. null: not known yet. */
   songs: number | null;
   playable: number | null;
+  /** Looks after the Grand Library, too. null: not known yet. The database decides; this only shows the way. */
+  keeper: boolean | null;
 };
 
 /** undefined: not known yet (on the server and in the very first moment); null: nobody is signed in. */
@@ -42,7 +44,7 @@ export function getAccountClient() {
     const user = session?.user;
     if (!user) { if (event !== "TOKEN_REFRESHED") { if (now) forgetCopies(now.id); set(null); } return; }
     const same = now?.id === user.id ? now : null;
-    if (!same || same.email !== user.email) set({ playerName: "", createdAt: "", songs: null, playable: null, ...same, id: user.id, email: user.email ?? "" });
+    if (!same || same.email !== user.email) set({ playerName: "", createdAt: "", songs: null, playable: null, keeper: null, ...same, id: user.id, email: user.email ?? "" });
     // Outside the callback: calling Supabase inside it can deadlock.
     if (event !== "TOKEN_REFRESHED") window.setTimeout(() => void refreshAccount(), 0);
     if (language() !== "en" && !user.user_metadata.language) window.setTimeout(tellLanguage, 0);
@@ -66,10 +68,11 @@ export async function refreshAccount(): Promise<Account | null> {
     // The account no longer exists, or was closed.
     if (error.message.includes("no_account")) { await signOut(); return null; }
     logProblem("The profile could not be read.", error);
-    return now;
+    if (now && now.keeper === null) set({ ...now, keeper: false });
+    return now ?? null;
   }
-  const profile = data as { player_name: string; created_at: string; songs: number; playable: number };
-  set({ ...now, playerName: profile.player_name, createdAt: profile.created_at, songs: profile.songs, playable: profile.playable });
+  const profile = data as { player_name: string; created_at: string; songs: number; playable: number; keeper?: boolean };
+  set({ ...now, playerName: profile.player_name, createdAt: profile.created_at, songs: profile.songs, playable: profile.playable, keeper: profile.keeper === true });
   return now;
 }
 

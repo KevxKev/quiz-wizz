@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import { playSound, prepareSounds, TREASURY } from "@/components/host/stage-sounds";
@@ -14,7 +14,9 @@ import { LyreMark } from "@/components/LyreMark";
 import { AccountPanel } from "@/components/account/AccountPanel";
 import { useAccount } from "@/lib/account";
 import { useT } from "@/lib/language";
+import { grandStore, songStore, type SongStore } from "@/lib/song-store";
 
+import { turnTo, type Shelf } from "./memory";
 import css from "./Treasury.module.css";
 
 export type Room = "library" | "scriptorium";
@@ -22,9 +24,16 @@ const NONE: [] = [];
 /** In the preview the links do not leave the page. */
 export const LeadContext = createContext<((href: string) => void) | null>(null);
 
-/** A link between the two rooms, or out of them. */
-export function Way({ href, onNavigate, ...rest }: Omit<ComponentProps<typeof Link>, "href"> & { href: string }) {
-  const lead = useContext(LeadContext);
+/** Which library is open. It is part of the address, so that reloading a page stays in it. */
+const ShelfContext = createContext<Shelf>("own");
+export const useShelf = () => useContext(ShelfContext);
+/** The songs of the open library, unless the page brings its own. */
+export const useStore = (own?: SongStore) => { const shelf = useShelf(); return own ?? (shelf === "grand" ? grandStore : songStore); };
+
+/** A link between the two rooms, or out of them. It stays in the open library unless `shelf` names the other. */
+export function Way({ href: to, shelf, onNavigate, ...rest }: Omit<ComponentProps<typeof Link>, "href"> & { href: string; shelf?: Shelf }) {
+  const lead = useContext(LeadContext), here = useShelf();
+  const href = (shelf ?? here) === "grand" && to !== "/" ? `${to}${to.includes("?") ? "&" : "?"}library=grand` : to;
   return <Link href={href} onNavigate={(event) => { onNavigate?.(event); if (lead) { event.preventDefault(); lead(href); } }} {...rest} />;
 }
 
@@ -102,5 +111,17 @@ function Keeper() {
 }
 /** Both rooms by their address. */
 export function TreasuryRooms({ children }: { children: ReactNode }) {
-  return <Treasury room={usePathname().startsWith("/submit") ? "scriptorium" : "library"} corner={<Keeper />}>{children}</Treasury>;
+  const asked = useSearchParams().get("library") === "grand", keeper = useAccount()?.keeper;
+  const shelf = asked && keeper ? "grand" : "own";
+  return (
+    <ShelfContext value={shelf}>
+      <Treasury room={usePathname().startsWith("/submit") ? "scriptorium" : "library"} corner={<Keeper />}>
+        {!(asked && keeper === null) && <Shelves key={shelf} shelf={shelf}>{children}</Shelves>}
+      </Treasury>
+    </ShelfContext>
+  );
+}
+function Shelves({ shelf, children }: { shelf: Shelf; children: ReactNode }) {
+  useState(() => turnTo(shelf)); // before anything of this library is drawn
+  return <>{children}</>;
 }

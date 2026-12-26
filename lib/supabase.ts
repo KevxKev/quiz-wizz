@@ -69,6 +69,9 @@ const GAME_ERROR_MESSAGES: Record<string, string> = {
   no_songs: "Olympus has no songs yet.",
   game_running: "The game has begun: its songs are settled.",
   no_account: "Please sign in first.",
+  not_keeper: "The Grand Library is not open to this account.",
+  song_gone: "This song is no longer in the Grand Library.",
+  song_unplayable: "A game could not play this song. Check the video, the question and the four answers.",
 };
 
 export function getGameErrorCode(error: unknown): string | null {

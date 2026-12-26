@@ -14,6 +14,7 @@
     "test:catalogue": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-catalogue.mjs",
     "test:game": "node scripts/test-game.mjs",
     "test:graphics": "node scripts/test-graphics.mjs",
+    "test:keeper": "node scripts/test-keeper.mjs",
     "test:language": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-language.mjs",
     "test:rooms": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-rooms.mjs",
     "test:songs": "node scripts/test-songs.mjs",

@@ -6,7 +6,8 @@ import { useMedia } from "@/components/host/WorldStage";
 import { Frame } from "@/components/host/TvWorld";
 import { LyreMark } from "@/components/LyreMark";
 import { correctLetter, fold, formatTime, LETTERS, MODE_NAMES } from "@/lib/song-entry";
-import { isLocalSong, songStore, type SongStore } from "@/lib/song-store";
+import { isLocalSong, type SongStore } from "@/lib/song-store";
+import { useAccount } from "@/lib/account";
 import { inLanguage, say, useT, type Speak } from "@/lib/language";
 import type { PlaybackMode, QuizEntry } from "@/types/game";
 
@@ -15,7 +16,7 @@ import { Icon } from "./Icons";
 import { EVERYTHING, memory, type View } from "./memory";
 import { Modal } from "./Modal";
 import css from "./Treasury.module.css";
-import { Way } from "./Treasury";
+import { useShelf, useStore, Way } from "./Treasury";
 
 const MODES: { value: View["mode"]; label: string }[] = [
   { value: "all", label: "All" }, { value: "audio-only", label: "Audio" }, { value: "video-only", label: "Video" }, { value: "audio-video", label: "Audio + video" },
@@ -25,8 +26,9 @@ const artistOf = (song: QuizEntry, t?: Speak) => song.artist?.trim() || (t ? t("
 const compare = new Intl.Collator("en", { sensitivity: "base", numeric: true }).compare;
 
 /** The song collection: search it, hear it, and take songs to the writing desk. */
-export function Library({ store = songStore }: { store?: SongStore }) {
+export function Library({ store: own }: { store?: SongStore }) {
   const t = useT();
+  const store = useStore(own), grand = useShelf() === "grand", keeper = useAccount()?.keeper;
   const [songs, setSongs] = useState(memory.songs);
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(true);
@@ -101,10 +103,18 @@ export function Library({ store = songStore }: { store?: SongStore }) {
   return (
     <main className={`${css.page} entries-main`}>
       <header className={css.title}>
-        <h1>{t("The Library")}{" "}<span>{t("of the Muses")}</span></h1>
+        <h1>{grand ? t("The Grand Library") : t("The Library")}{" "}<span>{grand ? t("of Olympus") : t("of the Muses")}</span></h1>
         <p role="status">{t.any(news) || (songs === null ? t("Opening the archive…") : songs.length === 1 ? t("1 song in the keeping of the Muses") : t("{n} songs in the keeping of the Muses", { n: songs.length }))}</p>
         <Way href="/submit" className={css.primary}><Icon name="plus" />{t("ADD A SONG")}</Way>
       </header>
+
+      {keeper && !own && (
+        <nav className={css.shelves} aria-label={t("Which library")}>
+          <Way href="/entries" shelf="own" aria-current={grand ? undefined : "page"}>{t("MY LIBRARY")}</Way>
+          <Way href="/entries" shelf="grand" aria-current={grand ? "page" : undefined}>{t("GRAND LIBRARY")}</Way>
+          {grand && <p>{t("Every game draws from these songs. What you change here changes for everybody.")}</p>}
+        </nav>
+      )}
 
       <div className={css.tools} role="search">
         <label className={css.search}>
@@ -233,7 +243,7 @@ function Overview({ songs }: { songs: QuizEntry[] }) {
 }
 
 function Farewell({ song, remove, onRemoved, onClose }: { song: QuizEntry; remove: SongStore["remove"]; onRemoved: () => void; onClose: () => void }) {
-  const t = useT();
+  const t = useT(), grand = useShelf() === "grand";
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const confirm = async () => {
@@ -252,7 +262,7 @@ function Farewell({ song, remove, onRemoved, onClose }: { song: QuizEntry; remov
       <Frame className={css.farewell}>
         <h2>{t("Delete this song?")}</h2>
         <div><Still videoId={song.youtube_video_id} /><p><strong>{nameOf(song, t)}</strong><span>{artistOf(song, t)}</span></p></div>
-        <p>{t("It leaves the Library for good. This can't be undone.")}</p>
+        <p>{grand ? t("It leaves the Grand Library, and with it every future game. This can't be undone.") : t("It leaves the Library for good. This can't be undone.")}</p>
         {problem && <p className={css.warning} role="alert">{t.any(problem)}</p>}
         <footer>
           <button type="button" className={css.quiet} autoFocus onClick={onClose}>{t("KEEP IT")}</button>

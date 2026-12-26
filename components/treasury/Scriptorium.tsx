@@ -6,7 +6,7 @@ import { playSound } from "@/components/host/stage-sounds";
 import { Frame } from "@/components/host/TvWorld";
 import { LyreMark } from "@/components/LyreMark";
 import { CLIP_SECONDS, correctLetter, formatTime, LETTERS, MODE_NAMES, parseTime, startIn, videoIdIn, type Letter } from "@/lib/song-entry";
-import { isLocalSong, songStore, type SongStore } from "@/lib/song-store";
+import { isLocalSong, type SongStore } from "@/lib/song-store";
 import { language, say, useT, writtenIn, type Language } from "@/lib/language";
 import { commonQuestion } from "@/lib/language/questions";
 import type { PlaybackMode, QuizEntry } from "@/types/game";
@@ -15,7 +15,7 @@ import { Clip, Still } from "./Clip";
 import { Icon } from "./Icons";
 import { memory, type Form } from "./memory";
 import css from "./Treasury.module.css";
-import { Way } from "./Treasury";
+import { useShelf, useStore, Way } from "./Treasury";
 
 const EMPTY: Form = { video: "", start: "0:00", mode: "audio-only", title: "", artist: "", category: "Music", creator: "", prompt: "Which song is currently playing?", options: ["", "", "", ""], correct: "A", from: "en", prompt2: "", options2: ["", "", "", ""] };
 /** A new song asks in the language of whoever writes it. */
@@ -34,8 +34,9 @@ const formOf = (song: QuizEntry): Form => { const from = writtenIn(song.translat
 const same = (a: Form, b: Form) => JSON.stringify(a) === JSON.stringify(b);
 
 /** The writing desk: a new song, or with `id` one from the Library. */
-export function Scriptorium({ id, store = songStore }: { id: string | null; store?: SongStore }) {
+export function Scriptorium({ id, store: own }: { id: string | null; store?: SongStore }) {
   const t = useT();
+  const store = useStore(own), grand = useShelf() === "grand";
   const [song, setSong] = useState<QuizEntry | "missing" | null>(() => memory.songs?.find((other) => other.id === id) ?? null);
   // Always the newest version, also when the Library has just shown an older one.
   useEffect(() => {
@@ -49,7 +50,7 @@ export function Scriptorium({ id, store = songStore }: { id: string | null; stor
     <main className={`${css.page} submit-main`} data-desk>
       <header className={css.title}>
         <h1>{t("The Scriptorium")}</h1>
-        <p>{id ? t("Rework a song from the Library") : t("Compose a new challenge for Olympus")}</p>
+        <p>{grand ? (id ? t("Rework a song of the Grand Library, for every game") : t("Compose a new song for the Grand Library, for every game")) : id ? t("Rework a song from the Library") : t("Compose a new challenge for Olympus")}</p>
       </header>
       {id && song === null ? <p className={css.fetching} role="status">{t("Bringing the song to the desk…")}</p>
         : id && song === "missing" ? (

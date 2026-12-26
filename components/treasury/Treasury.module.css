@@ -87,6 +87,14 @@ html:has(.treasury) { background: #070b2a; scrollbar-color: #6d5a34 #0a0e30; }
 .treasury .danger { color: var(--rose); border: 1px solid rgba(255, 140, 126, 0.5); background: rgba(92, 24, 40, 0.5); }
 .danger:hover:not(:disabled) { background: rgba(138, 34, 48, 0.75); }
 
+/* Only the keeper of the Grand Library sees these. */
+.shelves { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 14px; }
+.shelves a { display: grid; place-items: center; min-height: 44px; padding: 0 20px; font-size: 14px; font-weight: 700; letter-spacing: 0.08em; color: var(--mist); border: 1px solid var(--gold-soft); background: rgba(9, 13, 42, 0.88); }
+.shelves a + a { margin-left: -17px; }
+.shelves a:hover { color: var(--star); }
+.shelves a[aria-current] { color: #ffe2a0; background: rgba(110, 74, 30, 0.9); box-shadow: inset 0 0 0 1px var(--gold); }
+.shelves p { font-size: 15px; text-shadow: 0 1px 6px #050820, 0 0 16px #050820; }
+
 /* ── Search and filters ──────────────────────────────────── */
 .tools { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 10px; margin: 0 -10px 14px; padding: 10px; background: linear-gradient(rgba(8, 12, 40, 0.97), rgba(8, 12, 40, 0.93)); border: 1px solid var(--gold-soft); }
 .search { position: relative; flex: 1 1 260px; min-width: 0; }

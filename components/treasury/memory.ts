@@ -12,17 +12,19 @@ export type Form = {
 };
 export const EVERYTHING: View = { search: "", mode: "all", category: "", sort: "newest" };
 
+/** Whose songs are on the shelves: one's own, or for its keeper the Grand Library. */
+export type Shelf = "own" | "grand";
+const blank = () => ({ songs: null as QuizEntry[] | null, view: EVERYTHING, selected: null as string | null, scroll: 0, saved: null as string | null, drafts: new Map<string, Form>() });
+
 /** What the two pages remember while the tab is open, so that going from one to the other and
     back loses nothing: neither the place in the list nor a half-written song. */
 export const memory = {
-  songs: null as QuizEntry[] | null,
-  view: EVERYTHING,
-  selected: null as string | null,
-  scroll: 0,
-  /** The song that was just saved; the Library points it out once. */
-  saved: null as string | null,
-  /** Unsaved forms, by the ID of the song, or "new". */
-  drafts: new Map<string, Form>(),
+  /** `saved`: the song that was just saved; the Library points it out once.
+      `drafts`: unsaved forms, by the ID of the song, or "new". */
+  ...blank(),
+  shelf: "own" as Shelf,
+  /** The other library, as it was left. */
+  away: blank(),
   /** Whose memory this is. */
   owner: null as string | null,
 };
@@ -30,6 +32,12 @@ export const memory = {
 /** Somebody else is signed in now: nothing of the one before is left. */
 export function rememberFor(owner: string) {
   if (memory.owner === owner) return;
-  memory.drafts.clear();
-  Object.assign(memory, { songs: null, view: EVERYTHING, selected: null, scroll: 0, saved: null, owner });
+  Object.assign(memory, blank(), { shelf: "own", away: blank(), owner });
+}
+
+/** From one library to the other: each keeps its own place, search and half-written songs. */
+export function turnTo(shelf: Shelf) {
+  if (memory.shelf === shelf) return;
+  const { songs, view, selected, scroll, saved, drafts } = memory;
+  Object.assign(memory, memory.away, { shelf, away: { songs, view, selected, scroll, saved, drafts } });
 }

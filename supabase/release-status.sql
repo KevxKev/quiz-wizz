@@ -13,5 +13,6 @@ select step, case when done then 'yes' else 'NOT YET' end as done from (values
   (11, '20261226110000_divine_mix', to_regclass('public.game_songs') is not null and to_regprocedure('public.host_set_catalogue(uuid,text)') is not null),
   (12, '20261227100000_two_tongues', to_regprocedure('public.keep_translations()') is not null),
   (13, '20261228100000_dead_songs', to_regprocedure('public.host_replace_song(uuid,text,text[])') is not null),
-  (14, 'Songs in the collection: ' || (select count(*) from public.quiz_entries), true)
+  (14, '20261229100000_grand_keeper', to_regprocedure('public.grand_save(jsonb,uuid)') is not null),
+  (15, 'Songs in the collection: ' || (select count(*) from public.quiz_entries), true)
 ) as steps (number, step, done) order by number;
