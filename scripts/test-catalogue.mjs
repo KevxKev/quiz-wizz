@@ -320,6 +320,23 @@ async function rule() {
   check("its session is worth nothing any more", (await rpc("my_profile", {}, kev.pass)).error === "no_account" && ((await call("/rest/v1/quiz_entries?limit=1", { pass: kev.pass })).data?.length ?? 0) === 0);
 }
 
+/** Songs that were moved to the Grand Library count in full, also for whoever wrote them. */
+async function nobodys() {
+  const tv = await guestPass(), room = await openRoom(tv, 5), una = await newAccount("Una");
+  const grand = await stored("quiz_entries?owner_id=is.null&is_active=is.true&answer_key=neq.&select=song_id,youtube_video_id,answer_key&order=id");
+  const seen = new Set(), wrote = grand.map((s) => ({ ...s, account_id: una.id })).filter((s) => { const key = JSON.stringify(s); return !seen.has(key) && seen.add(key); });
+  await db("authored_questions", { method: "POST", body: wrote });
+  await rpc("host_set_catalogue", { p_room_id: room.id, p_catalogue: "grand" }, tv);
+  const p = await enter(room, "Una", una, true);
+  await start(room, tv, 5);
+  const game = await list(room);
+  for (let i = 0; i < 8; i += 1) { const r = (await db(`rooms?id=eq.${room.id}`))[0]; if (r.status === "clip_playing") break; await rpc("advance_room", { p_room_id: room.id, p_from_status: r.status, p_round_id: r.current_round_id, p_winner_name: null }, tv); }
+  const { current_round_id } = (await db(`rooms?id=eq.${room.id}`))[0];
+  await rpc("submit_answer", { ...proof(p), p_round_id: current_round_id, p_answer: game[0].correct_answer });
+  const [answer] = await db(`answers?round_id=eq.${current_round_id}`);
+  check("a Grand Library song is nobody's: full points also for whoever once wrote it", game.length === 5 && game.every((g) => g.source === "grand" && g.author_ids.length === 0 && g.contributor_name === null) && answer.points > 100 && answer.rule === null, `${answer.points}`);
+}
+
 // ── 5. Eight players, fifty rounds, every point calculated a second time ────
 async function marathon() {
   const tv = await guestPass(), room = await openRoom(tv, 50);
@@ -374,6 +391,7 @@ try {
   await selection();
   await shortages();
   await rule();
+  await nobodys();
   await marathon();
 } catch (error) {
   check("the test ran to its end", false, error.stack);

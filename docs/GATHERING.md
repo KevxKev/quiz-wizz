@@ -72,7 +72,8 @@ switch anybody's library on: that is each player's own answer on their phone, fo
 At the start the database notes for every song who brought it (`contributor_player_id`) and everybody who has ever
 written this question (`author_ids`, from `authored_questions`, which survives changes and deletions).
 For them a right answer is worth **75**: half of the most anybody can get (150), whatever their speed. A wrong one is
-worth 0. The points are stored with the answer (`answers.points`), and all screens and rankings add up exactly those.
+worth 0. Songs from the Grand Library belong to nobody: they count in full for everybody, also for whoever wrote them
+before they were moved there. The points are stored with the answer (`answers.points`), and all screens and rankings add up exactly those.
 
 ## What is told to whom, and when
 
