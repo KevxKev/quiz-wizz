@@ -67,6 +67,15 @@ library and the same artist close together. A rematch draws again and avoids the
 The TV can choose another mix in the lobby: **Grand Library Only**, or **Among Friends** (about 70 % personal). It cannot
 switch anybody's library on: that is each player's own answer on their phone, for this room, until the game starts.
 
+### No song twice
+
+`heard_songs` remembers what was played, and when, for every TV (its guest pass, which survives MAIN MENU and other
+evenings) and for every player with an account, also on somebody else's TV. A song is written down once its clip has been
+played. `start_game` looks at the TV and everybody present: first what none of them knows, then what was longest ago (at
+random within the oldest quarter), never by how often. The same recording under another name, or with another question,
+counts as known. The shares of the table above come first: a small personal library repeats itself sooner than the Grand
+Library. Clearing the browser's data makes a TV forget; an account does not forget.
+
 ## The Muse's Rule
 
 At the start the database notes for every song who brought it (`contributor_player_id`) and everybody who has ever

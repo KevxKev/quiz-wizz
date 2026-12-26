@@ -85,7 +85,7 @@ async function libraries() {
   check("the owner may change and delete their own", edited.data?.[0]?.title === "A new title" && (await remove(mine.id, kev.pass)).data?.length === 1);
 
   const closed = [];
-  for (const table of ["profiles", "songs", "authored_questions", "game_songs", "answers", "players", "rooms", "room_players", "rounds", "round_secrets", "player_secrets", "return_requests", "app_admins"]) {
+  for (const table of ["profiles", "songs", "authored_questions", "game_songs", "heard_songs", "answers", "players", "rooms", "room_players", "rounds", "round_secrets", "player_secrets", "return_requests", "app_admins"]) {
     for (const pass of [undefined, guest, kev.pass]) { const r = await call(`/rest/v1/${table}?limit=1`, { pass }); if (r.ok && r.data.length) closed.push(table); }
   }
   check("no other table can be read by anybody", closed.length === 0, closed.join(", "));
@@ -337,6 +337,56 @@ async function nobodys() {
   check("a Grand Library song is nobody's: full points also for whoever once wrote it", game.length === 5 && game.every((g) => g.source === "grand" && g.author_ids.length === 0 && g.contributor_name === null) && answer.points > 100 && answer.rule === null, `${answer.points}`);
 }
 
+/** What was heard does not come back while there is anything else, whatever room or evening it is. */
+async function memory() {
+  const tv = await guestPass(), who = await newAccount("Ada"), now = async (room) => (await db(`rooms?id=eq.${room.id}`))[0];
+  const heard = (id) => stored(`heard_songs?viewer_id=eq.${id}&order=quiz_entry_id`), self = async (pass) => (await db(`rooms?id=eq.${(await openRoom(pass)).id}`))[0].host_user_id;
+  const step = async (room, pass) => { const r = await now(room); await rpc("advance_room", { p_room_id: room.id, p_from_status: r.status, p_round_id: r.current_round_id, p_winner_name: null }, pass); };
+  const until = async (room, pass, status, n) => { for (let i = 0; i < 40; i += 1) { const r = await now(room); if (r.status === status && r.current_round_number === n) return; await step(room, pass); } throw new Error(`never ${status} ${n}`); };
+  const evening = async (pass, account, name) => { const room = await openRoom(pass, 50); await rpc("host_set_catalogue", { p_room_id: room.id, p_catalogue: "grand" }, pass); if (account) await enter(room, name, account, false); return room; };
+
+  // A real game, left after two songs; the first video of the second round is refused.
+  const room = await evening(tv, who, "Ada"), me = await self(tv);
+  await start(room, tv, 5);
+  await until(room, tv, "clip_playing", 1);
+  check("a song counts as heard only when its clip was played", (await heard(me)).length === 0);
+  await until(room, tv, "revealed", 1);
+  const late = await newAccount("Late II"); await enter(room, "Later", late, false);
+  await until(room, tv, "clip_playing", 2);
+  const refused = (await list(room))[1];
+  await rpc("host_replace_song", { p_room_id: room.id, p_video: refused.youtube_video_id, p_refused: [refused.youtube_video_id] }, tv);
+  await until(room, tv, "revealed", 2);
+  const shown = (await list(room)).slice(0, 2).map((s) => s.quiz_entry_id).sort(), ids = async (id) => JSON.stringify((await heard(id)).map((h) => h.quiz_entry_id).sort());
+  check("the TV and the player remember the two songs that were shown, not the refused one nor those to come", await ids(me) === JSON.stringify(shown) && await ids(who.id) === JSON.stringify(shown) && !shown.includes(refused.quiz_entry_id));
+  check("whoever came later knows only the second", await ids(late.id) === JSON.stringify([(await list(room))[1].quiz_entry_id]));
+
+  // Evening after evening, each in a new room. Playing every clip would take long: the memory is written as the game writes it.
+  let clock = Date.now() + 1000;
+  const play = async (pass, viewers, account, name) => {
+    const at = await evening(pass, account, name); const { error } = await start(at, pass, 50); if (error) throw new Error(error);
+    const game = await list(at); clock += 60000;
+    for (const id of viewers) await call("/rest/v1/heard_songs", { method: "POST", admin: true, body: game.map((s) => ({ viewer_id: id, quiz_entry_id: s.quiz_entry_id, heard_at: new Date(clock).toISOString() })), prefer: "resolution=merge-duplicates" });
+    return game;
+  };
+  const bank = new Set((await stored("quiz_entries?owner_id=is.null&is_active=is.true&select=song_id,id&order=id")).map((s) => s.song_id ?? s.id)).size;
+  const known = new Set((await stored(`quiz_entries?id=in.(${shown.join(",")})&select=song_id,id&order=id`)).map((s) => s.song_id)), games = [], repeats = [];
+  for (let i = 0; i < Math.floor((bank - 2) / 50) + 3; i += 1) { const g = await play(tv, [me], who, "Ada"); games.push(g); repeats.push(g.filter((s) => known.has(s.song_id)).length); g.forEach((s) => known.add(s.song_id)); }
+  const fresh = Math.floor((bank - 2) / 50);
+  check("new rooms and all: nothing comes twice until every song was heard", fresh >= 3 && repeats.slice(0, fresh).every((n) => n === 0), `${bank} songs, repeats ${repeats.join(" ")}`);
+  check("in the game after, only as many as are missing", repeats[fresh] <= 50 - (bank - 2 - fresh * 50) + 3, `${repeats[fresh]}`);
+  const last = (g, n) => g.filter((s) => games[n].some((o) => o.song_id === s.song_id)).length;
+  check("then the oldest come back, not the latest", last(games[fresh + 1], fresh) === 0 && last(games[fresh + 1], fresh - 1) <= 5 && last(games[fresh + 1], 0) > 10, `${games.slice(0, fresh + 1).map((_, n) => last(games[fresh + 1], n)).join(" ")}`);
+  const [brandNew] = await addGrand([song()]);
+  check("a song that was just added comes at once", (await play(tv, [me])).some((s) => s.quiz_entry_id === brandNew.id));
+  check("and not again the next time", !(await play(tv, [me])).some((s) => s.quiz_entry_id === brandNew.id));
+
+  // Somebody else's TV.
+  const other = await guestPass(), ada = await newAccount("Ada II"), first = await play(tv, [ada.id]);
+  const visit = await play(other, [], ada, "Ada II"), alone = await play(other, []);
+  const again2 = (g) => g.filter((s) => first.some((o) => o.song_id === s.song_id)).length;
+  check("an account takes its memory to another TV, which itself knows nothing yet", again2(visit) === 0 && again2(alone) > 0, `${again2(visit)} and ${again2(alone)}`);
+}
+
 // ── 5. Eight players, fifty rounds, every point calculated a second time ────
 async function marathon() {
   const tv = await guestPass(), room = await openRoom(tv, 50);
@@ -392,6 +442,7 @@ try {
   await shortages();
   await rule();
   await nobodys();
+  await memory();
   await marathon();
 } catch (error) {
   check("the test ran to its end", false, error.stack);
