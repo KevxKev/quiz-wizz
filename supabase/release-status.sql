@@ -16,5 +16,6 @@ select step, case when done then 'yes' else 'NOT YET' end as done from (values
   (14, '20261229100000_grand_keeper', to_regprocedure('public.grand_save(jsonb,uuid)') is not null),
   (15, '20261230100000_grand_is_nobodys', coalesce((select prosrc like '%belongs%to nobody%' from pg_proc where oid = to_regprocedure('public._draw_game(uuid,integer,integer,uuid[])')), false)),
   (16, '20261231100000_heard_songs', to_regclass('public.heard_songs') is not null and to_regprocedure('public.remember_heard()') is not null),
-  (17, 'Songs in the collection: ' || (select count(*) from public.quiz_entries), true)
+  (17, '20270101100000_older_half', coalesce((select prosrc like '%ntile(2)%' from pg_proc where oid = to_regprocedure('public._draw_game(uuid,integer,integer,uuid[])')), false)),
+  (18, 'Songs in the collection: ' || (select count(*) from public.quiz_entries), true)
 ) as steps (number, step, done) order by number;

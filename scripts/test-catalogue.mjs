@@ -375,7 +375,13 @@ async function memory() {
   check("new rooms and all: nothing comes twice until every song was heard", fresh >= 3 && repeats.slice(0, fresh).every((n) => n === 0), `${bank} songs, repeats ${repeats.join(" ")}`);
   check("in the game after, only as many as are missing", repeats[fresh] <= 50 - (bank - 2 - fresh * 50) + 3, `${repeats[fresh]}`);
   const last = (g, n) => g.filter((s) => games[n].some((o) => o.song_id === s.song_id)).length;
-  check("then the oldest come back, not the latest", last(games[fresh + 1], fresh) === 0 && last(games[fresh + 1], fresh - 1) <= 5 && last(games[fresh + 1], 0) > 10, `${games.slice(0, fresh + 1).map((_, n) => last(games[fresh + 1], n)).join(" ")}`);
+  check("then the oldest come back, not the latest", last(games[fresh + 1], fresh) === 0 && last(games[fresh + 1], fresh - 1) <= 8 && last(games[fresh + 1], 0) > 10, `${games.slice(0, fresh + 1).map((_, n) => last(games[fresh + 1], n)).join(" ")}`);
+  // Two more cycles: neither the same order nor the same songs together, and nothing right after itself.
+  for (let i = 0; i < 2 * (fresh + 1); i += 1) games.push(await play(tv, [me], who, "Ada"));
+  const later = games.slice(fresh + 1), follows = (g) => g.slice(1).map((s, i) => `${g[i].song_id}>${s.song_id}`);
+  const alike = later.map((g, i) => Math.max(...games.slice(0, fresh + 1 + i).map((_, n) => last(g, n)))), order = later.map((g, i) => Math.max(...games.slice(0, fresh + 1 + i).map((o) => { const old = new Set(follows(o)); return follows(g).filter((x) => old.has(x)).length; })));
+  check("cycle after cycle no game is like one before, in its songs or their order", Math.max(...alike) <= 40 && Math.max(...order) <= 4, `of 50, shared at most ${alike.join(" ")}; same neighbours at most ${order.join(" ")}`);
+  check("and no song comes back in the next game", later.every((g, i) => last(g, fresh + i) === 0));
   const [brandNew] = await addGrand([song()]);
   check("a song that was just added comes at once", (await play(tv, [me])).some((s) => s.quiz_entry_id === brandNew.id));
   check("and not again the next time", !(await play(tv, [me])).some((s) => s.quiz_entry_id === brandNew.id));

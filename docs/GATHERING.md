@@ -71,8 +71,8 @@ switch anybody's library on: that is each player's own answer on their phone, fo
 
 `heard_songs` remembers what was played, and when, for every TV (its guest pass, which survives MAIN MENU and other
 evenings) and for every player with an account, also on somebody else's TV. A song is written down once its clip has been
-played. `start_game` looks at the TV and everybody present: first what none of them knows, then what was longest ago (at
-random within the oldest quarter), never by how often. The same recording under another name, or with another question,
+played. `start_game` looks at the TV and everybody present: first what none of them knows, then by chance from the
+older half of the rest, so that no fixed order or fixed group of songs comes back; never by how often. The same recording under another name, or with another question,
 counts as known. The shares of the table above come first: a small personal library repeats itself sooner than the Grand
 Library. Clearing the browser's data makes a TV forget; an account does not forget.
 
