@@ -463,6 +463,7 @@ async function screens() {
   console.log("\nA slow and broken network");
   await tv.keyboard.press("Escape");
   await press(tv, "START GAME");
+  await tv.getByRole("button", { name: "START ANYWAY" }).click({ timeout: 1500 }).catch(() => {}); // asked when somebody is not ready
   // Every third reading of the TV hangs for up to four seconds, while the game goes on quickly.
   let reading = 0;
   await tv.context().route(/rpc\/host_state/, async (route) => { reading += 1; if (reading % 3 === 0) { const answer = await route.fetch().catch(() => null); await sleep(2000 + Math.random() * 2000); if (answer) await route.fulfill({ response: answer }).catch(() => {}); } else await route.continue().catch(() => {}); });
@@ -535,6 +536,7 @@ async function fullHouse() {
   await tv.screenshot({ path: `${SCREENSHOTS}/players-8.png` });
   await press(tv, "CLOSE");
   await press(tv, "START GAME");
+  await tv.getByRole("button", { name: "START ANYWAY" }).click({ timeout: 1500 }).catch(() => {}); // asked when somebody is not ready
   check("the game starts with 8", await until(async () => (await roomNow(id)).status !== "lobby", 6000));
 }
 

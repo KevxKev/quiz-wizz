@@ -67,18 +67,18 @@ export function PhoneNotice({ title, message, busy = false, action, children }: 
 }
 
 // ── Lobby ────────────────────────────────────────────────────────────────────
-const ROUND_CHOICES = [5, 25, 50] as const;
-export type RoundChoice = (typeof ROUND_CHOICES)[number];
 const AFTER_LOBBY: readonly Place[] = ["hall-night", "worthy", "hall"];
 
 export type PhoneLobbyProps = Common & {
-  code: string; nickname: string; ready: boolean; readyCount: number; players: number; totalRounds: number;
+  code: string; nickname: string; ready: boolean; readyCount: number; players: number;
   /** Only for a registered player. */
   music?: OwnSongs | null;
-  onReady: () => void; onSelectRounds: (rounds: RoundChoice) => void; onStart: () => void;
+  onReady: () => void;
 };
-/** The player's own brazier at the foot of the temple. READY sets it alight in gold, here and on the TV. */
-export function PhoneLobby({ code, nickname, ready, readyCount, players, totalRounds, music, onReady, onSelectRounds, onStart, notice, good }: PhoneLobbyProps) {
+/** The player's own brazier at the foot of the temple. READY sets it alight in gold, here and on the TV.
+    The TV alone starts the game and chooses its length: a phone in a pocket or a child's hand
+    must not begin it while others are still joining. */
+export function PhoneLobby({ code, nickname, ready, readyCount, players, music, onReady, notice, good }: PhoneLobbyProps) {
   const t = useT();
   return (
     <PhoneShell place="temple" mood={ready ? "gold" : "night"} next={AFTER_LOBBY} notice={notice} good={good} header={<RoomChip code={code} />}>
@@ -92,16 +92,9 @@ export function PhoneLobby({ code, nickname, ready, readyCount, players, totalRo
         <div className={css.controls}>
           <p className={css.state} role="status">{ready ? t("READY ✓") : t("Your flame is waiting")}<small>{t("{n} of {all} flames are gold", { n: readyCount, all: players })}</small></p>
           {ready ? (
-            <>
-              <div className={css.rounds} role="group" aria-label={t("Rounds")}>
-                <span>{t("ROUNDS")}</span>
-                {ROUND_CHOICES.map((n) => <button key={n} type="button" aria-pressed={totalRounds === n} onClick={() => onSelectRounds(n)}>{n}</button>)}
-              </div>
-              <PhoneButton onClick={onStart}>{t("START GAME")}</PhoneButton>
-            </>
+            <div className={css.begins}><Waiting /><p>{t("The game starts on the TV")}</p></div>
           ) : (
             <>
-              {/* As tall as the round choice that comes later, so that the flame never moves. */}
               <p className={css.hint}>{t("Light it when you are ready to play")}</p>
               <PhoneButton kind="flame" onClick={onReady}>{t("I'M READY")}</PhoneButton>
             </>

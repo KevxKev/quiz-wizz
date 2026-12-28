@@ -37,8 +37,20 @@ type YouTubePlayerInstance = {
   getCurrentTime: () => number;
   getDuration?: () => number;
   unloadModule?: (name: string) => void;
+  setOption?: (module: string, option: string, value: unknown) => void;
   destroy: () => void;
 };
+
+// The words of a song would help too much. YouTube shows captions to whoever has them switched on,
+// whatever cc_load_policy says, and loads them anew with each video: so they go each time.
+function dropCaptions(player: YouTubePlayerInstance) {
+  try {
+    player.setOption?.("captions", "track", {});
+    player.unloadModule?.("captions");
+  } catch {
+    // no captions here
+  }
+}
 
 type YouTubePlayerEvent = {
   data: number;
@@ -59,6 +71,7 @@ declare global {
             onReady?: (event: YouTubePlayerEvent) => void;
             onError?: (event: YouTubePlayerEvent) => void;
             onStateChange?: (event: YouTubePlayerEvent) => void;
+            onApiChange?: (event: YouTubePlayerEvent) => void;
           };
         },
       ) => YouTubePlayerInstance;
@@ -749,6 +762,7 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
             pushStatus(errorMessage);
             onRefusedRef.current?.(videoId);
           },
+          onApiChange: (event) => dropCaptions(event.target),
           onStateChange: (event) => {
             const nextState = mapPlaybackState(event.data as YouTubePlayerStateCode);
             stateRef.current = nextState;
@@ -775,7 +789,7 @@ export const TimedYouTubePlayer = forwardRef<TimedYouTubePlayerHandle, TimedYouT
                 logEvent("Seek correction on play: video started too early.", { currentTime, target });
                 event.target.seekTo(target, true);
               }
-              event.target.unloadModule?.("captions"); // the words of a song would help too much
+              dropCaptions(event.target);
               clearSoon();
               loadingVideoRef.current = false;
               runningVideoRef.current = videoId;

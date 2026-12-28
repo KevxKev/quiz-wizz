@@ -514,8 +514,7 @@ function HostScreen() {
   }, [players, room?.status, isAdvancingPhase]);
 
   // ── AUTO-ADVANCE 4: all players ready in lobby ───────────────────────────────────────
-  // NOTE: auto-start removed — host (or any player via the phone START GAME button) must
-  // manually press START GAME so a single player can't accidentally start the game.
+  // There is none: only START GAME on the TV begins a game, never a phone (TvLobby.tsx).
   // ── AUTO-ADVANCE 5: all players vote to play again ──────────────────────────────────
   // When the game is finished and every player has tapped "Play Again", restart automatically.
   useEffect(() => {

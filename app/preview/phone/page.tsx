@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 
 import { PhoneJoin } from "@/components/phone/PhoneJoin";
-import { PhoneHall, PhoneLobby, PhoneNotice, PhoneOpening, PhoneQuestion, PhoneReveal, PhoneStandings, PhoneWorthy, type RoundChoice } from "@/components/phone/PhoneScreens";
+import { PhoneHall, PhoneLobby, PhoneNotice, PhoneOpening, PhoneQuestion, PhoneReveal, PhoneStandings, PhoneWorthy } from "@/components/phone/PhoneScreens";
 import { PhoneReturn } from "@/components/phone/PhoneReturn";
 import { PhoneStage } from "@/components/phone/PhoneShell";
 import { phoneMarksFor } from "@/lib/ceremony";
@@ -29,7 +29,6 @@ function Screens() {
   const [typed, setTyped] = useState({ code: params.get("room") ?? "KEU8D", name: "" });
   const [crossing, setCrossing] = useState(false);
   const [ready, setReady] = useState(params.has("ready") || params.has("voted"));
-  const [rounds, setRounds] = useState<RoundChoice>(5);
   const [picked, setPicked] = useState<string | null>(params.get("picked"));
   const [vote, setVote] = useState<boolean | null>(params.has("voted") ? true : null);
   const [answer, setAnswer] = useState(params.get("answer") ?? "right");
@@ -54,7 +53,7 @@ function Screens() {
   const screen = (() => {
     switch (state) {
       case "join": return <PhoneJoin roomCode={typed.code} nickname={typed.name} onRoomCode={(code) => setTyped((t) => ({ ...t, code }))} onNickname={(n) => setTyped((t) => ({ ...t, name: n }))} account={registered ? { playerName: "Kev", songs } : null} onAccount={() => {}} onJoin={() => setCrossing(true)} joining={false} crossing={crossing} problem={params.has("problem") ? "Nickname already taken in this room." : ""} />;
-      case "lobby": return <PhoneLobby code="KEU8D" nickname={name} ready={ready} readyCount={(ready ? 1 : 0) + 3} players={players} totalRounds={rounds} music={music} onReady={() => setReady(true)} onSelectRounds={setRounds} onStart={() => go("opening")} />;
+      case "lobby": return <PhoneLobby code="KEU8D" nickname={name} ready={ready} readyCount={(ready ? 1 : 0) + 3} players={players} music={music} onReady={() => setReady(true)} />;
       case "opening": return <PhoneOpening key={at} round={1} totalRounds={5} secondsLeft={left} since={0} />;
       case "intro": return <PhoneOpening round={Number(params.get("round") ?? 3)} totalRounds={5} secondsLeft={1} since={0} />;
       case "question": return <PhoneQuestion round={2} totalRounds={5} question={long ? "Which legendary artist recorded this song for the soundtrack of a film from the nineties?" : "What is the name of this song?"} options={options} selected={picked} secondsLeft={left} startsAt={at} endsAt={at + seconds * 1000} clockKnown problem={params.has("problem") ? "Too late: this round is closed." : null} onAnswer={setPicked} />;
@@ -66,7 +65,7 @@ function Screens() {
       case "already": return <PhoneReturn step="already" nickname={name} onContinue={() => go("lobby")} onOther={() => go("join")} />;
       case "waiting": return <PhoneReturn step="waiting" nickname={name} number={47} problem={params.has("problem") ? "Connection lost. Trying again…" : ""} onCancel={() => go("join")} />;
       case "removed": return <PhoneNotice title="You have left Olympus" message="The host removed you from this room. You can ask to come back with the same name." action={{ label: "JOIN AGAIN", href: "/preview/phone" }} />;
-      case "notice": return <PhoneLobby code="KEU8D" nickname={name} ready readyCount={4} players={8} totalRounds={rounds} onReady={() => {}} onSelectRounds={setRounds} onStart={() => {}} notice={params.has("good") ? "Connected again" : "Someone asks the host to play as you. Is it not you? Tell the host!"} good={params.has("good")} />;
+      case "notice": return <PhoneLobby code="KEU8D" nickname={name} ready readyCount={4} players={8} onReady={() => {}} notice={params.has("good") ? "Connected again" : "Someone asks the host to play as you. Is it not you? Tell the host!"} good={params.has("good")} />;
       case "loading": return <PhoneNotice title="One moment" message="Finding your place on Olympus" busy />;
       case "expired": return <PhoneNotice title="This room has closed" message="If the night goes on, the code of the new room is on the TV." action={{ label: "JOIN AGAIN", href: "/preview/phone" }} />;
       case "offline": return <PhoneNotice title="Olympus is out of reach" message="No connection to the game. Check your Wi-Fi and try again." action={{ label: "TRY AGAIN", onClick: () => go("loading") }} />;

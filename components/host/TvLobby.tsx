@@ -98,6 +98,15 @@ export function TvLobby({ roomCode, joinUrl, qrText, players, totalRounds, creat
   const seated = players.slice(0, PLACES);
   const readyCount = players.filter((p) => p.is_ready).length;
   const everyoneReady = players.length > 0 && readyCount === players.length;
+  // Nobody is left behind by one stray click: while someone is not ready, START GAME asks once more.
+  const [asking, setAsking] = useState(false);
+  const waitingFor = players.length - readyCount, unsure = asking && waitingFor > 0;
+  useEffect(() => {
+    if (!asking) return;
+    const timer = window.setTimeout(() => setAsking(false), 6000);
+    return () => window.clearTimeout(timer);
+  }, [asking]);
+  const start = () => { if (waitingFor > 0 && !asking) setAsking(true); else { setAsking(false); onStart(); } };
   const shortUrl = joinUrl.replace(/^https?:\/\//, "");
 
   return (
@@ -154,7 +163,7 @@ export function TvLobby({ roomCode, joinUrl, qrText, players, totalRounds, creat
         <Frame className={css.dockFrame}>
           <div className={css.count}>
             <strong>{players.length} / {MAX_PLAYERS}</strong>
-            <span>{players.length === 0 ? t("Scan the code to light a flame") : t("{n} of {all} ready", { n: readyCount, all: players.length })}</span>
+            <span>{players.length === 0 ? t("Scan the code to light a flame") : unsure ? t("Not ready yet: {n}", { n: waitingFor }) : t("{n} of {all} ready", { n: readyCount, all: players.length })}</span>
           </div>
           <div className={css.rounds} role="group" aria-label={t("Rounds")}>
             <span className={css.label}>{t("ROUNDS")}</span>
@@ -162,7 +171,7 @@ export function TvLobby({ roomCode, joinUrl, qrText, players, totalRounds, creat
               <button key={n} type="button" aria-pressed={totalRounds === n} onClick={() => onSelectRounds(n)}>{n}</button>
             ))}
           </div>
-          <button type="button" className={ui.primary} data-calling={everyoneReady ? "" : undefined} onClick={onStart}>{t("START GAME")}</button>
+          <button type="button" className={ui.primary} data-calling={everyoneReady ? "" : undefined} onClick={start}>{unsure ? t("START ANYWAY") : t("START GAME")}</button>
         </Frame>
       </section>
       {onCatalogue && <MusicPicker className={css.music} catalogue={catalogue} libraries={libraries} onChoose={onCatalogue} />}

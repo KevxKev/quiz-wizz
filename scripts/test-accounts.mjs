@@ -415,6 +415,7 @@ async function evening() {
   await seen(button(tv, /^MUSIC: AMONG FRIENDS/));
   for (const p of phones) await button(p, /READY/).first().click();
   await button(tv, "5").first().click().catch(() => {});
+  await seen(tv.getByText("3 of 3 ready")); // or START GAME asks first
   await button(tv, "START GAME").click();
   await sleep(1200);
   const list = await db(`game_songs?room_id=eq.${game.id}&order=round_number`);
@@ -456,6 +457,7 @@ async function evening() {
   await own.click(); await hers.click();
   await sleep(700);
   for (const p of phones) await button(p, /READY/).first().click().catch(() => {});
+  await seen(tv.getByText("3 of 3 ready")); // or START GAME asks first
   await button(tv, "START GAME").click();
   await sleep(1200);
   const second = await db(`game_songs?room_id=eq.${game.id}&order=round_number`), before = new Set(list.slice(0, 5).map((s) => s.quiz_entry_id));

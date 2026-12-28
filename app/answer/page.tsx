@@ -60,7 +60,6 @@ function Game({ session }: { session: PlayerSession }) {
   const [notice, setNotice] = useState("");
   // Shown at once when pressed; the database confirms it a moment later.
   const [pressed, setPressed] = useState<{ phase: string; ready?: boolean; vote?: boolean; bring?: boolean } | null>(null);
-  const [chosenRounds, setChosenRounds] = useState<5 | 25 | 50 | null>(null);
   const [tapped, setTapped] = useState<{ roundId: string; letter: string } | null>(null);
   const [answerError, setAnswerError] = useState<{ roundId: string; message: string } | null>(null);
   const feedRef = useRef<ReturnType<typeof followRoom> | null>(null);
@@ -179,29 +178,13 @@ function Game({ session }: { session: PlayerSession }) {
     void getAccountClient()?.rpc("player_sign_in", { p_room_player_id: session.roomPlayerId, p_secret: session.secret, p_contribute: null }).then(() => feedRef.current?.refresh());
   }, [unknown, accountId, phase, session]);
 
-  const handleStartGame = async () => {
-    if (!supabase || !room) return;
-    // Same start function as the TV: it picks the songs and clears any previous game.
-    const { error } = await supabase.rpc("start_game", { p_room_id: room.id, p_total_rounds: totalRounds, ...playerAuth });
-    if (error) setNotice(explain(error, "The game could not be started. Please try again."));
-  };
-
-  const handleSelectTotalRounds = async (n: 5 | 25 | 50) => {
-    if (!supabase) return;
-    setChosenRounds(n);
-    const { error } = await supabase.rpc("player_set_total_rounds", { ...playerAuth, p_total_rounds: n });
-    if (error) setNotice(explain(error, "The number of rounds could not be changed."));
-    await refresh();
-    setChosenRounds(null);
-  };
-
   const myRoomPlayer = players.find((p) => p.player_id === session.playerId);
   const justPressed = pressed?.phase === phase ? pressed : null;
   const isReady = myRoomPlayer?.is_ready === true || justPressed?.ready === true;
   const readyCount = players.filter((p) => p.is_ready).length + (justPressed?.ready && myRoomPlayer?.is_ready !== true ? 1 : 0);
   const myVote = justPressed?.vote ?? myRoomPlayer?.worthy_vote ?? null;
   const music = game?.mine ? { songs: game.mine.songs, contributes: justPressed?.bring ?? game.mine.contributes, onChange: (bring: boolean) => void handleBring(bring) } : null;
-  const totalRounds = (chosenRounds ?? room?.total_rounds ?? 5) as 5 | 25 | 50;
+  const totalRounds = room?.total_rounds ?? 5;
 
   // The answer in the database wins; one just tapped may still be on its way there.
   const myAnswer = answers.find((a) => a.player_id === session.playerId && a.round_id === round?.id) ?? null;
@@ -262,8 +245,8 @@ function Game({ session }: { session: PlayerSession }) {
       return (
         <PhoneLobby
           {...common} code={session.roomCode} nickname={session.nickname}
-          ready={isReady} readyCount={readyCount} players={players.length} totalRounds={totalRounds} music={music}
-          onReady={() => void handleReady()} onSelectRounds={(n) => void handleSelectTotalRounds(n)} onStart={() => void handleStartGame()}
+          ready={isReady} readyCount={readyCount} players={players.length} music={music}
+          onReady={() => void handleReady()}
         />
       );
     case "playing":
