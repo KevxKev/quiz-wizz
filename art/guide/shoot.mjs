@@ -1,7 +1,7 @@
 // Films the television: node shoot.mjs <scene…> [--draft]. Needs the game at localhost:4101 (npm run build; next start --port 4101).
 // Everything here is the game's own preview with invented players: no room, no account, no database, no YouTube.
 import { spawn } from "node:child_process"; import { mkdirSync, writeFileSync } from "node:fs"; import { encode } from "uqr";
-import { B, FPS, H, SCALE, W, cam, open, sleep } from "./rig.mjs"; import { FILMED, LANG, T, WORK, from, shot } from "./timeline.mjs"; import { LAYERS } from "./layers.mjs";
+import { B, FPS, H, SCALE, W, cam, open, sleep } from "./rig.mjs"; import { FILMED, LANG, T, WORK, from, shot, SITE } from "./timeline.mjs"; import { LAYERS } from "./layers.mjs";
 const LOOK = process.argv.includes("--draft"), OUT = `${FILMED}/shots`, EYES = `${FILMED}/look`, FF = `${WORK}/tools/ffmpeg.exe`; mkdirSync(OUT, { recursive: true }); mkdirSync(EYES, { recursive: true });
 const js = (p, f, ...a) => p.evaluate(f, ...a), step = (p, dt) => js(p, (dt) => { window.__words?.(); window.__concert?.(); return __C.step(dt); }, dt);
 const mix = (a, b, k) => a + (b - a) * k, soft = (k) => k * k * (3 - 2 * k), V = (a, b, k) => a.map((x, i) => mix(x, b[i], k));
@@ -28,14 +28,14 @@ const concert = (p) => js(p, () => {
     q = g.createRadialGradient(640, 300, 10, 640, 300, 270); q.addColorStop(0, `rgba(255,226,170,${0.75 + beat * 0.2})`); q.addColorStop(1, "rgba(255,180,90,0)"); g.fillStyle = q; g.fillRect(300, 0, 680, 640); g.globalCompositeOperation = "source-over"; g.globalAlpha = 1;
     g.fillStyle = "#0b0620"; g.strokeStyle = "#0b0620"; g.lineCap = "round"; g.lineJoin = "round"; const s = Math.sin(t * 6.09) * 7; g.save(); g.translate(640 + s, 0); g.beginPath(); g.arc(0, 232, 25, 0, 7); g.fill(); g.beginPath(); g.moveTo(-33, 276); g.quadraticCurveTo(0, 254, 33, 276); g.lineTo(24, 372); g.lineTo(58, 500); g.lineTo(-58, 500); g.lineTo(-24, 372); g.fill(); g.lineWidth = 15; g.beginPath(); g.moveTo(30, 282); g.lineTo(74, 240 - s); g.lineTo(98, 168 - s * 2); g.stroke(); g.beginPath(); g.moveTo(-30, 282); g.lineTo(-58, 306); g.lineTo(-24, 262); g.stroke(); g.lineWidth = 17; g.beginPath(); g.moveTo(-14, 490); g.lineTo(-24, 600); g.moveTo(14, 490); g.lineTo(26, 600); g.stroke(); g.restore(); g.fillRect(0, 560, 1280, 160);
     for (const m of crowd) { const y = 640 - m.h * 0.55 - Math.abs(Math.sin(t * 6.09 + m.p * 0.25)) * 13; g.beginPath(); g.arc(m.x, y, m.r, 0, 7); g.fill(); g.fillRect(m.x - m.r * 1.3, y + m.r * 0.8, m.r * 2.6, 200); if (m.arm) { g.lineWidth = 11; g.beginPath(); g.moveTo(m.x + m.r, y + 30); g.lineTo(m.x + m.r + 8 + Math.sin(t * 3 + m.p) * 12, y - 62); g.stroke(); } } }; __concert(); });
-const { data, size } = encode(`https://olympusnight.vercel.app/join`, { border: 2 });
+const { data, size } = encode(`https://${SITE}/join`, { border: 2 });
 const QR = `<svg viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h${size}v${size}H0z"/><path fill="#05070f" d="${data.map((row, y) => row.map((on, x) => (on ? `M${x} ${y}h1v1h-1z` : "")).join("")).join("")}"/></svg>`;
 const QUESTIONS = [["What is the name of this song?", "Quel est le titre de cette chanson?"]];
 /** The preview's tools away, and the real address instead of this computer's. */
-const dress = (p) => js(p, ({ QR, more }) => {
+const dress = (p) => js(p, ({ QR, more, SITE }) => {
   const R = [...(window.__names ?? []), ...more, ["I Took A Pill In Ibiza (Seeb Remix)", "Dancing Queen"], ["I Took A Pill In Ibiza", "Dancing Queen"], ["Mike Posner", "ABBA"], ["Keevy", "Theo"]];
   window.__words = () => { const w = document.createTreeWalker(document.body, 4); while (w.nextNode()) { const n = w.currentNode; for (const [a, b] of R) if (n.data.includes(a)) n.data = n.data.replace(a, b); }
-    const how = document.querySelector("[class*=how] em"); if (how && !how.dataset.real) { how.dataset.real = 1; how.innerHTML = "olympusnight<wbr>.vercel<wbr>.app<wbr>/join"; }
+    const how = document.querySelector("[class*=how] em"); if (how && !how.dataset.real) { how.dataset.real = 1; how.innerHTML = `${SITE}/join`.split(/(?=[./])/).join("<wbr>"); }
     // The game chosen in the film has 12 rounds, and Soph's phone says +146: the television says the same.
     for (const e of document.querySelectorAll("[class*=roundPlate]")) { const n = e.lastChild; if (n?.nodeType === 3 && /5\s*$/.test(n.data)) n.data = n.data.replace(/5\s*$/, "12"); }
     for (const e of document.querySelectorAll("li")) if (e.textContent.includes("Soph") && e.querySelector("b")) {
@@ -44,7 +44,7 @@ const dress = (p) => js(p, ({ QR, more }) => {
     const q = document.querySelector("[class*=qr]"); if (q && !q.dataset.real) { q.dataset.real = 1; q.innerHTML = QR; } };
   const s = [...document.querySelectorAll("span")].find((s) => s.textContent === "PREVIEW"); if (s) { s.parentElement.style.display = "none"; s.parentElement.nextElementSibling.style.height = "100vh"; }
   const st = document.createElement("style"); st.textContent = "[data-preview-tools],[class*=TvTemple][class*=skip],nextjs-portal,[class*=graphics],[class*=medallion]{opacity:0!important}*{cursor:none!important}"; document.head.append(st); __words();
-}, { QR, more: LANG === "fr" ? QUESTIONS : [] });
+}, { QR, SITE, more: LANG === "fr" ? QUESTIONS : [] });
 const HIDE = "body{visibility:hidden!important}body *{visibility:inherit!important}canvas{visibility:visible!important}";
 async function world(url, ms = 7000, set = {}) { const p = await open(); await p.addInitScript((set) => Object.assign(window, set), set); await p.goto(B + url); await p.waitForSelector("[class*=world][data-scene=ready]", { timeout: 90000 }); await dress(p); await sleep(ms); await js(p, () => { __C.take(); __C.hook(); }); return p; }
 const fast = async (p, ms) => { for (let i = 0; i < ms; i += 33) await js(p, () => { window.__words?.(); return __C.fast(33, 33); }); };

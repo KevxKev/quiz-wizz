@@ -564,7 +564,8 @@ function HostScreen() {
   const configuredSiteUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? "").trim().replace(/\/$/, "");
   const [runtimeOrigin] = useState(() => (typeof window === "undefined" ? "" : window.location.origin)); // only ever drawn behind the host gate, in the browser
   // Prefer the actual browser origin (always accurate) over the env var which may point to an old deployment
-  const siteUrl = runtimeOrigin || configuredSiteUrl || "http://localhost:3002";
+  // A TV still opened at the first address of the game sends its players to the new one, where they find the same room.
+  const siteUrl = (runtimeOrigin || configuredSiteUrl || "http://localhost:3002").replace("//olympusnight.vercel.app", "//olympusnight.com");
   const joinPageUrl = `${siteUrl}/join`;
   const qrTarget = room ? `${joinPageUrl}?room=${room.code}` : joinPageUrl;
 

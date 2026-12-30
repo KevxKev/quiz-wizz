@@ -1,7 +1,7 @@
 // What lies over the picture, each piece a film of its own with real transparency: titles, phones, labels.
 // node layers.mjs <piece…|all> [--draft]. The phones are the game's real screens, running.
 import { spawn } from "node:child_process"; import { mkdirSync, readFileSync, writeFileSync } from "node:fs"; import { encode } from "uqr";
-import { B, FPS, SCALE, open, sleep } from "./rig.mjs"; import { CARDS, END, FILMED, LANG, NARRATION, T, WORK, at, shot } from "./timeline.mjs";
+import { B, FPS, SCALE, open, sleep } from "./rig.mjs"; import { CARDS, END, FILMED, LANG, NARRATION, T, WORK, at, shot, SITE } from "./timeline.mjs";
 const FR = LANG === "fr", card = (i) => CARDS[i].at, LOOK = process.argv.includes("--draft"), OUT = `${FILMED}/layers`; mkdirSync(OUT, { recursive: true }); mkdirSync(`${FILMED}/look`, { recursive: true });
 const R = 1545; // where a phone stands: its middle
 const phone = (src, from, to, o = {}) => ({ kind: "phone", src: `/preview/phone?bare&state=${src}`, from, to, x: R, tilt: -13, ...o });
@@ -21,11 +21,11 @@ export const LAYERS = {
   own: phone("reveal&library=Soph&rule=contributed", at("16", 0.2), at("16", 5.9), {}),
   ending: { kind: "ending", from: at("19", 1.3), to: END },
 };
-const { data, size } = encode("https://olympusnight.vercel.app/join", { border: 2 });
+const { data, size } = encode(`https://${SITE}/join`, { border: 2 });
 const QR = `<svg viewBox="0 0 ${size} ${size}" style="width:100%;display:block" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h${size}v${size}H0z"/><path fill="#05070f" d="${data.map((r, y) => r.map((on, x) => (on ? `M${x} ${y}h1v1h-1z` : "")).join("")).join("")}"/></svg>`;
 
 const SAY = { worthy: T("WORTHY"), signIn: T("SIGN IN"), create: T("CREATE AN ACCOUNT"), create2: T("Create an account") };
-const build = ({ L, B, QR, secs, FR, SAY }) => {
+const build = ({ L, B, QR, secs, FR, SAY, SITE }) => {
   const face = (re) => [...document.fonts].find((f) => re.test(f.family) && !/fallback/i.test(f.family))?.family, F = `${face(/cinzel/i)},serif`, J = `${face(/jakarta/i)},sans-serif`;
   document.body.innerHTML = ""; const st = document.createElement("style");
   st.textContent = `html,body{background:transparent!important;overflow:hidden;margin:0}.box{position:absolute;inset:0;opacity:0;text-align:center;font-family:${F};color:#fff3d0}
@@ -54,15 +54,15 @@ const build = ({ L, B, QR, secs, FR, SAY }) => {
     const y = end ? 270 : 332; parts.push((t) => { lyre.style.opacity = out(clamp((t - (end ? 1.4 : 0)) / 0.8)); },
       letters("OLYMPUS", `top:${y}px;font-weight:800;font-size:182px;line-height:1.1;letter-spacing:.06em;margin-right:-.06em`, end ? 1.5 : 0.2, 0.5, box), letters("NIGHT", `top:${y + 200}px;font-weight:700;font-size:100px;line-height:1.1;letter-spacing:.5em;margin-right:-.5em`, end ? 1.8 : 0.5, 0.4, box),
       end ? letters(FR ? "RÉUNISSEZ VOS AMIS. GAGNEZ VOTRE GLOIRE." : "GATHER YOUR FRIENDS. CLAIM YOUR GLORY.", "top:668px;font-weight:600;font-size:46px;line-height:1.3;letter-spacing:.08em", 2.4, 0.9, box) : letters(FR ? "LE GUIDE DE L’ORACLE" : "THE ORACLE’S GUIDE", "top:672px;font-weight:600;font-size:44px;line-height:1.3;letter-spacing:.3em;margin-right:-.3em", 0.9, 0.6, box));
-    if (end) { const a = el("olympusnight.vercel.app", "row", `top:770px;font:700 40px/1.3 ${J};color:#fff3d0;text-shadow:0 0 18px #080624,0 0 34px #080624`, box); parts.push((t) => { a.style.opacity = out(clamp((t - 3.4) / 0.7)); }); }
+    if (end) { const a = el(SITE, "row", `top:770px;font:700 40px/1.3 ${J};color:#fff3d0;text-shadow:0 0 18px #080624,0 0 34px #080624`, box); parts.push((t) => { a.style.opacity = out(clamp((t - 3.4) / 0.7)); }); }
     window.__draw = (t) => { shade.style.opacity = end ? clamp((t - 1) / 0.8) : fade(t); box.style.opacity = end ? 1 : fade(t, 0.3, 0.5); parts.forEach((f) => f(t)); };
   } else if (L.kind === "address") {
-    const e = el("olympusnight.vercel.app", "tag", "left:960px;top:70px;font-family:" + J + ";font-size:42px;letter-spacing:.01em;padding:18px 44px 20px"); window.__draw = (t) => { e.style.opacity = fade(t, 0.3, 0.3); };
+    const e = el(SITE, "tag", "left:960px;top:70px;font-family:" + J + ";font-size:42px;letter-spacing:.01em;padding:18px 44px 20px"); window.__draw = (t) => { e.style.opacity = fade(t, 0.3, 0.3); };
   } else if (L.kind === "labels") {
     const T = window.__tags.map(([text, small, a, b, way]) => [el(`${text}<small>${small}</small>`, "tag"), a, b, way]);
     window.__draw = (t) => T.forEach(([e, a, b, way]) => { const [x, y] = way[Math.min(way.length - 1, Math.round((t + L.lead) * 30))]; e.style.left = x + "px"; e.style.top = Math.min(y, 940) + "px"; e.style.opacity = clamp((t - a) / 0.4) * clamp((b - t) / 0.35); });
   } else {
-    const e = el(L.camera ? `<div class="cam"><div style="position:absolute;inset:0;background:radial-gradient(circle at 50% 45%,#2a3474,#0a0d2c 75%)"></div><div class="aim" style="position:absolute;left:68px;top:240px;width:230px;padding:14px;box-sizing:border-box;background:#fff;box-shadow:0 0 0 2px #e9bd62">${QR}</div><svg viewBox="0 0 100 100" class="frame" style="position:absolute;left:38px;top:210px;width:290px;height:290px;fill:none;stroke:#ffe7ad;stroke-width:1.6"><path d="M2 22V2h20M78 2h20v20M98 78v20H78M22 98H2V78"/></svg><div class="found" style="position:absolute;left:33px;right:33px;top:560px;padding:16px 0;border-radius:30px;background:#fff;color:#141a3c;font:600 16px ${J};white-space:nowrap;text-align:center;opacity:0">olympusnight.vercel.app</div></div><i class="tap"></i>` : `<iframe></iframe><i class="tap"></i>`, "ph", `left:${L.x - 207}px;top:128px`);
+    const e = el(L.camera ? `<div class="cam"><div style="position:absolute;inset:0;background:radial-gradient(circle at 50% 45%,#2a3474,#0a0d2c 75%)"></div><div class="aim" style="position:absolute;left:68px;top:240px;width:230px;padding:14px;box-sizing:border-box;background:#fff;box-shadow:0 0 0 2px #e9bd62">${QR}</div><svg viewBox="0 0 100 100" class="frame" style="position:absolute;left:38px;top:210px;width:290px;height:290px;fill:none;stroke:#ffe7ad;stroke-width:1.6"><path d="M2 22V2h20M78 2h20v20M98 78v20H78M22 98H2V78"/></svg><div class="found" style="position:absolute;left:33px;right:33px;top:560px;padding:16px 0;border-radius:30px;background:#fff;color:#141a3c;font:600 16px ${J};white-space:nowrap;text-align:center;opacity:0">${SITE}</div></div><i class="tap"></i>` : `<iframe></iframe><i class="tap"></i>`, "ph", `left:${L.x - 207}px;top:128px`);
     const f = e.querySelector("iframe"), tap = e.querySelector(".tap"), done = new Set(), doc = () => f?.contentDocument;
     const put = (i, text) => { if (!i) return; Object.getOwnPropertyDescriptor(f.contentWindow.HTMLInputElement.prototype, "value").set.call(i, text); i.dispatchEvent(new f.contentWindow.Event("input", { bubbles: true })); };
     const button = (label) => [...(doc()?.querySelectorAll("button") ?? [])].find((b) => { const x = b.textContent.replace(/\s+/g, " ").replace("’", "'").trim(); return label === SAY.worthy ? x === label : x.includes(label.replace("’", "'")); });
@@ -88,7 +88,7 @@ async function piece(name) {
   const L = LAYERS[name], secs = L.to - L.from, n = Math.round(secs * FPS), p = await open(); p.on("console", (m) => /NO BUTTON/.test(m.text()) && console.log(name, m.text()));
   await p.goto(B + "/preview/phone?bare&state=question"); await sleep(1500);
   await p.evaluate(async () => { const F = [...document.fonts].filter((f) => /cinzel|jakarta/i.test(f.family)); await Promise.all(F.map((f) => f.load().catch(() => {}))); });
-  await p.evaluate((t) => { window.__tags = t; }, name === "setup" ? tags() : []); await p.evaluate(build, { L, B, QR, secs, FR, SAY });
+  await p.evaluate((t) => { window.__tags = t; }, name === "setup" ? tags() : []); await p.evaluate(build, { L, B, QR, secs, FR, SAY, SITE });
   const inner = () => p.frames().slice(1);
   if (L.src) {
     await p.evaluate((src) => { document.querySelector("iframe").src = src; }, B + L.src);

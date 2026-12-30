@@ -38,8 +38,8 @@ A checklist from top to bottom, about an hour, at a time when **nobody is playin
   | | Email: Secure password change | **on** |
   | | Email: Minimum password length | **8** |
   | | Email: OTP length, expiry | **6**, **3600** |
-  | URL Configuration | Site URL | `https://olympusnight.vercel.app` |
-  | | Redirect URLs | `https://olympusnight.vercel.app/**` |
+  | URL Configuration | Site URL | `https://olympusnight.com` |
+  | | Redirect URLs | `https://olympusnight.com/**` and `https://olympusnight.vercel.app/**` |
   | Attack Protection | CAPTCHA | **off** |
 
 - [x] **3. The three emails.** Authentication → **Emails → Templates**. Paste each file completely, with its subject:

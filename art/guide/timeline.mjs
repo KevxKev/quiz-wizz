@@ -6,6 +6,8 @@ export const NARRATION = JSON.parse(readFileSync(`${HERE}/narration.json`, "utf8
 export const LANG = process.env.GUIDE_LANG ?? "en", VOICE = process.env.GUIDE_VOICE ?? { en: "george", fr: "fr" }[LANG], FILMED = `${WORK}/${LANG}`;
 const times = (voice) => JSON.parse(readFileSync(`${WORK}/voice-out/${voice}/times.json`, "utf8")), spoken = times(VOICE), english = times("george");
 /** What the game writes, in the language of the film. */
+/** The address of the game, as the film shows it. */
+export const SITE = "olympusnight.com";
 export const T = (text) => (LANG === "fr" ? (FRENCH[text] ?? text) : text);
 const BREATH = 0.45, CARD = 2.7; // between two lines; how long a chapter's title stands before its first line
 export const AT = {}, CARDS = [];

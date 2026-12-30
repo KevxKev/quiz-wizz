@@ -19,7 +19,9 @@ const nextConfig: NextConfig = {
   // Vercel also gives every version long addresses of its own, and asks for a Vercel login there.
   // A TV opened on one of those would send its players to that login, so it moves to the real one.
   redirects: async () => process.env.VERCEL_ENV !== "production" ? [] : [
-    { source: "/:path*", has: [{ type: "host", value: "quiz-wizz.*\\.vercel\\.app" }], destination: "https://olympusnight.vercel.app/:path*", permanent: false },
+    { source: "/:path*", has: [{ type: "host", value: "quiz-wizz.*\\.vercel\\.app" }], destination: "https://olympusnight.com/:path*", permanent: false },
+    // One address only, so that nobody has to sign in twice.
+    { source: "/:path*", has: [{ type: "host", value: "www\\.olympusnight\\.com" }], destination: "https://olympusnight.com/:path*", permanent: false },
   ],
 };
 
