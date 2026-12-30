@@ -2,7 +2,7 @@
 // Writes public/guide/oracle-2-en.mp4 (GUIDE_LANG=fr: -fr), the small one for phones, the poster and the subtitles.
 import { execFileSync } from "node:child_process"; import { copyFileSync, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { AT, END, FILMED, HERE, LANG, SHOTS, VOICE, WORK, shot, subtitles } from "./timeline.mjs"; import { FPS, H, W } from "./rig.mjs"; import { LAYERS } from "./layers.mjs";
-const FF = `${WORK}/tools/ffmpeg.exe`, PUBLIC = `${HERE}/../../public`, OUT = `${PUBLIC}/guide`, NAME = `oracle-2-${LANG}`, MASTER = `${FILMED}/master.mp4`; SOUND = process.argv.includes("--sound"); mkdirSync(OUT, { recursive: true }); // --sound: new sound for the finished pictures
+const FF = `${WORK}/tools/ffmpeg.exe`, PUBLIC = `${HERE}/../../public`, OUT = `${PUBLIC}/guide`, NAME = `oracle-2-${LANG}`, MASTER = `${FILMED}/master.mp4`; const SOUND = process.argv.includes("--sound"); mkdirSync(OUT, { recursive: true }); // --sound: new sound for the finished pictures
 const run = (a) => { try { execFileSync(FF, ["-y", "-loglevel", "error", ...a.map(String)], { stdio: "inherit" }); } catch { process.exit(1); } };
 const length = (file) => { let s = ""; try { execFileSync(FF, ["-hide_banner", "-i", file], { stdio: "pipe" }); } catch (e) { s = String(e.stderr); } const [, h, m, x] = s.match(/Duration: (\d+):(\d+):([\d.]+)/); return h * 3600 + m * 60 + Number(x); };
 const fr = (x) => Math.round(x * FPS) / FPS, input = [], f = []; let count = 0; const add = (...a) => { input.push(...a); return count++; };
