@@ -1,6 +1,6 @@
 """The shot "computer - HDMI - television - phones" of the Oracle's Guide.
 
-blender -b -P art/guide/build_setup.py -- <work folder> [--stills] [--full]
+blender -b -P art/guide/build_setup.py -- <work folder> [--stills] [--full] [--slow 1.2]
 Writes <work>/setup/0001.jpg…, where each label belongs (<work>/setup/tags.json) and setup.blend, whose
 objects (Laptop, Television, Phone, Cable) can be used again. --stills: six pictures only; --full: 1920 x 1080.
 The screens show real pictures of the game: <work>/screens/tv.jpg and phone.jpg (made by screens.mjs).
@@ -14,7 +14,9 @@ ARGS = sys.argv[sys.argv.index("--") + 1:]
 WORK, STILLS, FULL = ARGS[0], "--stills" in ARGS, "--full" in ARGS
 ART, OUT = os.path.join(os.getcwd(), "public", "olympus"), os.path.join(WORK, "setup")
 os.makedirs(OUT, exist_ok=True)
-FPS, SECS = 30, 9.0
+# A slower voice gets a slower camera: --slow 1.2; the film itself always runs at 30 pictures a second.
+SLOW = float(ARGS[ARGS.index("--slow") + 1]) if "--slow" in ARGS else 1.0
+FPS, SECS = 30 * SLOW, 9.0
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 F = lambda s: 1 + s * FPS
@@ -153,7 +155,7 @@ cam = bpy.data.objects.new("Camera", bpy.data.cameras.new("Camera")); scene.coll
 for sec, at, to in [(0, (-3.0, -5.0, 2.35), (-2.35, 0, 1.25)), (2.0, (-2.6, -4.9, 2.2), (-1.9, 0, 0.95)), (4.3, (-0.4, -6.2, 2.3), (0.2, 0.5, 1.05)), (6.0, (0.3, -7.4, 2.3), (0.35, 0.5, 1.5)), (9.0, (0.35, -8.3, 2.5), (0.1, 0.5, 1.45))]:
     cam.location = at; cam.keyframe_insert("location", frame=F(sec)); aim.location = to; aim.keyframe_insert("location", frame=F(sec))
 
-scene.frame_start, scene.frame_end = 1, round(SECS * FPS); r = scene.render; r.fps = FPS
+scene.frame_start, scene.frame_end = 1, round(SECS * FPS); r = scene.render; r.fps = 30
 r.resolution_x, r.resolution_y = (1920, 1080) if FULL else (1280, 720); r.resolution_percentage = 100
 try: r.engine = "BLENDER_EEVEE"
 except TypeError: r.engine = "BLENDER_EEVEE_NEXT"

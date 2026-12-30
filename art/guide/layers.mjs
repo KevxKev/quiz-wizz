@@ -1,30 +1,31 @@
 // What lies over the picture, each piece a film of its own with real transparency: titles, phones, labels.
 // node layers.mjs <piece…|all> [--draft]. The phones are the game's real screens, running.
 import { spawn } from "node:child_process"; import { mkdirSync, readFileSync, writeFileSync } from "node:fs"; import { encode } from "uqr";
-import { B, FPS, SCALE, open, sleep } from "./rig.mjs"; import { AT, CARDS, END, NARRATION, WORK } from "./timeline.mjs";
-const at = (id, d = 0) => AT[id].from + d, card = (i) => CARDS[i].at, LOOK = process.argv.includes("--draft"), OUT = `${WORK}/layers`; mkdirSync(OUT, { recursive: true });
+import { B, FPS, SCALE, open, sleep } from "./rig.mjs"; import { CARDS, END, FILMED, LANG, NARRATION, T, WORK, at, shot } from "./timeline.mjs";
+const FR = LANG === "fr", card = (i) => CARDS[i].at, LOOK = process.argv.includes("--draft"), OUT = `${FILMED}/layers`; mkdirSync(OUT, { recursive: true }); mkdirSync(`${FILMED}/look`, { recursive: true });
 const R = 1545; // where a phone stands: its middle
 const phone = (src, from, to, o = {}) => ({ kind: "phone", src: `/preview/phone?bare&state=${src}`, from, to, x: R, tilt: -13, ...o });
 export const LAYERS = {
   logo: { kind: "logo", from: 0.5, to: at("01", 3.9) },
-  ...Object.fromEntries(NARRATION.chapters.map((c, i) => [`card${i + 1}`, { kind: "card", n: c.id, title: c.title, from: card(i), to: card(i) + 2.95 }])),
-  setup: { kind: "labels", lead: 0.35, from: at("02", 0.2), to: at("02", 8.2) },
+  ...Object.fromEntries(NARRATION.chapters.map((c, i) => [`card${i + 1}`, { kind: "card", n: c.id, title: FR ? c.fr : c.title, from: card(i), to: card(i) + 2.95 }])),
+  setup: { kind: "labels", lead: at("02", 0.2) - shot("setup").at, slow: Math.max(1, (shot("setup").secs + 0.05) / 9), from: at("02", 0.2), to: at("02", 8.2) },
   address: { kind: "address", from: at("03", 0), to: at("03", 1.5) },
   scan: { kind: "phone", src: null, camera: true, x: R, tilt: -13, from: at("04", 0.7), to: at("04", 2.7), end: "cut" },
-  enter: phone("join&room=KEU8D", at("04", 2.7), at("04", 7.15), { start: "cut", type: [[0.35, "Soph"]], taps: [[1.7, "ENTER OLYMPUS"]] }),
-  ready: phone("lobby", at("05", -0.05), at("05", 2.35), { taps: [[0.85, "I'M READY"]], name: "Soph" }),
-  answer: phone("question&seconds=15", at("08", 0), at("08", 5.7), { taps: [[3.5, "Dancing Queen"]], end: "cut" }),
-  points: phone("reveal", at("08", 5.7), at("09", 6.0), { start: "cut" }),
-  worthy: phone("reveal", at("11", 0.6), at("11", 5.0), { taps: [[2.3, "WORTHY"]], settle: 2500 }),
+  enter: phone("join&room=KEU8D", at("04", 2.7), at("04", 7.15), { start: "cut", type: [[0.35, "Soph"]], taps: [[1.7, T("ENTER OLYMPUS")]] }),
+  ready: phone("lobby", at("05", -0.05), at("05", 2.35), { taps: [[0.85, T("I'M READY")]], name: "Soph" }),
+  answer: phone("question&seconds=15", at("08", 0), at("09", -0.2), { taps: [[3.5, "Dancing Queen"]], end: "cut" }),
+  points: phone("reveal", at("09", -0.2), at("09", 6.0), { start: "cut" }),
+  worthy: phone("reveal", at("11", 0.6), at("11", 5.0), { taps: [[2.3, T("WORTHY")]], settle: 2500 }),
   account: { kind: "phone", src: "/join", account: true, x: 960 + 420, tilt: -10, from: at("13", 0.5), to: at("13", 4.6), type: [[0.7, "Soph"], [1.35, "soph@example.com"], [2.3, "12345678"]] },
-  bring: phone("join&songs=24&room=KEU8D", at("15", -0.05), at("15", 3.65), { typed: "Soph", taps: [[2.3, "INCLUDE MY"]] }),
+  bring: phone("join&songs=24&room=KEU8D", at("15", -0.05), at("15", 3.65), { typed: "Soph", taps: [[2.3, T("INCLUDE MY {n} SONGS").split(" {")[0]]] }),
   own: phone("reveal&library=Soph&rule=contributed", at("16", 0.2), at("16", 5.9), {}),
   ending: { kind: "ending", from: at("19", 1.3), to: END },
 };
 const { data, size } = encode("https://olympusnight.vercel.app/join", { border: 2 });
 const QR = `<svg viewBox="0 0 ${size} ${size}" style="width:100%;display:block" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h${size}v${size}H0z"/><path fill="#05070f" d="${data.map((r, y) => r.map((on, x) => (on ? `M${x} ${y}h1v1h-1z` : "")).join("")).join("")}"/></svg>`;
 
-const build = ({ L, B, QR, secs }) => {
+const SAY = { worthy: T("WORTHY"), signIn: T("SIGN IN"), create: T("CREATE AN ACCOUNT"), create2: T("Create an account") };
+const build = ({ L, B, QR, secs, FR, SAY }) => {
   const face = (re) => [...document.fonts].find((f) => re.test(f.family) && !/fallback/i.test(f.family))?.family, F = `${face(/cinzel/i)},serif`, J = `${face(/jakarta/i)},sans-serif`;
   document.body.innerHTML = ""; const st = document.createElement("style");
   st.textContent = `html,body{background:transparent!important;overflow:hidden;margin:0}.box{position:absolute;inset:0;opacity:0;text-align:center;font-family:${F};color:#fff3d0}
@@ -45,14 +46,14 @@ const build = ({ L, B, QR, secs }) => {
   const fade = (t, i = 0.4, o = 0.45) => clamp(t / i) * clamp((secs - t) / o);
   let hands = null;
   if (L.kind === "card") {
-    const num = el(`CHAPTER ${L.n}`, "row", "top:390px;font-weight:600;font-size:34px;letter-spacing:.42em;margin-right:-.42em;color:#e9d3a0;text-shadow:0 0 16px #080624", box);
-    parts.push((t) => { num.style.opacity = out(clamp(t / 0.6)); }, letters(L.title, `top:452px;font-weight:700;font-size:${L.title.length > 19 ? 92 : 100}px;line-height:1.2;letter-spacing:.07em`, 0.2, 0.7, box), line("top:604px", 0.35, box));
+    const num = el(`${FR ? "CHAPITRE" : "CHAPTER"} ${L.n}`, "row", "top:390px;font-weight:600;font-size:34px;letter-spacing:.42em;margin-right:-.42em;color:#e9d3a0;text-shadow:0 0 16px #080624", box);
+    parts.push((t) => { num.style.opacity = out(clamp(t / 0.6)); }, letters(L.title, `top:452px;font-weight:700;font-size:${L.title.length > 21 ? 84 : L.title.length > 19 ? 92 : 100}px;line-height:1.2;letter-spacing:.07em`, 0.2, 0.7, box), line("top:604px", 0.35, box));
     window.__draw = (t) => { shade.style.opacity = fade(t); box.style.opacity = fade(t, 0.15); box.style.transform = `scale(${1 + 0.03 * (t / secs)})`; parts.forEach((f) => f(t)); };
   } else if (L.kind === "logo" || L.kind === "ending") {
     const end = L.kind === "ending"; const lyre = el(LYRE(104), "row", `top:${end ? 160 : 220}px`, box);
     const y = end ? 270 : 332; parts.push((t) => { lyre.style.opacity = out(clamp((t - (end ? 1.4 : 0)) / 0.8)); },
       letters("OLYMPUS", `top:${y}px;font-weight:800;font-size:182px;line-height:1.1;letter-spacing:.06em;margin-right:-.06em`, end ? 1.5 : 0.2, 0.5, box), letters("NIGHT", `top:${y + 200}px;font-weight:700;font-size:100px;line-height:1.1;letter-spacing:.5em;margin-right:-.5em`, end ? 1.8 : 0.5, 0.4, box),
-      end ? letters("GATHER YOUR FRIENDS. CLAIM YOUR GLORY.", "top:668px;font-weight:600;font-size:46px;line-height:1.3;letter-spacing:.08em", 2.4, 0.9, box) : letters("THE ORACLE’S GUIDE", "top:672px;font-weight:600;font-size:44px;line-height:1.3;letter-spacing:.3em;margin-right:-.3em", 0.9, 0.6, box));
+      end ? letters(FR ? "RÉUNISSEZ VOS AMIS. GAGNEZ VOTRE GLOIRE." : "GATHER YOUR FRIENDS. CLAIM YOUR GLORY.", "top:668px;font-weight:600;font-size:46px;line-height:1.3;letter-spacing:.08em", 2.4, 0.9, box) : letters(FR ? "LE GUIDE DE L’ORACLE" : "THE ORACLE’S GUIDE", "top:672px;font-weight:600;font-size:44px;line-height:1.3;letter-spacing:.3em;margin-right:-.3em", 0.9, 0.6, box));
     if (end) { const a = el("olympusnight.vercel.app", "row", `top:770px;font:700 40px/1.3 ${J};color:#fff3d0;text-shadow:0 0 18px #080624,0 0 34px #080624`, box); parts.push((t) => { a.style.opacity = out(clamp((t - 3.4) / 0.7)); }); }
     window.__draw = (t) => { shade.style.opacity = end ? clamp((t - 1) / 0.8) : fade(t); box.style.opacity = end ? 1 : fade(t, 0.3, 0.5); parts.forEach((f) => f(t)); };
   } else if (L.kind === "address") {
@@ -64,9 +65,9 @@ const build = ({ L, B, QR, secs }) => {
     const e = el(L.camera ? `<div class="cam"><div style="position:absolute;inset:0;background:radial-gradient(circle at 50% 45%,#2a3474,#0a0d2c 75%)"></div><div class="aim" style="position:absolute;left:68px;top:240px;width:230px;padding:14px;box-sizing:border-box;background:#fff;box-shadow:0 0 0 2px #e9bd62">${QR}</div><svg viewBox="0 0 100 100" class="frame" style="position:absolute;left:38px;top:210px;width:290px;height:290px;fill:none;stroke:#ffe7ad;stroke-width:1.6"><path d="M2 22V2h20M78 2h20v20M98 78v20H78M22 98H2V78"/></svg><div class="found" style="position:absolute;left:33px;right:33px;top:560px;padding:16px 0;border-radius:30px;background:#fff;color:#141a3c;font:600 16px ${J};white-space:nowrap;text-align:center;opacity:0">olympusnight.vercel.app</div></div><i class="tap"></i>` : `<iframe></iframe><i class="tap"></i>`, "ph", `left:${L.x - 207}px;top:128px`);
     const f = e.querySelector("iframe"), tap = e.querySelector(".tap"), done = new Set(), doc = () => f?.contentDocument;
     const put = (i, text) => { if (!i) return; Object.getOwnPropertyDescriptor(f.contentWindow.HTMLInputElement.prototype, "value").set.call(i, text); i.dispatchEvent(new f.contentWindow.Event("input", { bubbles: true })); };
-    const button = (label) => [...(doc()?.querySelectorAll("button") ?? [])].find((b) => { const x = b.textContent.replace(/\s+/g, " ").replace("’", "'").trim(); return label === "WORTHY" ? x === label : x.includes(label); });
+    const button = (label) => [...(doc()?.querySelectorAll("button") ?? [])].find((b) => { const x = b.textContent.replace(/\s+/g, " ").replace("’", "'").trim(); return label === SAY.worthy ? x === label : x.includes(label.replace("’", "'")); });
     hands = { put, button, f, doc };
-    const words = () => { const d = doc(), w = d?.body && d.createTreeWalker(d.body, 4); while (w && w.nextNode()) { const n = w.currentNode; for (const [a, b] of [["I Took A Pill In Ibiza (Seeb Remix)", "Dancing Queen"], ["I Took A Pill In Ibiza", "Dancing Queen"], ["Mike Posner", "ABBA"], ["of 5", "of 12"], ["Keevy", "Soph"], ["Signed in as Kev", "Signed in as Soph"]]) if (n.data.includes(a)) n.data = n.data.replace(a, b); if (n.data === "Kev") n.data = "Soph"; } };
+    const words = () => { const d = doc(), w = d?.body && d.createTreeWalker(d.body, 4); while (w && w.nextNode()) { const n = w.currentNode; for (const [a, b] of [["I Took A Pill In Ibiza (Seeb Remix)", "Dancing Queen"], ["I Took A Pill In Ibiza", "Dancing Queen"], ["Mike Posner", "ABBA"], ["of 5", "of 12"], ["sur 5", "sur 12"], ["What is the name of this song?", FR ? "Quel est le titre de cette chanson?" : "What is the name of this song?"], ["Keevy", "Soph"], ["Signed in as Kev", "Signed in as Soph"]]) if (n.data.includes(a)) n.data = n.data.replace(a, b); if (n.data === "Kev") n.data = "Soph"; } };
     window.__words = words;
     window.__draw = (t) => {
       const k = L.start === "cut" ? 1 : out(clamp(t / 0.65)), q = L.end === "cut" ? 1 : clamp((secs - t) / 0.35);
@@ -80,18 +81,19 @@ const build = ({ L, B, QR, secs }) => {
   }
   window.__hands = hands;
 };
+const TAG = FR ? [["COMPUTER", "ORDINATEUR", "Fait tourner la partie"], ["HDMI CABLE", "CÂBLE HDMI", "Image et son"], ["TELEVISION", "TÉLÉVISEUR", "Tout le monde regarde et écoute ici"]] : [["COMPUTER", "COMPUTER", "Runs the game"], ["HDMI CABLE", "HDMI CABLE", "Picture and sound"], ["TELEVISION", "TELEVISION", "Everybody watches and listens here"]];
 /** Name, small line, from and to in seconds; build_setup.py wrote where each one belongs in every picture. */
-const TAGS = [["COMPUTER", "Runs the game", 0.1, 2.3], ["HDMI CABLE", "Picture and sound", 2.5, 4.5], ["TELEVISION", "Everybody watches and listens here", 4.6, 6.7]].map((t) => [...t, JSON.parse(readFileSync(`${WORK}/setup/tags.json`, "utf8"))[t[0]]]);
+const tags = () => { const way = JSON.parse(readFileSync(`${FILMED}/setup/tags.json`, "utf8")), k = LAYERS.setup.slow; return [[0.1, 2.3], [2.5, 4.5], [4.6, 6.7]].map(([a, b], i) => [TAG[i][1], TAG[i][2], a * k, b * k, way[TAG[i][0]]]); };
 async function piece(name) {
   const L = LAYERS[name], secs = L.to - L.from, n = Math.round(secs * FPS), p = await open(); p.on("console", (m) => /NO BUTTON/.test(m.text()) && console.log(name, m.text()));
   await p.goto(B + "/preview/phone?bare&state=question"); await sleep(1500);
   await p.evaluate(async () => { const F = [...document.fonts].filter((f) => /cinzel|jakarta/i.test(f.family)); await Promise.all(F.map((f) => f.load().catch(() => {}))); });
-  await p.evaluate((t) => { window.__tags = t; }, TAGS); await p.evaluate(build, { L, B, QR, secs });
+  await p.evaluate((t) => { window.__tags = t; }, name === "setup" ? tags() : []); await p.evaluate(build, { L, B, QR, secs, FR, SAY });
   const inner = () => p.frames().slice(1);
   if (L.src) {
     await p.evaluate((src) => { document.querySelector("iframe").src = src; }, B + L.src);
     await p.waitForFunction(() => { const d = document.querySelector("iframe").contentDocument; return d?.querySelector("button") && d.fonts.status === "loaded"; }, null, { timeout: 20000, polling: 30 });
-    if (L.account) { await sleep(2500); await p.evaluate(() => __hands.button("SIGN IN").click()); await sleep(900); await p.evaluate(() => (__hands.button("CREATE") ?? __hands.button("Create")).click()); await sleep(700); }
+    if (L.account) { await sleep(2500); await p.evaluate((s) => __hands.button(s.signIn).click(), SAY); await sleep(900); await p.evaluate((s) => (__hands.button(s.create) ?? __hands.button(s.create2) ?? __hands.button("CREATE")).click(), SAY); await sleep(700); }
     if (L.settle) await sleep(L.settle);
     if (L.typed) await p.evaluate((x) => { const i = [...__hands.doc().querySelectorAll("input")].at(-1); __hands.put(i, x); }, L.typed);
   }
@@ -102,7 +104,7 @@ async function piece(name) {
   for (let i = 0; i < n; i++) {
     await p.evaluate((t) => __draw(t), i / FPS); for (const f of inner()) await f.evaluate((dt) => __C.step(dt), 1000 / FPS);
     if (L.src) await p.evaluate(() => __words()); await p.evaluate(() => __C.step(0.01));
-    if (LOOK) { if (i === Math.floor(n * 0.45) || i === Math.floor(n * 0.85)) writeFileSync(`${WORK}/look/L-${name}-${i}.png`, await png()); continue; }
+    if (LOOK) { if (i === Math.floor(n * 0.45) || i === Math.floor(n * 0.85)) writeFileSync(`${FILMED}/look/L-${name}-${i}.png`, await png()); continue; }
     if (!ff.stdin.write(await png())) await new Promise((r) => ff.stdin.once("drain", r));
   }
   if (ff) { ff.stdin.end(); await new Promise((r) => ff.on("close", r)); }

@@ -1,5 +1,5 @@
 // The real pictures shown on the computer, television and phones of the Blender shot: node screens.mjs
-import { mkdirSync, writeFileSync } from "node:fs"; import { B, open, sleep } from "./rig.mjs"; import { WORK } from "./timeline.mjs";
+import { mkdirSync, writeFileSync } from "node:fs"; import { B, open, sleep } from "./rig.mjs"; import { FILMED as WORK } from "./timeline.mjs";
 mkdirSync(`${WORK}/screens`, { recursive: true });
 const tools = "[data-preview-tools],nextjs-portal,[class*=graphics],[class*=medallion]{opacity:0!important}";
 await Promise.all([

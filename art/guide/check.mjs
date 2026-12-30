@@ -21,6 +21,7 @@ async function player() {
   const before = p.asked.length; await p.click(LINK); await p.waitForFunction(() => document.querySelector("dialog video")?.currentTime > 0.5, null, { timeout: 15000 }); await sleep(900);
   console.log("   loaded by the click:", p.asked.slice(before).map((u) => u.replace(B, "")).join(" ")); const m1 = await music(p); ok(m1.every((m) => m.paused), "the menu music is paused " + JSON.stringify(m1));
   await p.mouse.move(700, 400); await sleep(400); await p.screenshot({ path: `${OUT}/film.jpg`, type: "jpeg", quality: 85 });
+  ok(/oracle-2-en\.mp4/.test((await film(p)).src), "an English game gets the English film");
   await p.keyboard.press("k"); await sleep(200); let f = await film(p); ok(f.paused, "k pauses"); const t = f.t;
   await p.keyboard.press("ArrowRight"); await sleep(400); f = await film(p); ok(f.t > t + 3, `arrow goes on (${t.toFixed(1)} to ${f.t.toFixed(1)})`);
   await p.keyboard.press("m"); ok((await film(p)).muted, "m mutes"); await p.keyboard.press("m"); await p.keyboard.press("ArrowDown"); f = await film(p); ok(!f.muted && f.vol < 1, "volume by key");
@@ -34,7 +35,7 @@ async function player() {
   await p.click(LINK); await sleep(1200); await p.click("dialog button:has(svg)"); await sleep(500); ok(!(await p.$("dialog video")), "the visible button closes"); await p.context().close();
 }
 async function phone() {
-  const p = await menu({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, "fr"); await p.tap(LINK); await p.waitForFunction(() => document.querySelector("dialog video")?.currentTime > 0.5, null, { timeout: 15000 }); const f = await film(p); ok(/small/.test(f.src), "a phone gets the small film"); ok(f.tracks === "disabled,hidden", "French subtitles for a French game");
+  const p = await menu({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, "fr"); await p.tap(LINK); await p.waitForFunction(() => document.querySelector("dialog video")?.currentTime > 0.5, null, { timeout: 15000 }); const f = await film(p); ok(/-fr-small/.test(f.src), "a French phone gets the small French film"); ok(f.tracks === "disabled,hidden", "French subtitles for a French game");
   await p.evaluate(() => { document.querySelector("dialog video").currentTime = 12; }); await sleep(600); await p.screenshot({ path: `${OUT}/film-phone.jpg`, type: "jpeg", quality: 85 }); await p.touchscreen.tap(195, 420); await sleep(500); await p.context().close();
 }
 const jobs = { player, phone, broken: async () => { const p = await menu({ viewport: { width: 1280, height: 720 } }); await p.route(/\/guide\/.*mp4/, (r) => r.abort()); await p.click(LINK); await sleep(2000); ok(await p.locator("dialog button:has-text('TRY AGAIN')").isVisible(), "a film that does not load says so"); await p.context().close(); },

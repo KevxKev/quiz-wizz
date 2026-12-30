@@ -1,8 +1,12 @@
+// GUIDE_LANG=fr makes the French film: its own voice, titles, screens and times.
 // When everything happens, worked out from the length of the spoken lines: a new voice or language moves the whole film along.
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs"; import { FRENCH } from "../../lib/language/french.ts";
 export const HERE = import.meta.dirname, WORK = process.env.GUIDE_WORK ?? "C:/dev/olympus-guide";
 export const NARRATION = JSON.parse(readFileSync(`${HERE}/narration.json`, "utf8"));
-const spoken = JSON.parse(readFileSync(`${WORK}/voice-out/${process.env.GUIDE_VOICE ?? "george"}/times.json`, "utf8"));
+export const LANG = process.env.GUIDE_LANG ?? "en", VOICE = process.env.GUIDE_VOICE ?? { en: "george", fr: "fr" }[LANG], FILMED = `${WORK}/${LANG}`;
+const times = (voice) => JSON.parse(readFileSync(`${WORK}/voice-out/${voice}/times.json`, "utf8")), spoken = times(VOICE), english = times("george");
+/** What the game writes, in the language of the film. */
+export const T = (text) => (LANG === "fr" ? (FRENCH[text] ?? text) : text);
 const BREATH = 0.45, CARD = 2.7; // between two lines; how long a chapter's title stands before its first line
 export const AT = {}, CARDS = [];
 let t = 1.7;
@@ -12,7 +16,9 @@ for (const { id, ch } of NARRATION.lines) {
   t = AT[id].to + BREATH;
 }
 export const END = Math.round((AT["19"].to + 5.6) * 30) / 30;
-const from = (id, d = 0) => AT[id].from + d, card = (i) => CARDS[i].at - 0.25;
+/** `d` seconds into a line of the English film; the same word comes sooner or later in another voice. */
+export const from = (id, d = 0) => AT[id].from + (d > 0 ? (d * spoken[id]) / english[id] : d), at = from;
+const card = (i) => CARDS[i].at - 0.25;
 /** The film's shots, each until the next one begins. `soft`: seconds of cross-fade. `t:` = already filmed for the trailer. */
 export const SHOTS = [
   { name: "t:01-clouds", at: 0 }, { name: "t:02-over", at: 3.9, soft: 0.5 }, { name: "t:04-hero", at: card(0), soft: 0.4 },
@@ -28,7 +34,7 @@ export const SHOTS = [
   { name: "doors", at: card(3), soft: 0.5 }, { name: "library", at: from("13", 4.4), soft: 0.4 }, { name: "scriptorium", at: from("14", -0.2), soft: 0.4 },
   { name: "bring", at: from("15", -0.2), soft: 0.4 }, { name: "origin", at: from("15", 3.6), soft: 0.35 }, { name: "own", at: from("16", -0.1), soft: 0.3 },
   { name: "t:05-gate", at: card(4), soft: 0.5 }, { name: "t:06-lobby", at: from("17", 1.0), soft: 0.4 },
-  { name: "t:12-champion", at: from("18", -0.2), soft: 0.4 }, { name: "t:12b-flame", at: from("18", 3.6), soft: 0.2 }, { name: "t:13-end", at: from("19", 0.4), soft: 0.4 },
+  { name: "champion", at: from("18", -0.2), soft: 0.4 }, { name: "flame", at: from("18", 3.6), soft: 0.2 }, { name: "t:13-end", at: from("19", 0.4), soft: 0.4 },
 ];
 SHOTS.forEach((shot, i) => { const next = SHOTS[i + 1]; shot.to = next ? next.at + (next.soft ?? 0) : END; shot.secs = shot.to - shot.at; });
 export const shot = (name) => SHOTS.find((s) => s.name === name);
@@ -47,5 +53,5 @@ export function subtitles(language) {
 if (process.argv[1]?.endsWith("timeline.mjs")) {
   for (const s of SHOTS) console.log(s.name.padEnd(16), s.at.toFixed(1).padStart(6), s.secs.toFixed(1).padStart(5));
   console.log("cards", CARDS.map((c) => c.at.toFixed(1)).join(" "), "end", END);
-  for (const l of ["en", "fr"]) writeFileSync(`${WORK}/draft/film.${l}.vtt`, subtitles(l));
+  for (const l of ["en", "fr"]) writeFileSync(`${WORK}/draft/film-${LANG}.${l}.vtt`, subtitles(l));
 }

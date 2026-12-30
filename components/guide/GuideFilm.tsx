@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 
-import { GUIDE } from "@/lib/guide";
+import { guideIn } from "@/lib/guide";
 import { useT } from "@/lib/language";
 
 import css from "./GuideFilm.module.css";
@@ -24,6 +24,7 @@ const REST = 2800;
 export default function GuideFilm({ onClose }: { onClose: () => void }) {
   const t = useT();
   const dialog = useRef<HTMLDialogElement>(null), room = useRef<HTMLDivElement>(null), film = useRef<Fullscreenable>(null), rest = useRef(0);
+  const [GUIDE] = useState(() => guideIn(t.language)); // the language of the game when the film was opened
   const [src] = useState(() => (window.matchMedia("(max-width: 820px), (max-height: 520px)").matches ? GUIDE.small : GUIDE.film));
   const [playing, setPlaying] = useState(false), [ended, setEnded] = useState(false), [failed, setFailed] = useState(false), [waiting, setWaiting] = useState(true);
   const [said, setSaid] = useState("");
