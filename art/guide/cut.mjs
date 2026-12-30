@@ -1,6 +1,6 @@
 // Puts the film together: node cut.mjs. Shots, layers, voice and music.
 // Writes public/guide/oracle-2-en.mp4 (GUIDE_LANG=fr: -fr), the small one for phones, the poster and the subtitles.
-import { execFileSync } from "node:child_process"; import { copyFileSync, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process"; import { copyFileSync, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { AT, END, FILMED, HERE, LANG, SHOTS, VOICE, WORK, shot, subtitles } from "./timeline.mjs"; import { FPS, H, W } from "./rig.mjs"; import { LAYERS } from "./layers.mjs";
 const FF = `${WORK}/tools/ffmpeg.exe`, PUBLIC = `${HERE}/../../public`, OUT = `${PUBLIC}/guide`, NAME = `oracle-2-${LANG}`, MASTER = `${FILMED}/master.mp4`; const SOUND = process.argv.includes("--sound"); mkdirSync(OUT, { recursive: true }); // --sound: new sound for the finished pictures
 const run = (a) => { try { execFileSync(FF, ["-y", "-loglevel", "error", ...a.map(String)], { stdio: "inherit" }); } catch { process.exit(1); } };
@@ -24,31 +24,34 @@ for (const [name, L] of Object.entries(LAYERS)) {
   f.push(`[${n}:v]fps=${FPS},scale=${W}:${H},format=yuva444p,setpts=PTS-STARTPTS+${s}/TB[t${k}]`, `[l${k}][t${k}]overlay=eof_action=pass:enable='between(t,${s - 0.001},${L.to + 0.001})'[l${k + 1}]`); k++;
 }
 f.push(`[l${k}]fade=t=out:st=${END - 1}:d=0.9,format=yuv420p[v]`);
+writeFileSync(`${FILMED}/cut.txt`, f.join(";\n"));
+run([...input, "-filter_complex_script", `${FILMED}/cut.txt`, "-map", "[v]", "-t", END, "-c:v", "libx264", "-preset", "veryfast", "-crf", 12, "-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", MASTER]);
+const web = (file, size, crf, rate) => ["-i", MASTER, "-an", "-vf", `scale=-2:${size}:flags=lanczos`, "-c:v", "libx264", "-preset", "slow", "-crf", crf, "-maxrate", rate, "-bufsize", `${parseFloat(rate) * 2}M`, "-g", FPS * 2, "-profile:v", "high", "-pix_fmt", "yuv420p", "-movflags", "+faststart", file];
+run(web(`${OUT}/${NAME}.mp4`, H, H > 800 ? 26 : 27, H > 800 ? "5M" : "3M")); run(web(`${OUT}/${NAME}-small.mp4`, 480, 28, "1.2M"));
+run(["-ss", 4.7, "-i", MASTER, "-frames:v", 1, "-c:v", "libwebp", "-quality", 82, `${OUT}/${NAME}.webp`]);
+input.length = 0; f.length = 0; count = 0;
 }
 
 // ── Voice ──
 const voices = Object.entries(AT).map(([id, { from }]) => { const n = add("-i", `${WORK}/voice-out/${VOICE}/${id}.wav`); f.push(`[${n}:a]aresample=48000,aformat=channel_layouts=stereo,adelay=${Math.round(from * 1000)}:all=1[n${id}]`); return `[n${id}]`; });
-f.push(`${voices.join("")}amix=inputs=${voices.length}:normalize=0:duration=longest,highpass=f=70,equalizer=f=160:t=q:w=1:g=2,equalizer=f=3200:t=q:w=1.2:g=1.5,acompressor=threshold=-20dB:ratio=2.5:attack=8:release=160,aecho=1:0.9:38|61:0.07|0.05,volume=1.75,apad=whole_dur=${END},atrim=0:${END},asplit[voice][key]`);
+f.push(`${voices.join("")}amix=inputs=${voices.length}:normalize=0:duration=longest,highpass=f=70,equalizer=f=160:t=q:w=1:g=2,equalizer=f=3200:t=q:w=1.2:g=1.5,acompressor=threshold=-20dB:ratio=2.5:attack=8:release=160,aecho=1:0.9:38|61:0.07|0.05,volume=1.75,apad=whole_dur=${END},atrim=0:${END}[voice]`);
 
 // ── Music: the menu's own song, played twice with its bars in step, so that its last note ends the film ──
 const BAR = 2.0612, SONG = 84.79, again = 39 * BAR, skip = again + SONG - END, song = `${PUBLIC}/dionysos-after-dark.mp3`, m1 = add("-i", song), m2 = add("-i", song), mute = shot("watch").at;
 f.push(`[${m1}:a]aresample=48000,atrim=0:${SONG},afade=t=out:st=${again}:d=${SONG - again}[ma]`, `[${m2}:a]aresample=48000,afade=t=in:st=0:d=${SONG - again - 0.4},adelay=${Math.round(again * 1000)}:all=1[mb]`);
-// Quiet when "you only see the video"; up between the chapters and at the end.
-const calm = `if(between(t,${mute + 0.05},${mute + shot("watch").secs - 0.3}),0,1)`;
-f.push(`[ma][mb]amix=inputs=2:normalize=0:duration=longest,atrim=${skip}:${skip + END},asetpts=PTS-STARTPTS,volume='0.5*${calm}':eval=frame,afade=t=in:d=1.5[mm]`, `[key]atrim=0.25,asetpts=PTS-STARTPTS,apad=pad_dur=1[early]`, `[mm][early]sidechaincompress=threshold=0.02:ratio=5:attack=60:release=700:makeup=1[music]`);
-
+// The song goes down slowly before the voice comes, stays there while it speaks, and comes back slowly between
+// the chapters. No compressor: nothing may jump (the user's wish). Silent, with soft edges, while "you only see the video".
+const LOUD = 0.34, LOW = 0.17, DOWN = 1.4, UP = 1.6, talk = Object.values(AT).reduce((all, { from: a, to: b }) => { const last = all.at(-1); if (last && a - last[1] < 1.6) last[1] = b; else all.push([a, b]); return all; }, []);
+const smooth = (x) => `(st(0,clip(${x},0,1))*ld(0)*(3-2*ld(0)))`, hill = (a, b, down, up) => `${smooth(`(t-${(a - down).toFixed(2)})/${down}`)}*(1-${smooth(`(t-${b.toFixed(2)})/${up}`)})`;
+const speaking = talk.map(([a, b]) => hill(a, b + 0.1, DOWN, UP)).join("+"), still = hill(mute + 0.35, mute + shot("watch").secs - 0.7, 0.6, 0.8);
+f.push(`[ma][mb]amix=inputs=2:normalize=0:duration=longest,atrim=${skip}:${skip + END},asetpts=PTS-STARTPTS,asetnsamples=256,volume='(${LOUD}-${(LOUD - LOW).toFixed(3)}*min(1,${speaking}))*(1-${still})':eval=frame,afade=t=in:d=2.5[music]`);
 // Nothing else is heard: only the voice and the song (the user's wish, 30 December 2026).
-f.push(`[voice][music]amix=inputs=2:normalize=0:duration=longest,atrim=0:${END},loudnorm=I=-16:TP=-1.5:LRA=9,aresample=48000,afade=t=out:st=${END - 0.9}:d=0.9[a]`);
+f.push(`[voice][music]amix=inputs=2:normalize=0:duration=longest,atrim=0:${END},afade=t=out:st=${END - 0.9}:d=0.9[a]`);
 
 writeFileSync(`${FILMED}/cut.txt`, f.join(";\n"));
-if (SOUND) {
-  run([...input, "-filter_complex_script", `${FILMED}/cut.txt`, "-map", "[a]", "-t", END, "-c:a", "pcm_s16le", `${FILMED}/sound.wav`]);
-  for (const [file, rate] of [[MASTER, "256k"], [`${OUT}/${NAME}.mp4`, "160k"], [`${OUT}/${NAME}-small.mp4`, "112k"]]) { run(["-i", file, "-i", `${FILMED}/sound.wav`, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", rate, "-movflags", "+faststart", `${FILMED}/new.mp4`]); copyFileSync(`${FILMED}/new.mp4`, file); }
-  process.exit();
-}
-run([...input, "-filter_complex_script", `${FILMED}/cut.txt`, "-map", "[v]", "-map", "[a]", "-t", END, "-c:v", "libx264", "-preset", "veryfast", "-crf", 12, "-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-c:a", "aac", "-b:a", "256k", MASTER]);
-const web = (file, size, crf, sound, rate) => ["-i", MASTER, "-vf", `scale=-2:${size}:flags=lanczos`, "-c:v", "libx264", "-preset", "slow", "-crf", crf, "-maxrate", rate, "-bufsize", `${parseFloat(rate) * 2}M`, "-g", FPS * 2, "-profile:v", "high", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", sound, "-movflags", "+faststart", file];
-run(web(`${OUT}/${NAME}.mp4`, H, H > 800 ? 26 : 27, "160k", H > 800 ? "5M" : "3M")); run(web(`${OUT}/${NAME}-small.mp4`, 480, 28, "112k", "1.2M"));
-run(["-ss", 4.7, "-i", MASTER, "-frames:v", 1, "-c:v", "libwebp", "-quality", 82, `${OUT}/${NAME}.webp`]);
+run([...input, "-filter_complex_script", `${FILMED}/cut.txt`, "-map", "[a]", "-t", END, "-ar", 48000, "-c:a", "pcm_f32le", `${FILMED}/sound.wav`]);
+// One gain for the whole film, so that its own dynamics stay.
+const loudness = Number(String(spawnSync(FF, ["-hide_banner", "-i", `${FILMED}/sound.wav`, "-af", "ebur128=framelog=quiet", "-f", "null", "-"]).stderr).match(/I:\s+(-?[\d.]+) LUFS/)[1]);
+for (const [file, rate] of [[MASTER, "256k"], [`${OUT}/${NAME}.mp4`, "160k"], [`${OUT}/${NAME}-small.mp4`, "112k"]]) { run(["-i", file, "-i", `${FILMED}/sound.wav`, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af", `volume=${-16 - loudness}dB,alimiter=limit=0.8:level=0:attack=5:release=80`, "-c:a", "aac", "-b:a", rate, "-movflags", "+faststart", `${FILMED}/new.mp4`]); copyFileSync(`${FILMED}/new.mp4`, file); }
 for (const l of ["en", "fr"]) writeFileSync(`${OUT}/${NAME}.${l}.vtt`, subtitles(l));
 for (const x of [".mp4", "-small.mp4", ".webp", ".en.vtt", ".fr.vtt"]) console.log(NAME + x, (statSync(`${OUT}/${NAME}${x}`).size / 1e6).toFixed(2), "MB");
