@@ -3,8 +3,8 @@
 A checklist from top to bottom, about an hour, at a time when **nobody is playing**.
 
 > **Released on 25 December 2026.** Done: steps 2, 3, 5 to 9, and the Forge's new version of step 12 (it needs a restart).
-> Done since: 4, 10 and 11. **Left: 1**, then Part 3. Until step 1 is done, new accounts cannot be confirmed by email; games
-> without an account are not affected. The way back is the Vercel deployment `quiz-wizz-8vf4tifri`.
+> Done since: 1 (30 December 2026), 4, 10 and 11. **Left: Part 3.** The emails often land in the spam folder; games
+> without an account need none. The way back is the Vercel deployment `quiz-wizz-8vf4tifri`.
 
 - Do the steps **in order**. Stop when something does not match: until step 9 the current game keeps working.
 - "Run a file": Supabase → **SQL Editor** → new query → paste **everything** → **Run** → *Success*. A file with a red error
@@ -15,7 +15,7 @@ A checklist from top to bottom, about an hour, at a time when **nobody is playin
 
 ## Part 1: Any day before
 
-- [ ] **1. An address that sends the emails (you).** Accounts are confirmed by email. Supabase's own mail service is only
+- [x] **1. An address that sends the emails (you).** Accounts are confirmed by email. Supabase's own mail service is only
       for trying things out: two emails an hour, and only to members of the project. Without a site address of your own
       the simplest is a separate Gmail account for the game:
   1. Create the Gmail account, turn on 2-Step Verification, and make an **app password** (Google Account → Security).

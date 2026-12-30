@@ -21,7 +21,7 @@ async function player() {
   const before = p.asked.length; await p.click(LINK); await p.waitForFunction(() => document.querySelector("dialog video")?.currentTime > 0.5, null, { timeout: 15000 }); await sleep(900);
   console.log("   loaded by the click:", p.asked.slice(before).map((u) => u.replace(B, "")).join(" ")); const m1 = await music(p); ok(m1.every((m) => m.paused), "the menu music is paused " + JSON.stringify(m1));
   await p.mouse.move(700, 400); await sleep(400); await p.screenshot({ path: `${OUT}/film.jpg`, type: "jpeg", quality: 85 });
-  ok(/oracle-2-en\.mp4/.test((await film(p)).src), "an English game gets the English film");
+  ok(/oracle-3-en\.mp4/.test((await film(p)).src), "an English game gets the English film");
   await p.keyboard.press("k"); await sleep(200); let f = await film(p); ok(f.paused, "k pauses"); const t = f.t;
   await p.keyboard.press("ArrowRight"); await sleep(400); f = await film(p); ok(f.t > t + 3, `arrow goes on (${t.toFixed(1)} to ${f.t.toFixed(1)})`);
   await p.keyboard.press("m"); ok((await film(p)).muted, "m mutes"); await p.keyboard.press("m"); await p.keyboard.press("ArrowDown"); f = await film(p); ok(!f.muted && f.vol < 1, "volume by key");

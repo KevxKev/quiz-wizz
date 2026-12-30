@@ -77,7 +77,11 @@ def empty(name, at, rot=(0, 0, 0)):
 def wire(name, points, width, mat):
     c = bpy.data.curves.new(name, "CURVE"); c.dimensions = "3D"; c.bevel_depth = width; c.resolution_u = 24; c.use_fill_caps = True; s = c.splines.new("BEZIER"); s.bezier_points.add(len(points) - 1)
     for b, p in zip(s.bezier_points, points): b.co = p; b.handle_left_type = b.handle_right_type = "AUTO"
-    o = bpy.data.objects.new(name, c); scene.collection.objects.link(o); c.materials.append(mat); return o
+    o = bpy.data.objects.new(name, c); scene.collection.objects.link(o); c.materials.append(mat); bpy.context.view_layer.update()
+    for b in s.bezier_points: # what lies on the floor stays on it: no handle goes lower than its point
+        if b.co.z < 0.1:
+            l, r = b.handle_left.copy(), b.handle_right.copy(); b.handle_left_type = b.handle_right_type = "FREE"; b.handle_left, b.handle_right = (l.x, l.y, b.co.z), (r.x, r.y, b.co.z)
+    return o
 
 
 def grow(o, a, b):
@@ -112,7 +116,7 @@ box("TV case", (3.9, 0.09, 2.24), (0, 0, 1.36), DARK, 0.03, tv); box("TV line", 
 picture = light("TV picture", (1, 1, 1), 0, TVPIC); screen("TV screen", 3.78, 3.78 * 9 / 16, (0, -0.052, 1.36), picture, tv); shine(picture, [(0, 0.0), (4.15, 0.0), (4.35, 1.7), (4.8, 0.95)])
 
 # HDMI: the dark cable is always there, the gold runs through it
-way = [(-1.96, -0.25, 0.985), (-1.62, -0.36, 0.95), (-1.5, -0.5, 0.55), (-1.2, -0.75, 0.05), (-0.45, -0.85, 0.05), (0.1, -0.1, 0.05), (0.15, 0.9, 0.06), (0.28, 1.12, 0.45), (0.45, 1.46, 0.98)]
+way = [(-1.96, -0.25, 0.99), (-1.60, -0.36, 0.95), (-1.5, -0.5, 0.55), (-1.15, -0.76, 0.045), (-0.45, -0.85, 0.045), (0.1, -0.1, 0.045), (0.15, 0.82, 0.045), (0.25, 1.07, 0.38), (0.33, 1.08, 0.78), (0.45, 1.46, 0.98)]
 wire("Cable", way, 0.028, DARK); glow = light("Cable light", (1.0, 0.50, 0.08), 0.95); run = wire("Cable gold", way, 0.036, glow); grow(run, 2.3, 4.1)
 for k, at in ((0, way[0]), (1, way[-1])):
     box("HDMI plug", (0.17, 0.12, 0.07), at, GOLD, 0.012, rot=(0, 0, math.radians(14 if k == 0 else 90)))
