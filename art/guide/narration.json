@@ -1,0 +1,31 @@
+{
+  "voice": { "engine": "kokoro-v1.0 (Apache 2.0)", "name": "bm_george", "speed": 1.0 },
+  "chapters": [
+    { "id": "I", "title": "GATHER YOUR MORTALS", "fr": "RÉUNISSEZ VOS MORTELS" },
+    { "id": "II", "title": "PROVE YOUR KNOWLEDGE", "fr": "PROUVEZ VOTRE SAVOIR" },
+    { "id": "III", "title": "WORTHY OF THE GODS", "fr": "DIGNE DES DIEUX" },
+    { "id": "IV", "title": "BRING YOUR OWN MUSIC", "fr": "APPORTEZ VOTRE MUSIQUE" },
+    { "id": "V", "title": "BECOME A LEGEND", "fr": "DEVENEZ UNE LÉGENDE" }
+  ],
+  "lines": [
+    { "id": "01", "ch": "I", "en": "Welcome to Olympus Night, where music, knowledge and celebration unite.", "fr": "Bienvenue à Olympus Night, où la musique, le savoir et la fête ne font qu’un." },
+    { "id": "02", "ch": "I", "en": "First, connect your computer to a television with an HDMI cable, and make sure everyone can hear the music.", "fr": "Pour commencer, reliez votre ordinateur à un téléviseur avec un câble HDMI, et assurez-vous que tout le monde entend la musique." },
+    { "id": "03", "ch": "I", "en": "Open Olympus Night on the computer, choose Host a Game, and create your room.", "fr": "Ouvrez Olympus Night sur l’ordinateur, choisissez « Animer une partie » et créez votre salon." },
+    { "id": "04", "ch": "I", "en": "Up to eight players scan the code with their phones. The phone is their controller, and no account is required.", "fr": "Jusqu’à huit joueurs scannent le code avec leur téléphone. Le téléphone leur sert de manette, et aucun compte n’est nécessaire." },
+    { "id": "05", "ch": "I", "en": "When everyone is ready, choose the number of rounds, and start the game from the computer.", "fr": "Quand tout le monde est prêt, choisissez le nombre de manches et lancez la partie depuis l’ordinateur." },
+    { "id": "06", "ch": "II", "en": "Within the Temple of Dionysus, your musical knowledge will be put to the test.", "fr": "Dans le temple de Dionysos, vos connaissances musicales seront mises à l’épreuve." },
+    { "id": "07", "ch": "II", "en": "Sometimes you will only hear the music. Sometimes you will only see the video. And sometimes, you are given both.", "fr": "Parfois, vous n’entendrez que la musique. Parfois, vous ne verrez que la vidéo. Et parfois, vous aurez les deux." },
+    { "id": "08", "ch": "II", "en": "Read the question, then choose one of four answers on your phone before time runs out.", "fr": "Lisez la question, puis choisissez une des quatre réponses sur votre téléphone avant la fin du temps." },
+    { "id": "09", "ch": "II", "en": "Correct answers earn points, and the faster you answer, the more you receive. Choose wisely.", "fr": "Les bonnes réponses rapportent des points, et plus vous répondez vite, plus vous en recevez. Choisissez bien." },
+    { "id": "10", "ch": "III", "en": "But Olympus is not only a competition. It is a celebration of music.", "fr": "Mais l’Olympe n’est pas qu’une compétition. C’est une célébration de la musique." },
+    { "id": "11", "ch": "III", "en": "When a song captures your heart, deem it Worthy on your phone. If half of the players agree, the gods will descend, and the whole song will play.", "fr": "Quand une chanson touche votre cœur, déclarez-la digne sur votre téléphone. Si la moitié des joueurs sont d’accord, les dieux descendront et la chanson jouera en entier." },
+    { "id": "12", "ch": "III", "en": "And should the mortals neglect their celebrations, the gods may intervene, and choose a song themselves.", "fr": "Et si les mortels négligent de célébrer, les dieux pourraient intervenir et choisir eux-mêmes une chanson." },
+    { "id": "13", "ch": "IV", "en": "Want to bring your own musical world to Olympus? Create a free account, and build your personal Library of the Muses.", "fr": "Envie d’apporter votre univers musical sur l’Olympe? Créez un compte gratuit et bâtissez votre propre Bibliothèque des Muses." },
+    { "id": "14", "ch": "IV", "en": "Add your favorite songs, and write your own questions.", "fr": "Ajoutez vos chansons préférées et écrivez vos propres questions." },
+    { "id": "15", "ch": "IV", "en": "Each time you join a game, you choose whether to share them. They will mingle with the music of Olympus, and your friends’ songs.", "fr": "Chaque fois que vous rejoignez une partie, vous choisissez de les partager ou non. Elles se mêleront à la musique de l’Olympe et aux chansons de vos amis." },
+    { "id": "16", "ch": "IV", "en": "But remember: a correct answer to your own question earns only half of the maximum points.", "fr": "Mais attention : une bonne réponse à votre propre question ne rapporte que la moitié du maximum de points." },
+    { "id": "17", "ch": "V", "en": "Earn your glory, discover new music, and celebrate with your friends.", "fr": "Gagnez votre gloire, découvrez de nouvelles musiques et faites la fête avec vos amis." },
+    { "id": "18", "ch": "V", "en": "At the end of the night, one mortal shall ascend to the Hall of Champions.", "fr": "À la fin de la nuit, un seul mortel montera jusqu’à la salle des Champions." },
+    { "id": "19", "ch": "V", "en": "The gods await. Welcome to Olympus Night.", "fr": "Les dieux vous attendent. Bienvenue à Olympus Night." }
+  ]
+}

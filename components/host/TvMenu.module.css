@@ -119,9 +119,13 @@
 .stage .skip[data-shown] { opacity: 1; visibility: visible; }
 @keyframes rise { from { opacity: 0.004; } }
 
+/* In the open sky between the harbour and the great temple. */
+.guide { position: absolute; z-index: 3; left: 39.5%; top: 63%; transform: translate(-50%, -50%); animation: rise 1.6s ease 0.6s both; }
+@media (max-aspect-ratio: 3/2) { .guide { left: 42.5%; } }
+
 /* ── Without 3D ──────────────────────────────────────────── */
 .stage[data-scene="flat"] { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(88 * var(--u)); overflow-y: auto; }
-.stage[data-scene="flat"] .title { position: relative; left: auto; top: auto; }
+.stage[data-scene="flat"] .title, .stage[data-scene="flat"] .guide { position: relative; left: auto; top: auto; transform: none; }
 .stage[data-scene="flat"] .places { position: relative; z-index: 3; display: grid; grid-template-columns: 1fr 1.2fr 1fr; align-items: center; gap: calc(28 * var(--u)); width: min(calc(1240 * var(--u)), 92%); }
 .stage[data-scene="flat"] .place { position: static; transform: none !important; }
 .stage[data-scene="flat"] .place a { white-space: normal; padding: calc(40 * var(--u)) calc(24 * var(--u)); gap: calc(12 * var(--u)); outline: 1px solid color-mix(in srgb, var(--tone) 40%, transparent); }
@@ -147,7 +151,7 @@
   .mark { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .title, .place a, .enter, .enter i, .graphics { animation: none; }
+  .title, .place a, .enter, .enter i, .graphics, .guide { animation: none; }
   .still { transition: none; }
 }
 

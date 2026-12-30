@@ -18,6 +18,7 @@ import { useAccount } from "@/lib/account";
 import { useT } from "@/lib/language";
 import { Medallion } from "@/components/account/Medallion";
 import { LyreMark } from "@/components/LyreMark";
+import { GuideLink } from "@/components/guide/GuideLink";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { HostSettings } from "./HostSettings";
 import css from "./TvMenu.module.css";
@@ -73,12 +74,13 @@ export function TvMenu({ onChoose }: { onChoose?: (destination: Destination) => 
     return () => window.clearTimeout(go);
   }, [leaving, onChoose, router]);
 
+  const [film, setFilm] = useState(false); // the film about the game is open: nobody sees the world
   const [toAltar, setToAltar] = useState(false), signedIn = Boolean(useAccount());
   const show: Show = leaving ? (leaving === "host" && toAltar ? ALTAR : leaving === "entry" && !signedIn ? DOORS : PLACES[leaving].show) : { ...MENU, focus, hurry, aerial: opening !== "known" };
   return (
-    <TvWorld show={show} lightOnPhones hold={opening === "waiting"} cover={!flat && <div className={css.still} data-view={opening === "known" ? "menu" : "opening"} data-calm={opening === "waiting" ? "" : undefined} data-gone={scene === "ready" ? "" : undefined} aria-hidden />}>
+    <TvWorld show={show} paused={film} lightOnPhones hold={opening === "waiting"} cover={!flat && <div className={css.still} data-view={opening === "known" ? "menu" : "opening"} data-calm={opening === "waiting" ? "" : undefined} data-gone={scene === "ready" ? "" : undefined} aria-hidden />}>
       {!silent && !flat && <Rehearsals go={scene === "ready" && !leaving && (opening !== "flying" || rested)} />}
-      <Destinations focus={focus} leaving={leaving} onFocus={setFocus} onLeave={(to) => { setToAltar(!savedRoom()); setLeaving(to); }} replaced={onChoose} />
+      <Destinations focus={focus} leaving={leaving} onFocus={setFocus} onLeave={(to) => { setToAltar(!savedRoom()); setLeaving(to); }} replaced={onChoose} onFilm={setFilm} />
     </TvWorld>
   );
 }
@@ -112,7 +114,7 @@ function Enter() {
   );
 }
 
-function Destinations({ focus, leaving, onFocus, onLeave, replaced }: { focus: Destination | null; leaving: Destination | null; onFocus: (d: Destination | null) => void; onLeave: (d: Destination) => void; replaced?: (d: Destination) => void }) {
+function Destinations({ focus, leaving, onFocus, onLeave, replaced, onFilm }: { focus: Destination | null; leaving: Destination | null; onFocus: (d: Destination | null) => void; onLeave: (d: Destination) => void; replaced?: (d: Destination) => void; onFilm: (open: boolean) => void }) {
   const t = useT();
   const { scene, calm, signs } = useContext(TvWorldContext);
   const list = useRef<HTMLElement>(null);
@@ -168,6 +170,7 @@ function Destinations({ focus, leaving, onFocus, onLeave, replaced }: { focus: D
           </div>
         ))}
       </nav>
+      {scene !== "loading" && !waiting && (scene === "flat" || calm || at === "menu") && <GuideLink className={css.guide} onOpen={onFilm} />}
       {scene === "ready" && !calm && <button type="button" ref={setSkip} className={css.skip}>{t("SKIP INTRO")}</button>}
       {scene !== "loading" && !waiting && <HostSettings className={css.graphics} />}
       {scene !== "loading" && !waiting && <LanguageSwitch className={css.language} />}

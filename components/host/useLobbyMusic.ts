@@ -41,6 +41,20 @@ function make(anywhere: boolean) {
   }, { once: true });
   return audio;
 }
+/** Something else is to be heard, the film about the game: the song fades, waits at its place and comes back
+    as loud as it was. A song that was not playing does not begin afterwards. */
+let held = 0;
+export function holdMusic() {
+  const audio = shared, played = Boolean(audio && !audio.paused);
+  held += 1;
+  let over = false;
+  return () => {
+    if (over) return;
+    over = true;
+    held -= 1;
+    if (held === 0 && played && listeners > 0) void audio?.play().catch(() => {});
+  };
+}
 /** Has the song at hand before it is wanted. */
 export function fetchMusic() {
   if (!shared) make(false).preload = "auto";
@@ -84,7 +98,7 @@ export function useLobbyMusic(status: RoomStatus | undefined, openingEndsAt: num
     if (silent) return;
     const audio = audioRef.current = borrow();
     // Browsers allow sound only after a click; every click retries while music is wanted.
-    const tryPlay = () => { if (wantedRef.current && audio.paused) void audio.play().catch(() => {}); };
+    const tryPlay = () => { if (wantedRef.current && audio.paused && held === 0) void audio.play().catch(() => {}); };
     const events = ["click", "keydown", "touchstart"] as const;
     for (const event of events) window.addEventListener(event, tryPlay);
     return () => {
@@ -109,6 +123,11 @@ export function useLobbyMusic(status: RoomStatus | undefined, openingEndsAt: num
     } else if (audio.paused) void audio.play().catch(() => {});
     const timer = window.setInterval(() => {
       if (quiet()) return;
+      if (held > 0) { // see holdMusic
+        if (level > 0) setLevel(audio, Math.max(0, level - FULL * (STEP_MS / 500)));
+        else if (!audio.paused) audio.pause();
+        return;
+      }
       if (returning && !wantedRef.current && !hushRef.current) {
         wantedRef.current = true;
         void audio.play().catch(() => {});
