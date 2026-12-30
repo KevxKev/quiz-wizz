@@ -9,11 +9,6 @@
 .room { position: absolute; inset: 0; background: #03040f; }
 .room:not([data-shown]) { cursor: none; }
 .room video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; outline: none; }
-.said { position: absolute; z-index: 1; left: 50%; bottom: 5.5%; width: min(88%, 62em); margin: 0; transform: translateX(-50%); text-align: center; text-wrap: balance; pointer-events: none; font-size: calc(27 * var(--a)); line-height: 1.5; font-weight: 600; color: #fff6de; transition: bottom 0.3s ease; }
-.said span { padding: 0.12em 0.5em; background: rgba(5, 7, 28, 0.74); box-decoration-break: clone; -webkit-box-decoration-break: clone; white-space: pre-line; }
-.room[data-shown] .said { bottom: max(5.5%, calc(116 * var(--a))); }
-/* On an upright phone they stand under the film. */
-@media (max-aspect-ratio: 1/1) { .said, .room[data-shown] .said { bottom: auto; top: calc(50% + 28.2vw + 14px); font-size: max(18px, calc(24 * var(--a))); } }
 .room button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
 .room svg { display: block; width: calc(24 * var(--a)); height: calc(24 * var(--a)); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .room :is(button, input):focus-visible { outline: calc(2 * var(--a)) solid #a9ccff; outline-offset: calc(2 * var(--a)); }
@@ -32,9 +27,7 @@
 .row button:hover { color: #ffe7b4; }
 .time { font-variant-numeric: tabular-nums; min-width: calc(92 * var(--a)); }
 .time em { font-style: normal; color: var(--mist); }
-.words { margin-left: auto; }
-.row .words:not([data-on]) { color: var(--mist); }
-.words span { font-size: calc(15 * var(--a)); }
+.wide { margin-left: auto; }
 
 .room input { --line: calc(4 * var(--a)); appearance: none; height: calc(24 * var(--a)); margin: 0; background: none; cursor: pointer; touch-action: none; }
 .seek { display: block; width: 100%; }
@@ -57,5 +50,5 @@
 
 /* Phones have buttons for how loud it is. */
 @media (max-width: 820px), (pointer: coarse) { .volume { display: none; } }
-@media (max-width: 480px) { .words span { display: none; } .end h2 { font-size: 30px; } }
+@media (max-width: 480px) { .end h2 { font-size: 30px; } }
 @media (prefers-reduced-motion: reduce) { .window, .window::backdrop, .end { animation: none; } }

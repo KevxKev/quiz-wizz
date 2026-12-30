@@ -1,7 +1,7 @@
 // Puts the film together: node cut.mjs. Shots, layers, voice and music.
-// Writes public/guide/oracle-2-en.mp4 (GUIDE_LANG=fr: -fr), the small one for phones, the poster and the subtitles.
+// Writes public/guide/oracle-2-en.mp4 (GUIDE_LANG=fr: -fr), the small one for phones and the poster.
 import { execFileSync, spawnSync } from "node:child_process"; import { copyFileSync, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
-import { AT, END, FILMED, HERE, LANG, SHOTS, VOICE, WORK, shot, subtitles } from "./timeline.mjs"; import { FPS, H, W } from "./rig.mjs"; import { LAYERS } from "./layers.mjs";
+import { AT, END, FILMED, HERE, LANG, SHOTS, VOICE, WORK, shot } from "./timeline.mjs"; import { FPS, H, W } from "./rig.mjs"; import { LAYERS } from "./layers.mjs";
 const FF = `${WORK}/tools/ffmpeg.exe`, PUBLIC = `${HERE}/../../public`, OUT = `${PUBLIC}/guide`, NAME = `oracle-2-${LANG}`, MASTER = `${FILMED}/master.mp4`; const SOUND = process.argv.includes("--sound"); mkdirSync(OUT, { recursive: true }); // --sound: new sound for the finished pictures
 const run = (a) => { try { execFileSync(FF, ["-y", "-loglevel", "error", ...a.map(String)], { stdio: "inherit" }); } catch { process.exit(1); } };
 const length = (file) => { let s = ""; try { execFileSync(FF, ["-hide_banner", "-i", file], { stdio: "pipe" }); } catch (e) { s = String(e.stderr); } const [, h, m, x] = s.match(/Duration: (\d+):(\d+):([\d.]+)/); return h * 3600 + m * 60 + Number(x); };
@@ -53,5 +53,4 @@ run([...input, "-filter_complex_script", `${FILMED}/cut.txt`, "-map", "[a]", "-t
 // One gain for the whole film, so that its own dynamics stay.
 const loudness = Number(String(spawnSync(FF, ["-hide_banner", "-i", `${FILMED}/sound.wav`, "-af", "ebur128=framelog=quiet", "-f", "null", "-"]).stderr).match(/I:\s+(-?[\d.]+) LUFS/)[1]);
 for (const [file, rate] of [[MASTER, "256k"], [`${OUT}/${NAME}.mp4`, "160k"], [`${OUT}/${NAME}-small.mp4`, "112k"]]) { run(["-i", file, "-i", `${FILMED}/sound.wav`, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af", `volume=${-16 - loudness}dB,alimiter=limit=0.8:level=0:attack=5:release=80`, "-c:a", "aac", "-b:a", rate, "-movflags", "+faststart", `${FILMED}/new.mp4`]); copyFileSync(`${FILMED}/new.mp4`, file); }
-for (const l of ["en", "fr"]) writeFileSync(`${OUT}/${NAME}.${l}.vtt`, subtitles(l));
-for (const x of [".mp4", "-small.mp4", ".webp", ".en.vtt", ".fr.vtt"]) console.log(NAME + x, (statSync(`${OUT}/${NAME}${x}`).size / 1e6).toFixed(2), "MB");
+for (const x of [".mp4", "-small.mp4", ".webp"]) console.log(NAME + x, (statSync(`${OUT}/${NAME}${x}`).size / 1e6).toFixed(2), "MB");

@@ -162,8 +162,6 @@ export const FRENCH = {
   "Sound on": "Activer le son",
   "Sound off": "Couper le son",
   "Volume": "Volume",
-  "Subtitles: {name}": "Sous-titres\u00a0: {name}",
-  "Off": "Aucun",
   "Full screen": "Plein écran",
   "Leave full screen": "Quitter le plein écran",
   "Scan to join": "Scannez pour jouer",

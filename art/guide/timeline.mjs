@@ -39,19 +39,7 @@ export const SHOTS = [
 SHOTS.forEach((shot, i) => { const next = SHOTS[i + 1]; shot.to = next ? next.at + (next.soft ?? 0) : END; shot.secs = shot.to - shot.at; });
 export const shot = (name) => SHOTS.find((s) => s.name === name);
 
-const stamp = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${(s % 60).toFixed(3).padStart(6, "0")}`;
-/** One subtitle per half sentence, shared out by its length. */
-export function subtitles(language) {
-  const cues = [];
-  for (const line of NARRATION.lines) {
-    const parts = line[language].split(/(?<=[.!?,:]) /).reduce((all, part) => { const last = all.at(-1); if (last !== undefined && (last.length < 26 || part.length < 22) && last.length + part.length < 84) all[all.length - 1] = `${last} ${part}`; else all.push(part); return all; }, []);
-    const { from: a, to: b } = AT[line.id], total = parts.join("").length; let done = 0;
-    parts.forEach((text, i) => { const s = a + ((b - a) * done) / total; done += text.length; const e = i === parts.length - 1 ? b + 0.3 : a + ((b - a) * done) / total; cues.push(`${stamp(s)} --> ${stamp(e)}\n${text}`); });
-  }
-  return `WEBVTT\n\n${cues.join("\n\n")}\n`;
-}
 if (process.argv[1]?.endsWith("timeline.mjs")) {
   for (const s of SHOTS) console.log(s.name.padEnd(16), s.at.toFixed(1).padStart(6), s.secs.toFixed(1).padStart(5));
   console.log("cards", CARDS.map((c) => c.at.toFixed(1)).join(" "), "end", END);
-  for (const l of ["en", "fr"]) writeFileSync(`${WORK}/draft/film-${LANG}.${l}.vtt`, subtitles(l));
 }
