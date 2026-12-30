@@ -18,7 +18,8 @@ import css from "./TvLobby.module.css";
 import { Frame, TvWorldContext } from "./TvWorld";
 import ui from "./TvWorld.module.css";
 
-const ROUND_CHOICES = [5, 25, 50] as const;
+const ROUND_CHOICES = [5, 12, 25, 50] as const;
+export type RoundChoice = (typeof ROUND_CHOICES)[number];
 
 export type TvLobbyPlayer = { id: string; nickname: string; is_ready?: boolean | null };
 
@@ -44,7 +45,7 @@ export type TvLobbyProps = {
   onCreateRoom: () => void;
   /** Back to the main menu, which closes the room; asked first. */
   onMenu?: () => void;
-  onSelectRounds: (rounds: 5 | 25 | 50) => void;
+  onSelectRounds: (rounds: RoundChoice) => void;
   onStart: () => void;
 };
 

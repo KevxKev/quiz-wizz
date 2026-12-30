@@ -193,7 +193,7 @@ try {
   check("while somebody is not ready, the TV asks before it starts", await sees(tv, "START ANYWAY") && await sees(tv, "Not ready yet: 3") && (await db(`rooms?id=eq.${roomId}`))[0].status === "lobby");
   for (const phone of phones) await phone.page.getByRole("button", { name: /I.M READY/ }).click();
   check("TV shows everyone ready", await sees(tv, "3 of 3 ready"));
-  check("no phone has a start button or a choice of rounds", (await Promise.all(phones.map(async (p) => await sees(p, "The game starts on the TV") && (await p.page.getByRole("button", { name: /START|^(5|25|50)$/ }).count()) === 0))).every(Boolean));
+  check("no phone has a start button or a choice of rounds", (await Promise.all(phones.map(async (p) => await sees(p, "The game starts on the TV") && (await p.page.getByRole("button", { name: /START|^(5|12|25|50)$/ }).count()) === 0))).every(Boolean));
   const byPhone = await zeus.page.evaluate(() => JSON.parse(localStorage.getItem("quiz-wizz-player-session")));
   const tried = await asStranger("rpc/start_game", { method: "POST", body: JSON.stringify({ p_room_id: roomId, p_total_rounds: 5, p_room_player_id: byPhone.roomPlayerId, p_secret: byPhone.secret }) });
   check("the database refuses a start from a player's phone", !tried.ok && (await tried.text()).includes("not_allowed") && (await db(`rooms?id=eq.${roomId}`))[0].status === "lobby");

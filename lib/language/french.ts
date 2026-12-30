@@ -313,7 +313,7 @@ export const FRENCH = {
   "Too late: this round is closed.": "Trop tard\u00a0: cette manche est terminée.",
   "Voting is closed for this round.": "Le vote est terminé pour cette manche.",
   "That answer isn't valid.": "Cette réponse n’est pas valide.",
-  "Pick 5, 25 or 50 rounds.": "Choisis 5, 25 ou 50 manches.",
+  "Pick 5, 12, 25 or 50 rounds.": "Choisis 5, 12, 25 ou 50 manches.",
   "Olympus has no songs yet.": "L’Olympe n’a pas encore de chansons.",
   "The game has begun: its songs are settled.": "La partie est commencée\u00a0: ses chansons sont fixées.",
   "Please sign in first.": "Connecte-toi d’abord.",

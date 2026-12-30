@@ -273,6 +273,16 @@ async function roomRules() {
   const next = await openRoom(pass, id);
   check("opening a new room closes the old one for its players", (await picture(players.ann)).gone === "room_closed" && (await enter(code, "Too late")).error === "room_not_found" && !(await enter(next.code, "Early bird")).error);
 
+  // How long a game is: the four choices of the TV, and nothing else.
+  const chosen = await openRoom(pass), lengths = [];
+  for (const n of [5, 12, 25, 50]) lengths.push(!(await rpc("host_set_rounds", { p_room_id: chosen.id, p_total_rounds: n }, pass)).error && (await roomNow(chosen.id)).total_rounds === n);
+  check("the TV may choose 5, 12, 25 or 50 songs, and no other number", lengths.every(Boolean) && (await rpc("host_set_rounds", { p_room_id: chosen.id, p_total_rounds: 13 }, pass)).error === "rounds_invalid");
+  await enter(chosen.code, "Dozen");
+  await rpc("start_game", { p_room_id: chosen.id, p_total_rounds: 12 }, pass);
+  let last = 0;
+  for (; last < 20 && (await roomNow(chosen.id)).status !== "finished"; last += 1) { const { current_round_number: n } = await roomNow(chosen.id); await goTo(chosen.id, pass, "revealed"); await advance(chosen.id, pass); for (let i = 0; i < 6; i += 1) { const now = await roomNow(chosen.id); if (now.status === "finished" || now.current_round_number !== n) break; await advance(chosen.id, pass); } }
+  check("a game of 12 songs ends after the twelfth", last === 12 && (await roomNow(chosen.id)).current_round_number === 12, `${last} songs`);
+
   // The Worthy celebration that comes by itself after seven rounds without one.
   const quiet = await openRoom(pass);
   await enter(quiet.code, "Silent");

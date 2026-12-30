@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { lobbyLight, TvLobby } from "@/components/host/TvLobby";
+import { lobbyLight, TvLobby, type RoundChoice } from "@/components/host/TvLobby";
 import { TimedYouTubePlayer, type PlayerDebugState, type TimedYouTubePlayerHandle } from "@/components/host/TimedYouTubePlayer";
 import { compareStandings, votesNeeded } from "@/components/host/standings";
 import { TempleRehearsal, TvTemple, type TemplePhase, type TempleReveal } from "@/components/host/TvTemple";
@@ -115,7 +115,7 @@ function HostScreen() {
   const isCreatingRoom = creating || (!resuming && roomId !== null && game !== null && roomId !== game.room.id);
   const [asking, setAsking] = useState<Asking>(null);
   const [isAdvancingPhase, setIsAdvancingPhase] = useState(false);
-  const selectedTotalRounds = (room?.total_rounds ?? 5) as 5 | 25 | 50;
+  const selectedTotalRounds = (room?.total_rounds ?? 5) as RoundChoice;
   useEffect(() => {
     if (!statusMsg) return;
     const timer = window.setTimeout(() => setStatusMsg(""), 7000);
@@ -345,7 +345,7 @@ function HostScreen() {
 
   const TOTAL_ROUNDS = selectedTotalRounds;
 
-  const handleSelectTotalRounds = async (n: 5 | 25 | 50) => {
+  const handleSelectTotalRounds = async (n: RoundChoice) => {
     if (!supabase || !room) return;
     setGame((now) => now && { ...now, room: { ...now.room, total_rounds: n } }); // at once; the database follows
     const { error } = await supabase.rpc("host_set_rounds", { p_room_id: room.id, p_total_rounds: n });

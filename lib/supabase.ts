@@ -65,7 +65,7 @@ const GAME_ERROR_MESSAGES: Record<string, string> = {
   round_closed: "Too late: this round is closed.",
   vote_closed: "Voting is closed for this round.",
   answer_invalid: "That answer isn't valid.",
-  rounds_invalid: "Pick 5, 25 or 50 rounds.",
+  rounds_invalid: "Pick 5, 12, 25 or 50 rounds.",
   no_songs: "Olympus has no songs yet.",
   game_running: "The game has begun: its songs are settled.",
   no_account: "Please sign in first.",

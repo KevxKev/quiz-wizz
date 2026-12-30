@@ -7,7 +7,7 @@ import {
   Avatar, Btn, G, Laurel,
   Panel, Ring, TX,
 } from "@/components/olympus";
-import { lobbyLight, TvLobby } from "@/components/host/TvLobby";
+import { lobbyLight, TvLobby, type RoundChoice } from "@/components/host/TvLobby";
 import { TempleRehearsal, TvTemple } from "@/components/host/TvTemple";
 import { votesNeeded, type Standing } from "@/components/host/standings";
 import { HallRehearsal, TvHall, type Finalist } from "@/components/host/TvHall";
@@ -104,7 +104,7 @@ function WorldWithMockPlayers({ start, at }: { start: PreviewPhase; at: number }
   const [kind, setKind] = useState<Case>(() => CASES.find((c) => c === params.get("case")) ?? "normal");
   const [finish, setFinish] = useState<Finish>(() => FINISHES.find((f) => f === params.get("finish")) ?? "normal");
   const [fromHall, setFromHall] = useState(false);
-  const [rounds, setRounds] = useState<5 | 25 | 50>(5);
+  const [rounds, setRounds] = useState<RoundChoice>(5);
   const [catalogue, setCatalogue] = useState<Catalogue>("divine");
   const [mode, setMode] = useState<PlaybackMode>(() => MODES.find((m) => m === params.get("mode")) ?? "audio-video");
   // The database clock is not there, so this computer's clock decides, as `serverNow` does without one.
